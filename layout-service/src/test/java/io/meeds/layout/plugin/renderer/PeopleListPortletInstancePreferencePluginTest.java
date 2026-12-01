@@ -19,6 +19,8 @@
  */
 package io.meeds.layout.plugin.renderer;
 
+import static io.meeds.layout.plugin.renderer.PeopleListPortletInstancePreferencePlugin.ATTRIBUTE_FILTER_PREFERENCE;
+import static io.meeds.layout.plugin.renderer.PeopleListPortletInstancePreferencePlugin.ATTRIBUTE_FILTER_TO_SET_PREFERENCE;
 import static io.meeds.layout.plugin.renderer.PeopleListPortletInstancePreferencePlugin.GROUPS_TO_SET_PREFERENCE;
 import static io.meeds.layout.plugin.renderer.PeopleListPortletInstancePreferencePlugin.GROUP_FILTER_PREFERENCE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -41,6 +43,8 @@ import io.meeds.layout.model.PortletInstancePreference;
 class PeopleListPortletInstancePreferencePluginTest {
 
   private static final String                               GROUPS     = "[{\"groupId\":\"/spaces/hidden\",\"spaceId\":\"3\"}]";
+
+  private static final String                               ATTRIBUTES = "{\"city\":[\"Tunis\"]}";
 
   private static final PortletInstanceContext                COPY       =
                                                                        new PortletInstanceContext(false,
@@ -75,8 +79,18 @@ class PeopleListPortletInstancePreferencePluginTest {
   }
 
   @Test
-  void aTemplateOrAReadGetsTheMarkerInsteadOfTheGroups() {
-    Portlet preferences = preferences("pageSize", "20", "attributeFilter", "{\"city\":[\"Tunis\"]}", GROUP_FILTER_PREFERENCE, GROUPS);
+  void aCopyOrADraftKeepsTheAttributeFilter() {
+    Portlet preferences = preferences(ATTRIBUTE_FILTER_PREFERENCE, ATTRIBUTES, ATTRIBUTE_FILTER_TO_SET_PREFERENCE, "true");
+
+    for (PortletInstanceContext context : List.of(COPY, DRAFT)) {
+      assertEquals(Map.of(ATTRIBUTE_FILTER_PREFERENCE, ATTRIBUTES, ATTRIBUTE_FILTER_TO_SET_PREFERENCE, "true"),
+                   generate(preferences, context));
+    }
+  }
+
+  @Test
+  void aTemplateOrAReadGetsTheMarkersInsteadOfTheFilters() {
+    Portlet preferences = preferences("pageSize", "20", ATTRIBUTE_FILTER_PREFERENCE, ATTRIBUTES, GROUP_FILTER_PREFERENCE, GROUPS);
 
     for (PortletInstanceContext context : Arrays.asList(null,
                                                         new PortletInstanceContext(false, null),
@@ -84,9 +98,31 @@ class PeopleListPortletInstancePreferencePluginTest {
                                                         new PortletInstanceContext(false,
                                                                                    Map.of(PortletInstanceContext.COPY_PROPERTY,
                                                                                           "false")))) {
-      assertEquals(Map.of("pageSize", "20", "attributeFilter", "{\"city\":[\"Tunis\"]}", GROUPS_TO_SET_PREFERENCE, "true"),
+      assertEquals(Map.of("pageSize", "20", GROUPS_TO_SET_PREFERENCE, "true", ATTRIBUTE_FILTER_TO_SET_PREFERENCE, "true"),
                    generate(preferences, context));
     }
+  }
+
+  @Test
+  void aWindowWithNoAttributeFilterGetsNoAttributeMarker() {
+    for (String noAttributes : Arrays.asList("{}", " { } ", "", null)) {
+      assertEquals(Map.of("pageSize", "20"),
+                   generate(preferences("pageSize", "20", ATTRIBUTE_FILTER_PREFERENCE, noAttributes), null),
+                   String.valueOf(noAttributes));
+    }
+  }
+
+  @Test
+  void anAttributeFilterAloneGetsItsMarkerAndNoGroupMarker() {
+    assertEquals(Map.of(ATTRIBUTE_FILTER_TO_SET_PREFERENCE, "true"),
+                 generate(preferences(ATTRIBUTE_FILTER_PREFERENCE, ATTRIBUTES), null));
+  }
+
+  @Test
+  void aWindowThatCarriesTheAttributeMarkerPassesItOnToItsTemplate() {
+    assertEquals(Map.of(ATTRIBUTE_FILTER_TO_SET_PREFERENCE, "true"),
+                 generate(preferences(ATTRIBUTE_FILTER_TO_SET_PREFERENCE, "true"), null));
+    assertEquals(Map.of(), generate(preferences(ATTRIBUTE_FILTER_TO_SET_PREFERENCE, "false"), null));
   }
 
   @Test

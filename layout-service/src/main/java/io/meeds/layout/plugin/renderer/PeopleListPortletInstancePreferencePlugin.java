@@ -44,18 +44,32 @@ import io.meeds.layout.plugin.PortletInstancePreferencePlugin;
  * no group filter: it gets the marker {@code groupsToSet} instead when the
  * window has groups or carries the marker, so that a directory made from a
  * template lists nobody until an editor allowed to set groups sets them, and a
- * reader learns only that groups are set, never which.
+ * reader learns only that groups are set, never which. The attribute filter
+ * ({@code attributeFilter}) is a protected preference too, which those paths
+ * drop: such a window gets the marker {@code attributeFilterToSet} when it has
+ * one or carries the marker, so that a directory made from a template lists
+ * nobody, never everyone, until an editor sets its attribute filter again.
+ * social's People Directory reads both markers. They are not protected
+ * preferences, since the service would then strip them too: a page editor who
+ * rewrites the window's preferences through the layout API can drop them, as
+ * they can add an unfiltered directory to the page anyway.
  */
 @Service
 public class PeopleListPortletInstancePreferencePlugin implements PortletInstancePreferencePlugin {
 
-  public static final String  PORTLET_NAME             = "PeopleList";
+  public static final String  PORTLET_NAME                       = "PeopleList";
 
-  public static final String  GROUP_FILTER_PREFERENCE  = "groupIds";
+  public static final String  GROUP_FILTER_PREFERENCE            = "groupIds";
 
-  public static final String  GROUPS_TO_SET_PREFERENCE = "groupsToSet";
+  public static final String  GROUPS_TO_SET_PREFERENCE           = "groupsToSet";
 
-  private static final String NO_GROUP_FILTER          = "[]";
+  public static final String  ATTRIBUTE_FILTER_PREFERENCE        = "attributeFilter";
+
+  public static final String  ATTRIBUTE_FILTER_TO_SET_PREFERENCE = "attributeFilterToSet";
+
+  private static final String NO_GROUP_FILTER                    = "[]";
+
+  private static final String NO_ATTRIBUTE_FILTER                = "{}";
 
   @Override
   public String getPortletName() {
@@ -78,18 +92,26 @@ public class PeopleListPortletInstancePreferencePlugin implements PortletInstanc
       return windowPreferences;
     }
     boolean groupsToSet = false;
+    boolean attributeFilterToSet = false;
     List<PortletInstancePreference> result = new ArrayList<>();
     for (PortletInstancePreference preference : windowPreferences) {
       if (StringUtils.equals(GROUP_FILTER_PREFERENCE, preference.getName())) {
-        groupsToSet |= hasGroups(preference.getValue());
+        groupsToSet |= isSet(preference.getValue(), NO_GROUP_FILTER);
       } else if (StringUtils.equals(GROUPS_TO_SET_PREFERENCE, preference.getName())) {
-        groupsToSet |= Boolean.TRUE.toString().equals(StringUtils.trim(preference.getValue()));
+        groupsToSet |= isMarker(preference.getValue());
+      } else if (StringUtils.equals(ATTRIBUTE_FILTER_PREFERENCE, preference.getName())) {
+        attributeFilterToSet |= isSet(preference.getValue(), NO_ATTRIBUTE_FILTER);
+      } else if (StringUtils.equals(ATTRIBUTE_FILTER_TO_SET_PREFERENCE, preference.getName())) {
+        attributeFilterToSet |= isMarker(preference.getValue());
       } else {
         result.add(preference);
       }
     }
     if (groupsToSet) {
       result.add(new PortletInstancePreference(GROUPS_TO_SET_PREFERENCE, Boolean.TRUE.toString()));
+    }
+    if (attributeFilterToSet) {
+      result.add(new PortletInstancePreference(ATTRIBUTE_FILTER_TO_SET_PREFERENCE, Boolean.TRUE.toString()));
     }
     return result;
   }
@@ -107,13 +129,21 @@ public class PeopleListPortletInstancePreferencePlugin implements PortletInstanc
   }
 
   /**
-   * @return whether a stored group filter is set: any value but a blank one or
-   *         an empty array, an unreadable one included, which lists nobody on
-   *         its window
+   * @return whether a stored filter is set: any value but a blank one or the
+   *         empty filter, an unreadable one included, which lists nobody on its
+   *         window
    */
-  private static boolean hasGroups(String value) {
+  private static boolean isSet(String value, String emptyFilter) {
     String trimmed = StringUtils.deleteWhitespace(value);
-    return StringUtils.isNotEmpty(trimmed) && !NO_GROUP_FILTER.equals(trimmed);
+    return StringUtils.isNotEmpty(trimmed) && !emptyFilter.equals(trimmed);
+  }
+
+  /**
+   * @return whether a marker is set: only the literal {@code true}, since a page
+   *         editor can store any other value
+   */
+  private static boolean isMarker(String value) {
+    return Boolean.TRUE.toString().equals(StringUtils.trim(value));
   }
 
 }
