@@ -82,6 +82,9 @@
           ref="sectionTemplatePreview"
           v-model="illustrationUploadId"
           :preview-image="previewImage" />
+        <layout-template-notices
+          :page-ref="pageRef"
+          :container-id="containerId" />
       </div>
     </template>
     <template #footer>
@@ -107,6 +110,7 @@
 export default {
   data: () => ({
     drawer: false,
+    pageRef: null,
     containerId: null,
     title: null,
     titleTranslations: {},
@@ -148,14 +152,22 @@ export default {
       this.description = null;
       this.titleTranslations = {};
       this.descriptionTranslations = {};
-      try {
-        if (previewElement) {
+      this.previewImage = null;
+      this.illustrationUploadId = null;
+      let previewGenerated = true;
+      if (previewElement) {
+        try {
           this.illustrationUploadId = await this.generatePreview(previewElement);
-        } else {
+        } catch (e) {
           this.previewImage = null;
+          this.illustrationUploadId = null;
+          previewGenerated = false;
         }
-      } finally {
-        this.$nextTick().then(() => this.$refs.drawer.open());
+      }
+      await this.$nextTick();
+      this.$refs.drawer.open();
+      if (!previewGenerated) {
+        this.$root.$emit('alert-message', this.$t('layout.templatePreviewNotGenerated'), 'warning');
       }
     },
     async generatePreview(previewElement) {
@@ -172,7 +184,10 @@ export default {
                 resolve(uploadId);
               }
             })
-            .catch(e => reject(e));
+            .catch(e => {
+              window.clearInterval(interval);
+              reject(e);
+            });
         }, 200);
       });
     },
