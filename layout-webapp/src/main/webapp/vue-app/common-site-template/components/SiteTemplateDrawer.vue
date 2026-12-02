@@ -94,6 +94,9 @@
           v-model="illustrationUploadId"
           :preview-image="illustrationData"
           :site-template-id="siteTemplateId" />
+        <layout-template-notices
+          v-if="noticeSiteId"
+          :site-id="noticeSiteId" />
       </div>
     </template>
     <template #footer>
@@ -132,6 +135,7 @@ export default {
     lang: eXo.env.portal.language,
     saving: false,
     isNew: false,
+    noticeSiteId: null,
   }),
   computed: {
     disabled() {
@@ -166,6 +170,9 @@ export default {
       };
       this.siteTemplateId = siteTemplate?.id || null;
       this.sourceSiteId = sourceSiteId;
+      // A site saved as a template: opened with a site and no template. A
+      // template duplicated is opened with the template, and keeps its content.
+      this.noticeSiteId = !siteTemplate && sourceSiteId || null;
       this.title = name || siteTemplate?.name || null;
       this.titleTranslations = nameTranslations || {};
       this.descriptionTranslations = descriptionTranslations || {};
