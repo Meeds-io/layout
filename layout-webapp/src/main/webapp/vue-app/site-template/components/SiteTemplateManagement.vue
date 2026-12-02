@@ -42,6 +42,7 @@
         <v-card-text class="pb-0">{{ $t('siteTemplates.label.exportTemplate.part2') }}</v-card-text>
         <v-card-text class="pb-0">{{ $t('siteTemplates.label.exportTemplate.part3') }}</v-card-text>
         <v-card-text class="pb-0">{{ $t('siteTemplates.label.exportTemplate.part4') }}</v-card-text>
+        <layout-template-notices :site-ids="exportedSiteTemplateIds" class="mx-4" />
       </template>
     </serialize-drawer>
     <site-templates-deserialize-drawer />
@@ -51,8 +52,19 @@
 export default {
   data: () => ({
     keyword: null,
+    exportedSiteTemplateIds: [],
   }),
+  created() {
+    this.$root.$on('serialize-drawer-open', this.setExportedSiteTemplates);
+  },
+  beforeDestroy() {
+    this.$root.$off('serialize-drawer-open', this.setExportedSiteTemplates);
+  },
   methods: {
+    setExportedSiteTemplates(type, id) {
+      // A site template's id is the id of its site
+      this.exportedSiteTemplateIds = type === 'SiteTemplate' && [id].flat().filter(Boolean) || [];
+    },
     handleExportStart() {
       this.$refs.serializeDrawer.close();
       this.$root.selectedSiteTemplates = [];
