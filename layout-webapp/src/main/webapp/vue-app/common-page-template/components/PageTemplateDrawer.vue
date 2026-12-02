@@ -89,6 +89,9 @@
           v-model="illustrationUploadId"
           :duplicate="duplicate"
           :template-id="templateId" />
+        <layout-template-notices
+          v-if="noticePageRef"
+          :page-ref="noticePageRef" />
       </div>
     </template>
     <template #footer>
@@ -128,6 +131,7 @@ export default {
     templateId: null,
     pageLayoutContent: null,
     editLayoutProperties: false,
+    noticePageRef: null,
     lang: eXo.env.portal.defaultLanguage,
   }),
   watch: {
@@ -169,6 +173,9 @@ export default {
   methods: {
     async open(template, duplicate, generateIllustration, editLayoutProperties) {
       this.templateId = template.id || this.$root.pageTemplate?.id || null;
+      // A template made from a page: the draft page the layout editor holds
+      this.noticePageRef = !this.templateId && this.$root.draftPageRef || null;
+      this.illustrationUploadId = null;
       this.editLayoutProperties = editLayoutProperties;
       this.pageLayoutContent = template.content;
       if (this.templateId) {
@@ -180,28 +187,33 @@ export default {
         }
       }
       this.descriptionTranslations[this.lang] = this.description || '';
+      let previewBlob = null;
       if (generateIllustration) {
-        const parentElement = document.querySelector('.layout-sections-parent .layout-page-body').parentElement;
-        parentElement.querySelectorAll('.layout-add-application-button').forEach(el => el.style.display = 'none');
-        let previewCanvas;
         try {
-          previewCanvas = await window.html2canvas(document.querySelector('.layout-sections-parent').parentElement);
-        } finally {
-          parentElement.querySelectorAll('.layout-add-application-button').forEach(el => el.style.display = '');
+          previewBlob = await this.generatePreview();
+        } catch (e) {
+          previewBlob = null;
         }
-
-        if (previewCanvas) {
-          const previewImage = previewCanvas.toDataURL('image/png');
-          const previewBlob = this.convertPreviewToFile(previewImage);
-          await this.$nextTick();
-          this.$refs.drawer.open();
-          await this.$nextTick();
-          window.setTimeout(() => this.$refs?.pagePreview?.uploadFile(previewBlob), 200);
-        }
-      } else {
-        await this.$nextTick();
-        this.$refs.drawer.open();
       }
+      await this.$nextTick();
+      this.$refs.drawer.open();
+      if (previewBlob) {
+        await this.$nextTick();
+        window.setTimeout(() => this.$refs?.pagePreview?.uploadFile(previewBlob), 200);
+      } else if (generateIllustration) {
+        this.$root.$emit('alert-message', this.$t('layout.templatePreviewNotGenerated'), 'warning');
+      }
+    },
+    async generatePreview() {
+      const parentElement = document.querySelector('.layout-sections-parent .layout-page-body').parentElement;
+      parentElement.querySelectorAll('.layout-add-application-button').forEach(el => el.style.display = 'none');
+      let previewCanvas;
+      try {
+        previewCanvas = await window.html2canvas(document.querySelector('.layout-sections-parent').parentElement);
+      } finally {
+        parentElement.querySelectorAll('.layout-add-application-button').forEach(el => el.style.display = '');
+      }
+      return previewCanvas && this.convertPreviewToFile(previewCanvas.toDataURL('image/png')) || null;
     },
     close() {
       this.$refs.drawer.close();

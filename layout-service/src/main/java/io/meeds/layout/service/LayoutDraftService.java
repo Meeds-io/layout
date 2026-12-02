@@ -132,6 +132,29 @@ public class LayoutDraftService {
   }
 
   /**
+   * @param  draftSite a draft site
+   * @param  username  the user the draft was made for
+   * @return the key of the site the draft was made from, null when the site
+   *         given is not the draft the editor creates for this user from the
+   *         site its {@link SiteLayoutService#DRAFT_OF_PROPERTY} names: the
+   *         property alone, which a site's editor can write, names no site
+   */
+  public SiteKey getLiveSiteKey(PortalConfig draftSite, String username) {
+    if (draftSite == null || !StringUtils.equals(draftSite.getType(), PortalConfig.DRAFT)) {
+      return null;
+    }
+    String liveSiteId = draftSite.getProperty(SiteLayoutService.DRAFT_OF_PROPERTY);
+    if (!NumberUtils.isDigits(liveSiteId)) {
+      return null;
+    }
+    PortalConfig liveSite = layoutService.getPortalConfig(Long.parseLong(liveSiteId));
+    if (liveSite == null || !StringUtils.equals(draftSite.getName(), draftSiteName(liveSite, username))) {
+      return null;
+    }
+    return liveSite.getSiteKey();
+  }
+
+  /**
    * Creates the user's draft of a site through the editor's own path and
    * records the draft site id as the user's co-editing revision, so the
    * editor resumes it and the read tools return it; an existing draft of

@@ -1112,6 +1112,27 @@ public class SiteLayoutServiceTest {
     assertEquals("Description pour le test", siteLabels.getLabels().get(frLocaleConfig.getLocale().getLanguage()));
   }
 
+  @Test
+  @SneakyThrows
+  public void createDraftSiteRecordsTheSiteItIsADraftOf() {
+    Container portalLayout = new Container();
+    portalLayout.setTemplate("system:/groovy/portal/webui/container/UIContainer.gtmpl");
+    portalLayout.setChildren(new ArrayList<>());
+    PortalConfig site = new PortalConfig(SITE_KEY.getTypeName(), SITE_KEY.getName(), "portal_9");
+    site.setPortalLayout(portalLayout);
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(site);
+    when(aclService.canEditSite(SITE_KEY, TEST_USER)).thenReturn(true);
+    when(aclService.canViewSite(SITE_KEY, TEST_USER)).thenReturn(true);
+    when(aclService.canEditSite(argThat((PortalConfig draftSite) -> DRAFT_SITE_NAME.equals(draftSite.getName())),
+                                eq(TEST_USER))).thenReturn(true);
+
+    siteLayoutService.createDraftSite(SITE_KEY, TEST_USER);
+
+    verify(layoutService).create(argThat((PortalConfig draftSite) -> PortalConfig.DRAFT.equals(draftSite.getType())
+                                                                   && "9".equals(draftSite.getProperty(SiteLayoutService.DRAFT_OF_PROPERTY))));
+    assertNull(site.getProperty(SiteLayoutService.DRAFT_OF_PROPERTY));
+  }
+
   private PortalConfig mockDraftSiteCreation() {
     PortalConfig site = new PortalConfig(SITE_KEY.getTypeName(), SITE_KEY.getName());
     Container portalLayout = new Container();

@@ -181,6 +181,44 @@ public class LayoutDraftServiceTest {
   }
 
   @Test
+  public void aDraftSiteNamesTheSiteItWasMadeFrom() {
+    PortalConfig draftSite = new PortalConfig(PortalConfig.DRAFT, "portal_test_draft_john");
+    draftSite.setProperty(SiteLayoutService.DRAFT_OF_PROPERTY, String.valueOf(SITE_ID));
+    when(layoutService.getPortalConfig(SITE_ID)).thenReturn(new PortalConfig("portal", "test"));
+
+    assertEquals(SiteKey.portal("test"), layoutDraftService.getLiveSiteKey(draftSite, USER));
+  }
+
+  @Test
+  public void aDraftSitePropertyNamingAnotherSiteOrAnotherUsersDraftNamesNoSite() {
+    when(layoutService.getPortalConfig(SITE_ID)).thenReturn(new PortalConfig("portal", "test"));
+    when(layoutService.getPortalConfig(78L)).thenReturn(new PortalConfig("portal", "other"));
+
+    PortalConfig forged = new PortalConfig(PortalConfig.DRAFT, "portal_test_draft_john");
+    forged.setProperty(SiteLayoutService.DRAFT_OF_PROPERTY, "78");
+    assertNull(layoutDraftService.getLiveSiteKey(forged, USER));
+
+    PortalConfig othersDraft = new PortalConfig(PortalConfig.DRAFT, "portal_test_draft_bob");
+    othersDraft.setProperty(SiteLayoutService.DRAFT_OF_PROPERTY, String.valueOf(SITE_ID));
+    assertNull(layoutDraftService.getLiveSiteKey(othersDraft, USER));
+
+    PortalConfig liveSite = new PortalConfig("portal", "portal_test_draft_john");
+    liveSite.setProperty(SiteLayoutService.DRAFT_OF_PROPERTY, String.valueOf(SITE_ID));
+    assertNull(layoutDraftService.getLiveSiteKey(liveSite, USER));
+
+    PortalConfig unknown = new PortalConfig(PortalConfig.DRAFT, "portal_test_draft_john");
+    unknown.setProperty(SiteLayoutService.DRAFT_OF_PROPERTY, "404");
+    assertNull(layoutDraftService.getLiveSiteKey(unknown, USER));
+
+    PortalConfig invalid = new PortalConfig(PortalConfig.DRAFT, "portal_test_draft_john");
+    invalid.setProperty(SiteLayoutService.DRAFT_OF_PROPERTY, "portal_test");
+    assertNull(layoutDraftService.getLiveSiteKey(invalid, USER));
+
+    assertNull(layoutDraftService.getLiveSiteKey(new PortalConfig(PortalConfig.DRAFT, "portal_test_draft_john"), USER));
+    assertNull(layoutDraftService.getLiveSiteKey(null, USER));
+  }
+
+  @Test
   public void draftNamesFollowTheEditors() {
     assertEquals("home_draft_john", layoutDraftService.draftNodeName("home", USER));
     assertEquals("group_/spaces/x_draft_john", layoutDraftService.draftSiteName(new PortalConfig("group", "/spaces/x"), USER));
