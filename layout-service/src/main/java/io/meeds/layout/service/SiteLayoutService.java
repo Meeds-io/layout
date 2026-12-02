@@ -79,6 +79,9 @@ public class SiteLayoutService {
    */
   public static final String      SITE_PUBLISHED_EVENT   = "layout.site.published";
 
+  /** Property of a draft site: the id of the site it is a draft of. */
+  public static final String      DRAFT_OF_PROPERTY      = "draftOf";
+
   public static final String      SITE_OUTDATED_MESSAGE  = "layout.siteOutdatedError";
 
   private static final String     SITE_NOT_FOUND_MESSAGE = "Site with key %s doesn't exist";
@@ -213,6 +216,7 @@ public class SiteLayoutService {
     PortalConfig draftSite = site.clone();
     draftSite.setType(PortalConfig.DRAFT);
     draftSite.setName(clonedSiteName);
+    draftSite.setProperty(DRAFT_OF_PROPERTY, String.valueOf(site.getId()));
     if (!aclService.canEditSite(draftSite, username)) {
       // The name could also be another existing user's draft of another site:
       // the user couldn't open it, and replacing it could drop that user's draft

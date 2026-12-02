@@ -19,10 +19,12 @@
 
 import LayoutAnalytics from './components/LayoutAnalytics.vue';
 import FileInput from './components/FileInput.vue';
+import TemplateNotices from './components/TemplateNotices.vue';
 
 const components = {
   'layout-analytics': LayoutAnalytics,
   'layout-file-input': FileInput,
+  'layout-template-notices': TemplateNotices,
 };
 
 for (const key in components) {
