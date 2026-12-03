@@ -121,6 +121,9 @@ public class SiteLayoutService {
   @Autowired
   private TranslationService      translationService;
 
+  @Autowired
+  private PortletService          portletService;
+
   private Map<String, String>     supportedLanguages;
 
   private Locale                  defaultConfiguredLocale;
@@ -420,6 +423,9 @@ public class SiteLayoutService {
                                                      username));
     }
     LayoutStyleValidator.validate(site.getPortalLayout());
+    // a window the client creates gets no protected preference; a stored one
+    // keeps its own, which the storage reset copies
+    portletService.stripProtectedPreferences(Collections.singletonList(site.getPortalLayout()));
     // A draft save keeps the windows and containers it names by storage id,
     // and a publication copies each window it names with its preferences:
     // each one must already be held by the edited site layout, which a
