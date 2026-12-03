@@ -27,7 +27,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -81,6 +83,10 @@ public class PortletInstanceServiceTest {
   private static final String             CONTENT_ID  = "test/portlet";
 
   private static final String             USERNAME    = "test";
+
+  private static final String             INST_PERM   = "member:/platform/instanceMembers";
+
+  private static final String             WINDOW_PERM = "member:/platform/windowMembers";
 
   @MockitoBean
   private LayoutAclService                layoutAclService;
@@ -548,6 +554,13 @@ public class PortletInstanceServiceTest {
 
   @Test
   @SneakyThrows
+  public void getPortletInstanceApplicationNotFoundWhenWindowWasRemoved() {
+    when(portletInstanceLayoutStorage.getPortletInstanceApplication(null, 3)).thenReturn(null);
+    assertThrows(ObjectNotFoundException.class, () -> portletInstanceService.getPortletInstanceApplication(0, 3, USERNAME));
+  }
+
+  @Test
+  @SneakyThrows
   public void getPortletInstanceApplicationPlaceholder() {
     assertNull(portletInstanceService.getPortletInstanceApplication(0, 0, USERNAME));
   }
@@ -619,9 +632,160 @@ public class PortletInstanceServiceTest {
   @SneakyThrows
   public void getPortletInstanceApplicationByApplicationId() {
     when(portletInstanceLayoutStorage.getPortletInstanceApplication(null, 3)).thenReturn(application);
+    when(layoutAclService.hasAccessPermission(application, USERNAME)).thenReturn(true);
 
     Application portletInstanceApplication = portletInstanceService.getPortletInstanceApplication(0, 3, USERNAME);
     assertEquals(application, portletInstanceApplication);
+  }
+
+  @Test
+  @SneakyThrows
+  public void getPortletInstanceApplicationByApplicationIdRefusedWhenNotAccessible() {
+    when(portletInstanceLayoutStorage.getPortletInstanceApplication(null, 3)).thenReturn(application);
+    when(layoutAclService.hasAccessPermission(application, USERNAME)).thenReturn(false);
+
+    assertThrows(IllegalAccessException.class, () -> portletInstanceService.getPortletInstanceApplication(0, 3, USERNAME));
+  }
+
+  @Test
+  @SneakyThrows
+  public void getPortletInstanceApplicationByApplicationIdRefusedWhenPortletInstanceDoesNotAdmit() {
+    PortletInstance restrictedInstance = newPortletInstance(INST_PERM);
+    when(portletInstanceStorage.getPortletInstance(2)).thenReturn(restrictedInstance);
+    when(portletInstanceLayoutStorage.getApplicationPortletInstanceId(3)).thenReturn(2l);
+    when(portletInstanceLayoutStorage.getPortletInstanceApplication(null, 3)).thenReturn(application);
+    when(layoutAclService.hasAccessPermission(application, USERNAME)).thenReturn(true);
+
+    assertThrows(IllegalAccessException.class, () -> portletInstanceService.getPortletInstanceApplication(0, 3, USERNAME));
+    assertThrows(IllegalAccessException.class, () -> portletInstanceService.getPortletInstanceApplication(2, 0, USERNAME));
+  }
+
+  @Test
+  @SneakyThrows
+  public void getPortletInstanceApplicationByApplicationIdServedWhenWindowAndPortletInstanceAdmit() {
+    PortletInstance restrictedInstance = newPortletInstance(INST_PERM);
+    when(portletInstanceStorage.getPortletInstance(2)).thenReturn(restrictedInstance);
+    when(portletInstanceLayoutStorage.getApplicationPortletInstanceId(3)).thenReturn(2l);
+    when(portletInstanceLayoutStorage.getPortletInstanceApplication(null, 3)).thenReturn(application);
+    when(layoutAclService.hasAccessPermission(application, USERNAME)).thenReturn(true);
+    when(layoutAclService.hasPermission(USERNAME, INST_PERM)).thenReturn(true);
+
+    assertEquals(application, portletInstanceService.getPortletInstanceApplication(0, 3, USERNAME));
+  }
+
+  @Test
+  @SneakyThrows
+  public void getPortletInstanceApplicationByApplicationIdRefusedWhenOnlyPortletInstanceAdmits() {
+    PortletInstance restrictedInstance = newPortletInstance(INST_PERM);
+    when(portletInstanceStorage.getPortletInstance(2)).thenReturn(restrictedInstance);
+    when(portletInstanceLayoutStorage.getApplicationPortletInstanceId(3)).thenReturn(2l);
+    when(portletInstanceLayoutStorage.getPortletInstanceApplication(null, 3)).thenReturn(application);
+    when(layoutAclService.hasAccessPermission(application, USERNAME)).thenReturn(false);
+    when(layoutAclService.hasPermission(USERNAME, INST_PERM)).thenReturn(true);
+
+    assertThrows(IllegalAccessException.class, () -> portletInstanceService.getPortletInstanceApplication(0, 3, USERNAME));
+  }
+
+  @Test
+  @SneakyThrows
+  public void getPortletInstanceApplicationByApplicationIdNotFoundWhenPortletInstanceWasDeleted() {
+    when(portletInstanceLayoutStorage.getApplicationPortletInstanceId(3)).thenReturn(2l);
+    when(portletInstanceLayoutStorage.getPortletInstanceApplication(null, 3)).thenReturn(application);
+    when(layoutAclService.hasAccessPermission(application, USERNAME)).thenReturn(true);
+
+    assertThrows(ObjectNotFoundException.class, () -> portletInstanceService.getPortletInstanceApplication(0, 3, USERNAME));
+    assertThrows(ObjectNotFoundException.class, () -> portletInstanceService.getPortletInstanceApplication(2, 0, USERNAME));
+  }
+
+  @Test
+  @SneakyThrows
+  public void getPortletInstanceApplicationByApplicationIdWithoutPortletInstanceChecksWindowOnly() {
+    when(portletInstanceLayoutStorage.getApplicationPortletInstanceId(3)).thenReturn(0l);
+    when(portletInstanceLayoutStorage.getPortletInstanceApplication(null, 3)).thenReturn(application);
+    when(layoutAclService.hasAccessPermission(application, USERNAME)).thenReturn(true);
+
+    assertEquals(application, portletInstanceService.getPortletInstanceApplication(0, 3, USERNAME));
+    verify(portletInstanceStorage, never()).getPortletInstance(anyLong());
+  }
+
+  @Test
+  @SneakyThrows
+  public void getApplicationPreferencesRefusedWhenPortletInstanceDoesNotAdmit() {
+    PortletInstance restrictedInstance = newPortletInstance(INST_PERM);
+    when(portletInstanceStorage.getPortletInstance(2)).thenReturn(restrictedInstance);
+    when(portletInstanceLayoutStorage.getApplicationPortletInstanceId(3)).thenReturn(2l);
+    mockWindowPreferences(true);
+
+    assertThrows(IllegalAccessException.class,
+                 () -> portletInstanceService.getApplicationPreferences(3, USERNAME, new PortletInstanceContext()));
+    assertThrows(IllegalAccessException.class,
+                 () -> portletInstanceService.getPortletInstancePreferences(2, new PortletInstanceContext(), USERNAME));
+  }
+
+  @Test
+  @SneakyThrows
+  public void getApplicationPreferencesServedWhenWindowAndPortletInstanceAdmit() {
+    PortletInstance restrictedInstance = newPortletInstance(INST_PERM);
+    when(portletInstanceStorage.getPortletInstance(2)).thenReturn(restrictedInstance);
+    when(portletInstanceLayoutStorage.getApplicationPortletInstanceId(3)).thenReturn(2l);
+    when(layoutAclService.hasPermission(USERNAME, INST_PERM)).thenReturn(true);
+    mockWindowPreferences(true);
+
+    List<PortletInstancePreference> preferences =
+                                                portletInstanceService.getApplicationPreferences(3,
+                                                                                                 USERNAME,
+                                                                                                 new PortletInstanceContext());
+    assertEquals(1, preferences.size());
+    assertEquals("test", preferences.get(0).getName());
+    assertEquals("testValue", preferences.get(0).getValue());
+  }
+
+  @Test
+  @SneakyThrows
+  public void getApplicationPreferencesRefusedWhenOnlyPortletInstanceAdmits() {
+    PortletInstance restrictedInstance = newPortletInstance(INST_PERM);
+    when(portletInstanceStorage.getPortletInstance(2)).thenReturn(restrictedInstance);
+    when(portletInstanceLayoutStorage.getApplicationPortletInstanceId(3)).thenReturn(2l);
+    when(layoutAclService.hasPermission(USERNAME, INST_PERM)).thenReturn(true);
+    mockWindowPreferences(false);
+
+    assertThrows(IllegalAccessException.class,
+                 () -> portletInstanceService.getApplicationPreferences(3, USERNAME, new PortletInstanceContext()));
+  }
+
+  @Test
+  @SneakyThrows
+  public void getApplicationPreferencesNotFoundWhenPortletInstanceWasDeleted() {
+    when(portletInstanceLayoutStorage.getApplicationPortletInstanceId(3)).thenReturn(2l);
+    mockWindowPreferences(true);
+
+    assertThrows(ObjectNotFoundException.class,
+                 () -> portletInstanceService.getApplicationPreferences(3, USERNAME, new PortletInstanceContext()));
+  }
+
+  @Test
+  @SneakyThrows
+  public void getApplicationPreferencesWithoutPortletInstanceChecksWindowOnly() {
+    when(portletInstanceLayoutStorage.getApplicationPortletInstanceId(3)).thenReturn(0l);
+    mockWindowPreferences(true);
+
+    assertEquals(1, portletInstanceService.getApplicationPreferences(3, USERNAME, new PortletInstanceContext()).size());
+    verify(portletInstanceStorage, never()).getPortletInstance(anyLong());
+  }
+
+  /**
+   * Stubs the window 3 and what reading its preferences needs, so that a
+   * request the service doesn't refuse is served.
+   */
+  private void mockWindowPreferences(boolean windowAdmitsUser) {
+    when(portletInstanceLayoutStorage.getApplication(3)).thenReturn(application);
+    lenient().when(application.getAccessPermissions()).thenReturn(new String[] { WINDOW_PERM });
+    lenient().when(application.getStorageId()).thenReturn("3");
+    when(layoutAclService.hasPermission(USERNAME, WINDOW_PERM)).thenReturn(windowAdmitsUser);
+    when(portletInstanceLayoutStorage.getApplicationPortletName(application)).thenReturn(CONTENT_ID.split("/")[1]);
+    Portlet portlet = new Portlet();
+    portlet.setValue("test", "testValue");
+    when(portletInstanceLayoutStorage.getApplicationPreferences(3)).thenReturn(portlet);
   }
 
   private PortletInstanceCategory newPortletInstanceCategory() {
@@ -629,6 +793,10 @@ public class PortletInstanceServiceTest {
   }
 
   private PortletInstance newPortletInstance() {
+    return newPortletInstance("Everyone");
+  }
+
+  private PortletInstance newPortletInstance(String permission) {
     return new PortletInstance(2l,
                                "name",
                                "description",
@@ -637,7 +805,7 @@ public class PortletInstanceServiceTest {
                                0,
                                Collections.singletonList(new PortletInstancePreference("prefName", "prefValue")),
                                7l,
-                               Collections.singletonList("Everyone"),
+                               Collections.singletonList(permission),
                                Collections.singletonList("edit"),
                                true,
                                false,

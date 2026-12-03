@@ -21,6 +21,7 @@ package io.meeds.layout.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -163,6 +164,56 @@ public class PortletInstanceRenderServiceTest {
     when(layoutService.getApplicationModel("3")).thenReturn(application);
     Application portletInstanceApplication = portletInstanceLayoutStorage.getPortletInstanceApplication(null, 3);
     assertEquals(application, portletInstanceApplication);
+  }
+
+  @Test
+  @SneakyThrows
+  public void getPortletInstanceApplicationAnswersNullWhenWindowWasRemoved() {
+    when(layoutService.getApplicationModel("3")).thenThrow(new NullPointerException());
+    when(layoutService.existsCommitted("3")).thenReturn(false);
+
+    assertNull(portletInstanceLayoutStorage.getPortletInstanceApplication(null, 3));
+    assertNull(portletInstanceLayoutStorage.getApplication(3));
+    assertNull(portletInstanceLayoutStorage.getApplicationPreferences(3));
+  }
+
+  @Test
+  @SneakyThrows
+  public void getPortletInstanceApplicationByInstanceIdCreatesApplicationWhenItsWindowWasRemoved() {
+    when(settingService.get(any(), any(), eq("2"))).thenReturn(new SettingValue("3"));
+    when(layoutService.getApplicationModel("3")).thenThrow(new NullPointerException());
+    when(layoutService.existsCommitted("3")).thenReturn(false);
+    when(portletInstance.getId()).thenReturn(2l);
+    when(portletInstance.getContentId()).thenReturn(CONTENT_ID);
+
+    doAnswer(invocation -> {
+      when(layoutService.getPage(any(PageKey.class))).thenReturn(page);
+      ArrayList list = new ArrayList<>();
+      list.add(container);
+      when(page.getChildren()).thenReturn(list);
+      ArrayList apps = new ArrayList<>();
+      apps.add(application);
+      when(container.getChildren()).thenReturn(apps);
+      return null;
+    }).when(layoutService).save(any(PageContext.class), any(Page.class));
+
+    doAnswer(invocation -> {
+      ArrayList<ModelObject> children = invocation.getArgument(0);
+      children.set(children.size() - 1, application);
+      when(container.getChildren()).thenReturn(children);
+      when(application.getStorageId()).thenReturn("4");
+      return null;
+    }).when(container).setChildren(any());
+
+    assertEquals(application, portletInstanceLayoutStorage.getPortletInstanceApplication(portletInstance, 0));
+  }
+
+  @Test
+  public void getApplicationRethrowsFailureReadingAnExistingWindow() {
+    when(layoutService.getApplicationModel("3")).thenThrow(new NullPointerException());
+    when(layoutService.existsCommitted("3")).thenReturn(true);
+
+    assertThrows(NullPointerException.class, () -> portletInstanceLayoutStorage.getApplication(3));
   }
 
 }

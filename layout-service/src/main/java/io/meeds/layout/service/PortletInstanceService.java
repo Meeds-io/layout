@@ -326,7 +326,18 @@ public class PortletInstanceService {
                                                    String username) throws IllegalAccessException, ObjectNotFoundException {
     PortletInstance portletInstance =
                                     portletInstanceId <= 0 ? null : getPortletInstance(portletInstanceId, username, null, false);
-    return portletInstanceLayoutStorage.getPortletInstanceApplication(portletInstance, applicationStorageId);
+    Application application = portletInstanceLayoutStorage.getPortletInstanceApplication(portletInstance,
+                                                                                         applicationStorageId);
+    if (portletInstance == null && applicationStorageId > 0) {
+      if (application == null) {
+        throw new ObjectNotFoundException(String.format("Application with id %s wasn't found", applicationStorageId));
+      }
+      if (!layoutAclService.hasAccessPermission(application, username)) {
+        throw new IllegalAccessException(String.format("Application with id %s isn't accessible", applicationStorageId));
+      }
+      checkApplicationPortletInstanceAccess(applicationStorageId, username);
+    }
+    return application;
   }
 
   public List<PortletInstancePreference> getPortletInstancePreferences(long portletInstanceId,
@@ -350,6 +361,7 @@ public class PortletInstanceService {
                  .noneMatch(permission -> layoutAclService.hasPermission(username, permission))) {
       throw new IllegalAccessException(String.format("Application with id %s access denied", applicationId));
     }
+    checkApplicationPortletInstanceAccess(applicationId, username);
     return getApplicationPreferences(application, portletInstanceContext);
   }
 
@@ -392,6 +404,27 @@ public class PortletInstanceService {
                                                                                                       false)));
     TransientApplicationState applicationState = new TransientApplicationState(portletContentId, new Portlet(preferencesMap));
     application.setState(applicationState);
+  }
+
+  /**
+   * Refuses a user whom the permissions of the portlet instance owning a
+   * window don't admit, as {@link #getPortletInstance(long, String, Locale, boolean)}
+   * does when the portlet instance is named by its id. A portlet instance that
+   * no longer exists is reported as not found. A window owned by no portlet
+   * instance isn't concerned.
+   *
+   * @param  applicationStorageId    the window storage id
+   * @param  username                the user requesting the window
+   * @throws IllegalAccessException  when the permissions of the portlet
+   *                                   instance don't admit the user
+   * @throws ObjectNotFoundException when the portlet instance doesn't exist
+   */
+  private void checkApplicationPortletInstanceAccess(long applicationStorageId,
+                                                     String username) throws IllegalAccessException, ObjectNotFoundException {
+    long portletInstanceId = getApplicationPortletInstanceId(applicationStorageId);
+    if (portletInstanceId > 0) {
+      getPortletInstance(portletInstanceId, username, null, false);
+    }
   }
 
   private void deletePortletInstanceFromStore(long id) throws ObjectNotFoundException {
