@@ -66,7 +66,8 @@ export default {
     isHiddenOnMobile() {
       return this.$vuetify.breakpoint.smAndDown
         && (this.container?.cssClass?.includes?.('hidden-sm-and-down')
-          || !this.container?.children?.find(c => !c?.children?.length || !c?.children?.[0]?.cssClass?.includes?.('hidden-sm-and-down')));
+          || (this.container?.children || []).every(cell => cell?.children?.length
+            && cell.children.every(application => application?.cssClass?.includes?.('hidden-sm-and-down'))));
     },
     isHiddenOnDesktop() {
       return this.$vuetify.breakpoint.mdAndUp
