@@ -818,6 +818,71 @@ public class PortletInstanceServiceTest {
     verify(portletInstanceStorage, never()).getPortletInstance(anyLong());
   }
 
+  @Test
+  public void getAccessibleApplicationOwnedByPortletInstanceIsReadWithItsPermissions() {
+    // The stored window predates the group the portlet instance now admits
+    Application window = newWindow(WINDOW_PERM);
+    when(portletInstanceLayoutStorage.getApplicationPortletInstanceId(3)).thenReturn(2l);
+    when(portletInstanceStorage.getPortletInstance(2)).thenReturn(newPortletInstance(List.of(WINDOW_PERM, INST_PERM)));
+    when(layoutAclService.hasPermission(USERNAME, INST_PERM)).thenReturn(true);
+    when(layoutAclService.hasAccessPermission(window, USERNAME)).thenReturn(false);
+
+    assertSame(window, portletInstanceService.getAccessibleApplication(window, USERNAME));
+    assertArrayEquals(new String[] { WINDOW_PERM, INST_PERM }, window.getAccessPermissions());
+    assertNull(portletInstanceService.getAccessibleApplication(newWindow(WINDOW_PERM), "other"));
+    verify(portletInstanceStorage, times(2)).getPortletInstance(2);
+  }
+
+  @Test
+  public void getAccessibleApplicationOwnedByPortletInstanceRefusesGroupItNoLongerAdmits() {
+    Application window = newWindow(WINDOW_PERM, INST_PERM);
+    when(portletInstanceLayoutStorage.getApplicationPortletInstanceId(3)).thenReturn(2l);
+    when(portletInstanceStorage.getPortletInstance(2)).thenReturn(newPortletInstance(INST_PERM));
+    when(layoutAclService.hasPermission(USERNAME, WINDOW_PERM)).thenReturn(true);
+    when(layoutAclService.hasAccessPermission(window, USERNAME)).thenReturn(true);
+
+    assertNull(portletInstanceService.getAccessibleApplication(window, USERNAME));
+  }
+
+  @Test
+  public void getAccessibleApplicationOfDeletedPortletInstanceIsRefused() {
+    Application window = newWindow(WINDOW_PERM);
+    when(portletInstanceLayoutStorage.getApplicationPortletInstanceId(3)).thenReturn(2l);
+    when(layoutAclService.hasAccessPermission(window, USERNAME)).thenReturn(true);
+
+    assertNull(portletInstanceService.getAccessibleApplication(window, USERNAME));
+  }
+
+  @Test
+  public void getAccessibleApplicationNoPortletInstanceOwnsIsReadWithItsOwnPermissions() {
+    Application window = newWindow(WINDOW_PERM);
+    when(portletInstanceLayoutStorage.getApplicationPortletInstanceId(3)).thenReturn(0l);
+    when(layoutAclService.hasAccessPermission(window, USERNAME)).thenReturn(true);
+
+    assertSame(window, portletInstanceService.getAccessibleApplication(window, USERNAME));
+    assertNull(portletInstanceService.getAccessibleApplication(window, "other"));
+    assertArrayEquals(new String[] { WINDOW_PERM }, window.getAccessPermissions());
+    verify(portletInstanceStorage, never()).getPortletInstance(anyLong());
+  }
+
+  @Test
+  public void getAccessibleApplicationWithoutNumericStorageIdSearchesNoPortletInstance() {
+    Application withoutStorageId = new Application();
+    withoutStorageId.setAccessPermissions(new String[] { WINDOW_PERM });
+    Application withTransientStorageId = new Application("notNumeric");
+    withTransientStorageId.setAccessPermissions(new String[] { WINDOW_PERM });
+    Application withoutPositiveStorageId = new Application("0");
+    withoutPositiveStorageId.setAccessPermissions(new String[] { WINDOW_PERM });
+    when(layoutAclService.hasAccessPermission(withoutStorageId, USERNAME)).thenReturn(true);
+    when(layoutAclService.hasAccessPermission(withTransientStorageId, USERNAME)).thenReturn(true);
+
+    assertSame(withoutStorageId, portletInstanceService.getAccessibleApplication(withoutStorageId, USERNAME));
+    assertSame(withTransientStorageId, portletInstanceService.getAccessibleApplication(withTransientStorageId, USERNAME));
+    assertNull(portletInstanceService.getAccessibleApplication(withoutPositiveStorageId, USERNAME));
+    verify(portletInstanceLayoutStorage, never()).getApplicationPortletInstanceId(anyLong());
+    verify(portletInstanceStorage, never()).getPortletInstance(anyLong());
+  }
+
   /**
    * Stubs the window 3 and what reading its preferences needs, so that a
    * request the service doesn't refuse is served.

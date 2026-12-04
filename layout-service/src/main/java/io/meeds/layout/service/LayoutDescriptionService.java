@@ -228,7 +228,10 @@ public class LayoutDescriptionService {
    * Drops, recursively, every container and application the user has no
    * access permission on. Only page permissions are considered by the
    * platform; an element-level permission is legacy data this filter still
-   * honours, as the page read does.
+   * honours. Every element, the window of a portlet instance included, is
+   * decided by its own stored access permissions: unlike the page read, this
+   * filter doesn't apply the current permissions of the portlet instance that
+   * owns a window.
    */
   public ModelObject filterAccessible(ModelObject modelObject, String username) {
     if (modelObject == null || !aclService.hasAccessPermission(modelObject, username)) {
