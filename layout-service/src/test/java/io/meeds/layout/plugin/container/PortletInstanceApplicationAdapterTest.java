@@ -18,6 +18,7 @@
  */
 package io.meeds.layout.plugin.container;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -175,6 +176,20 @@ public class PortletInstanceApplicationAdapterTest {
       assertEquals(String.valueOf(++i), portletInstanceApplicationAdapter.getTheme());
       assertEquals(String.valueOf(++i), portletInstanceApplicationAdapter.getCssClass());
       assertEquals(String.valueOf(++i), portletInstanceApplicationAdapter.getStorageName());
+    } finally {
+      portletInstanceApplicationAdapter.cleanApplication();
+    }
+  }
+
+  @Test
+  void testAccessPermissionsAreTheOnesOfTheApplication() throws Exception {
+    String[] accessPermissions = { "member:/platform/instanceMembers" };
+    when(application.getAccessPermissions()).thenReturn(accessPermissions);
+    when(portletInstanceService.getPortletInstanceApplication(2, 0, USERNAME)).thenReturn(application);
+
+    try (MockedStatic<PortalRequestContext> portalRequestContextStaticMock = mockStatic(PortalRequestContext.class)) {
+      mockRequest(portalRequestContextStaticMock, "2", "0");
+      assertArrayEquals(accessPermissions, portletInstanceApplicationAdapter.getAccessPermissions());
     } finally {
       portletInstanceApplicationAdapter.cleanApplication();
     }
