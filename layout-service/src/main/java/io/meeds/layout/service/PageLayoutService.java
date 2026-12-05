@@ -197,7 +197,9 @@ public class PageLayoutService {
     }
     if (siteId > 0) {
       PortalConfig site = layoutService.getPortalConfig(siteId);
-      if (site == null) {
+      // A site the caller may not view is refused as one that does not exist,
+      // so the answer does not tell the two apart
+      if (site == null || !aclService.canViewSite(new SiteKey(site.getType(), site.getName()), username)) {
         throw new ObjectNotFoundException(String.format("Site width id %s not found", siteId));
       }
       Container portalLayout = site.getPortalLayout();

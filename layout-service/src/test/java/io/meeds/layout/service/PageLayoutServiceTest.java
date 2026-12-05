@@ -235,6 +235,10 @@ public class PageLayoutServiceTest {
 
     assertThrows(ObjectNotFoundException.class, () -> pageLayoutService.getPageLayout(PAGE_KEY, 2l, TEST_USER));
     when(layoutService.getPortalConfig(2l)).thenReturn(site);
+    when(site.getType()).thenReturn(SITE_KEY.getTypeName());
+    when(site.getName()).thenReturn("wrapping");
+    assertThrows(ObjectNotFoundException.class, () -> pageLayoutService.getPageLayout(PAGE_KEY, 2l, TEST_USER));
+    when(aclService.canViewSite(SiteKey.portal("wrapping"), TEST_USER)).thenReturn(true);
     assertNull(pageLayoutService.getPageLayout(PAGE_KEY, 2l, TEST_USER));
 
     Container container = mock(Container.class);
