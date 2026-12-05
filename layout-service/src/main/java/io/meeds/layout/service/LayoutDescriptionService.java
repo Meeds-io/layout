@@ -1297,6 +1297,20 @@ public class LayoutDescriptionService {
     }
   }
 
+  /**
+   * Collects, by storage id and position, the windows the read leaves out, and
+   * refuses a container the user cannot access. Like
+   * {@link #filterAccessible(ModelObject, String)}, a window is decided by its
+   * own stored access permissions, the window of a portlet instance included,
+   * while the page read ({@link PageLayoutService#getPageLayout}) applies the
+   * current permissions of the portlet instance that owns it: where the two
+   * disagree, a write would keep or drop a window the read showed otherwise.
+   * Unreachable while only the windows of {@code portal:global::_portletEditor}
+   * have an owner, a draft clone getting new, unowned windows; a change that
+   * lets an owned window reach an editable page routes this check, and
+   * {@link #collectHiddenIds}', through
+   * {@link PortletInstanceService#getAccessibleApplication}.
+   */
   private void collectHidden(ModelObject object,
                              String username,
                              Map<String, Integer> hiddenWindows,
@@ -1321,7 +1335,9 @@ public class LayoutDescriptionService {
 
   /**
    * Collects the storage id of every element the read leaves out: an element
-   * the user has no access permission on, and everything under it
+   * the user has no access permission on, and everything under it. A window is
+   * decided by its own stored access permissions, as in
+   * {@link #collectHidden}, which says where that departs from the page read.
    */
   private void collectHiddenIds(ModelObject object, String username, boolean underHidden, Set<String> hiddenIds) {
     boolean hidden = underHidden || !aclService.hasAccessPermission(object, username);
