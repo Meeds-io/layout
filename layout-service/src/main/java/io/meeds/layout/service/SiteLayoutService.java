@@ -18,6 +18,7 @@
  */
 package io.meeds.layout.service;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -208,7 +209,7 @@ public class SiteLayoutService {
     PortalConfig site = getSite(siteKey, username);
     SiteLayoutUnresolvedException.checkResolved(site);
 
-    String clonedSiteName = site.getType() + "_" + site.getName() + DRAFT_OWNER_SEPARATOR + username;
+    String clonedSiteName = draftSiteName(site, username);
 
     PortalConfig draftSite = site.clone();
     draftSite.setType(PortalConfig.DRAFT);
@@ -404,7 +405,9 @@ public class SiteLayoutService {
    * Replaces a site's layout with the given one: a draft save checks that
    * every window the tree names still exists, a publication recreates every
    * window with the preferences it carries and broadcasts the site
-   * publication event, as the site layout editor's publish does
+   * publication event, as the site layout editor's publish does. Both refuse,
+   * before writing, a window or container the site does not hold by storage
+   * id, a publication accepting too those of the user's own draft of the site.
    */
   public void updateSiteLayout(SiteKey siteKey,
                                PortalConfig site,
@@ -419,13 +422,14 @@ public class SiteLayoutService {
                                                      username));
     }
     LayoutStyleValidator.validate(site.getPortalLayout());
-    if (!publish) {
-      // A draft save keeps the windows and containers it names by storage
-      // id: each one must already be held by the edited site layout
-      LayoutStorageValidator.validateHeldStorageIds(Collections.singletonList(portalConfig.getPortalLayout()),
-                                                    Collections.singletonList(site.getPortalLayout()),
-                                                    SITE_OUTDATED_ERROR);
-    }
+    // A draft save keeps the windows and containers it names by storage id,
+    // and a publication copies each window it names with its preferences:
+    // each one must already be held by the edited site layout, which a
+    // publication also takes from the editor's own draft of the site
+    LayoutStorageValidator.validateHeldStorageIds(publish ? getPublishableLayouts(portalConfig, username) :
+                                                          Collections.singletonList(portalConfig.getPortalLayout()),
+                                                  Collections.singletonList(site.getPortalLayout()),
+                                                  SITE_OUTDATED_ERROR);
     portalConfig.setPortalLayout(site.getPortalLayout());
     try {
       if (publish) {
@@ -482,6 +486,34 @@ public class SiteLayoutService {
 
   public NodeLabel getSiteDescriptions(Long siteId, String username) throws ObjectNotFoundException, IllegalAccessException {
     return getSiteLabel(siteId, username, false);
+  }
+
+  /**
+   * @param  site     the live site
+   * @param  username the editing user
+   * @return          the name {@link #createDraftSite(SiteKey, String)} gives
+   *                  that user's draft of the site
+   */
+  private static String draftSiteName(PortalConfig site, String username) {
+    return site.getType() + "_" + site.getName() + DRAFT_OWNER_SEPARATOR + username;
+  }
+
+  /**
+   * @param  portalConfig the stored site a publication replaces the layout of
+   * @param  username     the publishing user
+   * @return              the layouts whose windows a publication may copy: the
+   *                      stored site's and, as the editor publishes its draft,
+   *                      the draft site the user's name gives for it when the
+   *                      user may edit that draft
+   */
+  private List<ModelObject> getPublishableLayouts(PortalConfig portalConfig, String username) {
+    List<ModelObject> layouts = new ArrayList<>();
+    layouts.add(portalConfig.getPortalLayout());
+    PortalConfig draftSite = layoutService.getPortalConfig(new SiteKey(PortalConfig.DRAFT, draftSiteName(portalConfig, username)));
+    if (draftSite != null && aclService.canEditSite(draftSite, username)) {
+      layouts.add(draftSite.getPortalLayout());
+    }
+    return layouts;
   }
 
   private SiteUpdateModel toUpdateModel(PortalConfig portalConfig, SitePropertiesUpdate properties) {

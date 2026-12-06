@@ -31,11 +31,14 @@ import org.exoplatform.portal.config.model.ModelObject;
 import org.exoplatform.portal.config.model.PersistentApplicationState;
 
 /**
- * Checks that the storage ids a layout draft save carries name windows and
- * containers the edited page or site already holds. The storage saves an
- * element carrying a positive storage id as an update of the stored window or
- * container with that id, so a draft save may only carry the ids of the
- * layout it replaces; an element without such an id is created.
+ * Checks that the storage ids a layout draft save or publication carries name
+ * windows and containers the edited page or site already holds. The storage
+ * saves an element carrying a positive storage id as an update of the stored
+ * window or container with that id, so a draft save may only carry the ids of
+ * the layout it replaces; an element without such an id is created. A
+ * publication copies each window it names by storage id, with its preferences,
+ * into a new window, so it may only name windows the edited layout, or the
+ * draft it publishes, holds.
  */
 public final class LayoutStorageValidator {
 

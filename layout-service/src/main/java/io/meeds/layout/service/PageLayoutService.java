@@ -271,7 +271,7 @@ public class PageLayoutService {
     // thus generate a dedicated storage identifier for
     // applications and thus a dedicated portlet preferences
     page.resetStorage();
-    page.setName(page.getName() + "_draft_" + username);
+    page.setName(draftPageName(page.getName(), username));
     page.setTitle(page.getTitle() + " Draft " + username);
     // A draft carries no access permission of its own: UserACL falls back to
     // the edit permission copied from the live page, so only the page's
@@ -357,6 +357,12 @@ public class PageLayoutService {
 
     try {
       if (publish) {
+        // A publication copies each window it names by storage id, with its
+        // preferences, into a new window of the edited page: each one must be
+        // held by the edited page or by the editor's own draft of it
+        LayoutStorageValidator.validateHeldStorageIds(getPublishableElements(existingPage, pageKey, username),
+                                                      page.getChildren(),
+                                                      PAGE_OUTDATED_ERROR);
         // Update Page Layout only without resetting preferences
         page.resetStorage();
       } else {
@@ -486,8 +492,11 @@ public class PageLayoutService {
         throw new IllegalArgumentException("pageTemplate with designated Id is disabled");
       }
       Page page = new Page(siteType, siteName, pageName);
-      Page pageLayout = JsonUtils.fromJsonString(pageTemplate.getContent(), LayoutModel.class)
-                                 .toPage();
+      LayoutModel templateLayout = JsonUtils.fromJsonString(pageTemplate.getContent(), LayoutModel.class);
+      // A template names its windows by content and preferences: a storage id
+      // it carries would copy the preferences of that stored window
+      templateLayout.resetStorage();
+      Page pageLayout = templateLayout.toPage();
       page.setChildren(pageLayout.getChildren());
       page.resetStorage();
       page.setType(pageType.name());
@@ -503,6 +512,40 @@ public class PageLayoutService {
       // Unreachable but kept in case of behavior changes
       throw new IllegalArgumentException("pageType is mandatory");
     };
+  }
+
+  /**
+   * @param  pageName the live page's name
+   * @param  username the editing user
+   * @return          the name {@link #clonePage(PageKey, String)} gives that
+   *                  user's draft of the page
+   */
+  private static String draftPageName(String pageName, String username) {
+    return pageName + LayoutDraftService.DRAFT_NAME_MARKER + username;
+  }
+
+  /**
+   * @param  existingPage the stored page a publication replaces the layout of
+   * @param  pageKey      the key of that page
+   * @param  username     the publishing user
+   * @return              the root elements of the layouts whose windows a
+   *                      publication may copy: the stored page's and, as the
+   *                      editor publishes its draft, the draft the user's name
+   *                      gives for it when the user may edit that draft
+   */
+  private List<ModelObject> getPublishableElements(Page existingPage, PageKey pageKey, String username) {
+    List<ModelObject> elements = new ArrayList<>();
+    if (existingPage.getChildren() != null) {
+      elements.addAll(existingPage.getChildren());
+    }
+    PageKey draftPageKey = new PageKey(pageKey.getSite(), draftPageName(pageKey.getName(), username));
+    if (aclService.canEditPage(draftPageKey, username)) {
+      Page draftPage = layoutService.getPage(draftPageKey);
+      if (draftPage != null && draftPage.getChildren() != null) {
+        elements.addAll(draftPage.getChildren());
+      }
+    }
+    return elements;
   }
 
   private PageType getPageType(String pageType) {

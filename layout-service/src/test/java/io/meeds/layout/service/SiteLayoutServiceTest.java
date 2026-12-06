@@ -38,6 +38,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -55,6 +56,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.InOrder;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -62,9 +64,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import org.exoplatform.commons.ObjectAlreadyExistsException;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.portal.config.UserPortalConfig;
 import org.exoplatform.portal.config.UserPortalConfigService;
 import org.exoplatform.portal.config.model.Application;
+import org.exoplatform.portal.config.model.ApplicationState;
 import org.exoplatform.portal.config.model.Container;
 import org.exoplatform.portal.config.model.ModelObject;
 import org.exoplatform.portal.config.model.ModelStyle;
@@ -970,15 +974,85 @@ public class SiteLayoutServiceTest {
   public void updateSiteLayoutPublishesDraftElements() {
     PortalConfig storedSite = storedSite();
     // The published layout is the draft site's: its elements are stored under
-    // the draft site and are copied by the publication
-    SiteLayout submittedLayout = siteLayout("300",
-                                            container("301", container("302", newWindow())),
-                                            container("303", container("304", new PageBody("305"))));
+    // the draft site the editor works on and are copied by the publication
+    draftSite(TEST_USER, true, publishedLayout());
 
-    siteLayoutService.updateSiteLayout(SITE_KEY, submittedSite(submittedLayout), true, TEST_USER);
+    publish(submittedSite(publishedLayout()));
 
     assertNull(storedSite.getPortalLayout().getStorageId());
     verify(layoutService).save(storedSite);
+    verify(listenerService).broadcast(SiteLayoutService.SITE_PUBLISHED_EVENT, TEST_USER, SITE_KEY);
+  }
+
+  @Test
+  @SneakyThrows
+  public void updateSiteLayoutPublishesElementsHeldBySite() {
+    PortalConfig storedSite = storedSite();
+    SiteLayout submittedLayout = siteLayout("100",
+                                            container("101", container("102", window("200"), newWindow())),
+                                            container("103", container("104", new PageBody("105")), container(null)));
+
+    publish(submittedSite(submittedLayout));
+
+    assertNull(storedSite.getPortalLayout().getStorageId());
+    verify(layoutService).save(storedSite);
+    verify(listenerService).broadcast(SiteLayoutService.SITE_PUBLISHED_EVENT, TEST_USER, SITE_KEY);
+  }
+
+  @Test
+  public void updateSiteLayoutPublishRefusesWindowHeldByNeitherSiteNorDraft() {
+    storedSite();
+    draftSite(TEST_USER, true, publishedLayout());
+    SiteLayout submittedLayout = publishedLayout();
+    ((Container) ((Container) submittedLayout.getChildren().get(0)).getChildren().get(0)).getChildren().add(window("99"));
+    assertSitePublishRefused(submittedLayout);
+  }
+
+  @Test
+  public void updateSiteLayoutPublishRefusesWindowOfAnotherSite() {
+    storedSite();
+    assertSitePublishRefused(siteLayout("100",
+                                        container("101", container("102", window("200"), window("99"))),
+                                        container("103", container("104", new PageBody("105")))));
+  }
+
+  @Test
+  public void updateSiteLayoutPublishRefusesWindowStateNotHeld() {
+    storedSite();
+    assertSitePublishRefused(siteLayout("100",
+                                        container("101", container("102", window("200", "99"))),
+                                        container("103", container("104", new PageBody("105")))));
+  }
+
+  @Test
+  public void updateSiteLayoutPublishRefusesWindowStateWithoutStorageId() {
+    storedSite();
+    assertSitePublishRefused(siteLayout("100",
+                                        container("101", container("102", window(null, "99"))),
+                                        container("103", container("104", new PageBody("105")))));
+  }
+
+  @Test
+  public void updateSiteLayoutPublishRefusesContainerNotHeld() {
+    storedSite();
+    assertSitePublishRefused(siteLayout("100",
+                                        container("101", container("102", window("200"))),
+                                        container("103", container("104", new PageBody("105"))),
+                                        container("98")));
+  }
+
+  @Test
+  public void updateSiteLayoutPublishRefusesDraftWindowsWhenUserCannotEditDraft() {
+    storedSite();
+    draftSite(TEST_USER, false, publishedLayout());
+    assertSitePublishRefused(publishedLayout());
+  }
+
+  @Test
+  public void updateSiteLayoutPublishRefusesWindowOfAnotherUsersDraft() {
+    storedSite();
+    draftSite("otheruser", true, publishedLayout());
+    assertSitePublishRefused(publishedLayout());
   }
 
   @Test
@@ -1169,6 +1243,59 @@ public class SiteLayoutServiceTest {
     return container;
   }
 
+  private void assertSitePublishRefused(SiteLayout submittedLayout) {
+    PortalConfig storedSite = layoutService.getPortalConfig(SITE_KEY);
+    Container storedLayout = storedSite.getPortalLayout();
+    PortalConfig submittedSite = submittedSite(submittedLayout);
+
+    IllegalStateException exception = assertThrows(IllegalStateException.class, () -> publish(submittedSite));
+    assertEquals("layout.siteOutdatedError", exception.getMessage());
+    assertSame(storedLayout, storedSite.getPortalLayout());
+    // Nothing is read for a copy, nor written, nor announced
+    verify(layoutService, never()).load(any(ApplicationState.class));
+    verify(layoutService, never()).save(any(PortalConfig.class));
+    verify(listenerService, never()).broadcast(any(String.class), any(), any());
+  }
+
+  /**
+   * Publishes as the layout REST does, the window states being resolved
+   * through the container: a window another site holds would be read there
+   * and copied, with the preferences the stub gives it.
+   */
+  private void publish(PortalConfig submittedSite) throws IllegalAccessException, ObjectNotFoundException {
+    Portlet foreignPreferences = new Portlet();
+    foreignPreferences.setValue("secret", "foreign value");
+    when(layoutService.load(any(ApplicationState.class))).thenReturn(foreignPreferences);
+    when(layoutService.getId(any(ApplicationState.class))).thenReturn("app/Portlet");
+    try (MockedStatic<ExoContainerContext> exoContainerContext = mockStatic(ExoContainerContext.class)) {
+      exoContainerContext.when(() -> ExoContainerContext.getService(LayoutService.class)).thenReturn(layoutService);
+      siteLayoutService.updateSiteLayout(SITE_KEY, submittedSite, true, TEST_USER);
+    }
+  }
+
+  /**
+   * @return the layout the site layout editor publishes, which its draft site
+   *         holds, its elements stored under ids the live site does not hold
+   */
+  private static SiteLayout publishedLayout() {
+    return siteLayout("300",
+                      container("301", container("302", window("400"), newWindow())),
+                      container("303", container("304", new PageBody("305"))));
+  }
+
+  /**
+   * @return the draft site the editor creates for the given user, holding the
+   *         given layout, which the tested user may edit or not
+   */
+  private PortalConfig draftSite(String owner, boolean editable, SiteLayout layout) {
+    SiteKey draftSiteKey = new SiteKey(PortalConfig.DRAFT, "portal_test_draft_" + owner);
+    PortalConfig draftSite = new PortalConfig(draftSiteKey.getTypeName(), draftSiteKey.getName());
+    draftSite.setPortalLayout(layout);
+    when(layoutService.getPortalConfig(draftSiteKey)).thenReturn(draftSite);
+    when(aclService.canEditSite(draftSite, TEST_USER)).thenReturn(editable);
+    return draftSite;
+  }
+
   private void assertSiteDraftRefused(SiteLayout submittedLayout) {
     assertSiteDraftRefused(storedSite(), submittedLayout);
   }
@@ -1226,8 +1353,12 @@ public class SiteLayoutServiceTest {
    *         storage id
    */
   private static Application window(String storageId) {
+    return window(storageId, storageId);
+  }
+
+  private static Application window(String storageId, String stateId) {
     Application application = new Application(storageId);
-    application.setState(new PersistentApplicationState(storageId));
+    application.setState(new PersistentApplicationState(stateId));
     return application;
   }
 
