@@ -189,7 +189,11 @@ public class SectionTemplateDatabindPlugin implements DatabindPlugin {
     databind.setContent(toJsonString(sectionLayoutModel));
     String jsonData = toJsonString(databind);
 
-    Page pageLayout = fromJsonString(sectionTemplate.getContent(), LayoutModel.class).toPage();
+    LayoutModel templateLayout = fromJsonString(sectionTemplate.getContent(), LayoutModel.class);
+    // A template names its windows by content and preferences: the preferences
+    // of a window are read from the stored window its storage id names
+    templateLayout.resetStorage();
+    Page pageLayout = templateLayout.toPage();
     LayoutModel layoutModel = new LayoutModel(pageLayout, portletInstanceService, new PortletInstanceContext(true, null));
     retrieveBackgroundImages(layoutModel, fileService);
     layoutModel.resetStorage();

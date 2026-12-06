@@ -22,10 +22,20 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+import org.apache.commons.lang3.StringUtils;
+import org.mockito.stubbing.Answer;
 
 import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.Container;
@@ -33,6 +43,9 @@ import org.exoplatform.portal.config.model.ModelObject;
 import org.exoplatform.portal.config.model.TransientApplicationState;
 import org.exoplatform.portal.pom.spi.portlet.Portlet;
 
+import io.meeds.layout.model.LayoutModel;
+import io.meeds.layout.model.PortletInstancePreference;
+import io.meeds.layout.util.JsonUtils;
 import io.meeds.layout.util.LayoutStorageValidator;
 
 /**
@@ -123,6 +136,98 @@ final class ArchiveLayoutFixtures {
     assertDoesNotThrow(() -> LayoutStorageValidator.validateHeldStorageIds(Collections.emptyList(),
                                                                            imported.getChildren(),
                                                                            "outdated"));
+  }
+
+  /**
+   * The preference expansion an export runs on each window, as the portlet
+   * instance service does it: a window whose storage id is a number gets the
+   * preferences of the stored window that id names, any other window keeps
+   * its own.
+   *
+   * @return the answer of the expansion
+   */
+  static Answer<Void> expandPreferencesFromStorage() {
+    return invocation -> {
+      Application application = invocation.getArgument(0);
+      if (StringUtils.isNumeric(application.getStorageId())) {
+        application.setState(new TransientApplicationState("stored/Portlet", storedPreferences()));
+      }
+      return null;
+    };
+  }
+
+  /**
+   * @return the content of a template whose containers and windows carry
+   *         storage ids: a container with an id holding the windows
+   */
+  static String templateContent() {
+    return "{\"template\":\"" + CONTAINER_TEMPLATE + "\",\"children\":[" + section() + "]}";
+  }
+
+  /**
+   * Asserts that a template export reads no stored window: the two windows
+   * that have content keep their own preferences, none has one of a stored
+   * window, and none keeps a storage id.
+   *
+   * @param exportedLayout the layout file of the export
+   */
+  static void assertExportedWithoutStoredPreferences(LayoutModel exportedLayout) {
+    assertNoStorageId(exportedLayout);
+    List<LayoutModel> windows = new ArrayList<>();
+    collectWindows(exportedLayout, windows);
+    assertEquals(2, windows.size());
+    assertEquals("app/ImportedPortlet", windows.get(0).getContentId());
+    assertEquals(List.of(new PortletInstancePreference("own", "archive value")), windows.get(0).getPreferences());
+    assertEquals("app/OtherPortlet", windows.get(1).getContentId());
+    assertTrue(windows.stream()
+                      .map(LayoutModel::getPreferences)
+                      .filter(Objects::nonNull)
+                      .flatMap(List::stream)
+                      .noneMatch(preference -> StringUtils.equals(preference.getName(), "secret")));
+  }
+
+  /**
+   * Asserts that the content a template import stores names no stored
+   * element: no container or window keeps a storage id, whatever the archive
+   * carried.
+   *
+   * @param storedContent the content handed to the template storage
+   */
+  static void assertStoredWithoutStorageId(String storedContent) {
+    assertNoStorageId(JsonUtils.fromJsonString(storedContent, LayoutModel.class));
+  }
+
+  /**
+   * @param  export      what an export wrote
+   * @param  entrySuffix the end of the name of the entry to read
+   * @return             the layout that entry holds
+   * @throws IOException when the export cannot be read
+   */
+  static LayoutModel readLayout(byte[] export, String entrySuffix) throws IOException {
+    try (ZipInputStream zipInputStream = new ZipInputStream(new ByteArrayInputStream(export))) {
+      ZipEntry entry;
+      while ((entry = zipInputStream.getNextEntry()) != null) {
+        if (entry.getName().endsWith(entrySuffix)) {
+          return JsonUtils.fromJsonString(new String(zipInputStream.readAllBytes(), StandardCharsets.UTF_8), LayoutModel.class);
+        }
+      }
+    }
+    throw new IllegalStateException("No entry " + entrySuffix);
+  }
+
+  private static void assertNoStorageId(LayoutModel layout) {
+    assertNull(layout.getStorageId());
+    if (layout.getChildren() != null) {
+      layout.getChildren().forEach(ArchiveLayoutFixtures::assertNoStorageId);
+    }
+  }
+
+  private static void collectWindows(LayoutModel layout, List<LayoutModel> windows) {
+    if (layout.getContentId() != null) {
+      windows.add(layout);
+    } else if (layout.getChildren() != null) {
+      layout.getChildren().forEach(child -> collectWindows(child, windows));
+    }
   }
 
   private static void assertNoStorageId(ModelObject element) {

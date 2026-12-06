@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -38,6 +39,7 @@ import io.meeds.layout.service.SectionTemplateService;
 import io.meeds.layout.util.JsonUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.ApplicationState;
 import org.exoplatform.portal.config.model.Page;
 import org.exoplatform.portal.mop.page.PageKey;
@@ -150,6 +152,29 @@ class SectionTemplateDatabindPluginTest {
     assertEquals(2, report.getProcessedItems().size());
 
     verify(sectionTemplateService, times(2)).createSectionTemplate(any());
+  }
+
+  /**
+   * A template names its windows by content and preferences. Whatever a
+   * storage id of the template's content names on this instance, the export
+   * does not read it: the preferences of that stored window are not exported.
+   */
+  @Test
+  void serializeReadsNoStoredWindowNamedByTheTemplate() throws Exception {
+    SectionTemplateDetail sectionTemplateDetail = mock(SectionTemplateDetail.class);
+    when(sectionTemplateService.getSectionTemplate(anyLong(), any(Locale.class))).thenReturn(sectionTemplateDetail);
+    when(sectionTemplateDetail.getContent()).thenReturn(ArchiveLayoutFixtures.templateContent());
+    doAnswer(ArchiveLayoutFixtures.expandPreferencesFromStorage()).when(portletInstanceService)
+                                                                  .expandPortletPreferences(any(Application.class),
+                                                                                            any(PortletInstanceContext.class));
+    ByteArrayOutputStream export = new ByteArrayOutputStream();
+
+    try (ZipOutputStream zipOutputStream = new ZipOutputStream(export)) {
+      sectionTemplateDatabindPlugin.serialize("1", zipOutputStream, "root");
+    }
+
+    ArchiveLayoutFixtures.assertExportedWithoutStoredPreferences(ArchiveLayoutFixtures.readLayout(export.toByteArray(),
+                                                                                                 "/" + SectionTemplateDatabindPlugin.LAYOUT_JSON));
   }
 
   /**
