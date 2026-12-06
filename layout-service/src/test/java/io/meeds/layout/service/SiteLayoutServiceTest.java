@@ -1033,6 +1033,16 @@ public class SiteLayoutServiceTest {
   }
 
   @Test
+  public void updateSiteLayoutPublishRefusesWindowNotHeldWithTransientState() {
+    storedSite();
+    Application window = newWindow();
+    window.setStorageId("99");
+    assertSitePublishRefused(siteLayout("100",
+                                        container("101", container("102", window)),
+                                        container("103", container("104", new PageBody("105")))));
+  }
+
+  @Test
   public void updateSiteLayoutPublishRefusesContainerNotHeld() {
     storedSite();
     assertSitePublishRefused(siteLayout("100",
