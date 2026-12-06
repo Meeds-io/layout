@@ -412,7 +412,12 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
     siteTemplate.setLayout(generateLayoutName(siteTemplate.getName()));
     siteTemplate.setIcon(siteTemplateDatabind.getIcon());
     siteTemplate.setSystem(false);
-    PortalConfig portalConfig = siteTemplateDatabind.getSiteDefinition().getLayout().toSite();
+    LayoutModel siteLayout = siteTemplateDatabind.getSiteDefinition().getLayout();
+    // An archive names its windows by content and preferences: a storage id
+    // it carries (an export of another instance) would name a window stored
+    // here, and its preferences would be copied
+    siteLayout.resetStorage();
+    PortalConfig portalConfig = siteLayout.toSite();
 
     portalConfig.setName(siteTemplateDatabind.getSiteDefinition().getName());
     portalConfig.setType(siteTemplateDatabind.getSiteDefinition().getType());
@@ -427,6 +432,7 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
     if (CollectionUtils.isNotEmpty(siteTemplateDatabind.getPages())) {
       for (LayoutModel layoutModel : siteTemplateDatabind.getPages()) {
         saveAppBackgroundImages(portalConfig.getId(), layoutModel, attachmentService, getSuperUserIdentityId());
+        layoutModel.resetStorage();
         Page page = layoutModel.toPage();
         page.setOwnerType(layoutModel.getOwnerType());
         page.setOwnerId(layoutModel.getOwnerId());

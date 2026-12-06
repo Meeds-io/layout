@@ -36,6 +36,8 @@ import io.meeds.layout.service.PortletInstanceService;
 import io.meeds.social.space.template.model.SpaceTemplate;
 import io.meeds.social.space.template.service.SpaceTemplateService;
 import org.apache.commons.lang3.tuple.Pair;
+import org.exoplatform.portal.config.model.ApplicationState;
+import org.exoplatform.portal.config.model.Page;
 import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.portal.mop.navigation.NavigationContext;
@@ -45,6 +47,7 @@ import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.portal.mop.service.NavigationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -165,6 +168,52 @@ class SpaceNavigationDatabindPluginTest {
     assertNotNull(report);
     assertTrue(report.isSuccess());
     assertEquals(2, report.getProcessedItems().size());
+  }
+
+  /**
+   * An archive exported by another instance names its containers and windows
+   * by storage id: the import creates the pages from the content and
+   * preferences the archive carries, copies no window stored on this instance
+   * and hands the storage nothing it would refuse for an id.
+   */
+  @Test
+  @SneakyThrows
+  @SuppressWarnings("unchecked")
+  void deserializeCopiesNoStoredWindowOfAnArchive() {
+    File zipFile = createZipFileWithStorageIds();
+    org.exoplatform.social.core.identity.model.Identity superUserIdentity =
+                                                                          mock(org.exoplatform.social.core.identity.model.Identity.class);
+    when(superUserIdentity.getId()).thenReturn("29");
+    when(userAcl.getSuperUser()).thenReturn("root");
+    when(identityManager.getOrCreateUserIdentity("root")).thenReturn(superUserIdentity);
+    NodeContext<NodeContext<Object>> parentNode = mock(NodeContext.class);
+    lenient().when(parentNode.getId()).thenReturn("85");
+    when(navigationService.loadNode(any(SiteKey.class))).thenReturn(parentNode);
+    SpaceTemplate spaceTemplate = mock(SpaceTemplate.class);
+    when(spaceTemplate.getLayout()).thenReturn("layout");
+    when(spaceTemplateService.getSpaceTemplate(anyLong())).thenReturn(spaceTemplate);
+    // The window a storage id of the archive would name on this instance
+    when(layoutService.load(any(ApplicationState.class))).thenReturn(ArchiveLayoutFixtures.storedPreferences());
+    when(layoutService.getId(any(ApplicationState.class))).thenReturn("stored/Portlet");
+
+    DatabindReport report = spaceNavigationDatabindPlugin.deserialize(zipFile, null, "admin").thenApply(Pair::getLeft).join();
+
+    assertTrue(report.isSuccess());
+    assertEquals(1, report.getProcessedItems().size());
+    ArgumentCaptor<Page> publishedPage = ArgumentCaptor.forClass(Page.class);
+    verify(pageLayoutService).updatePageLayout(anyString(), publishedPage.capture(), eq(true), eq("admin"));
+    ArchiveLayoutFixtures.assertNoStoredElement(publishedPage.getValue());
+    ArchiveLayoutFixtures.assertAcceptedByPublication(publishedPage.getValue());
+    verify(layoutService, never()).load(any(ApplicationState.class));
+  }
+
+  private File createZipFileWithStorageIds() throws IOException {
+    File tempFile = File.createTempFile("test", ".zip");
+    try (FileOutputStream fos = new FileOutputStream(tempFile); ZipOutputStream zos = new ZipOutputStream(fos)) {
+      addJsonToZip(zos, "space1/config.json", "{\"spaceTemplateId\":\"4\"}");
+      addJsonToZip(zos, "space1/pages/home.json", ArchiveLayoutFixtures.page("group", "4", "home"));
+    }
+    return tempFile;
   }
 
   private File createZipFileWithTwoJsonFiles() throws IOException {
