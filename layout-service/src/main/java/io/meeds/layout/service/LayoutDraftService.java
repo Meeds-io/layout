@@ -287,7 +287,7 @@ public class LayoutDraftService {
    * @param  username    the editing user
    * @return the key PageLayoutService.clonePage gives that user's draft page
    */
-  public PageKey draftPageKey(PageKey livePageKey, String username) {
+  public static PageKey draftPageKey(PageKey livePageKey, String username) {
     return new PageKey(livePageKey.getSite(), livePageKey.getName() + DRAFT_NAME_MARKER + username);
   }
 
@@ -297,7 +297,7 @@ public class LayoutDraftService {
    * @return the name SiteLayoutService.createDraftSite gives that user's draft
    *         site
    */
-  public String draftSiteName(PortalConfig liveSite, String username) {
+  public static String draftSiteName(PortalConfig liveSite, String username) {
     return liveSite.getType() + "_" + liveSite.getName() + DRAFT_NAME_MARKER + username;
   }
 

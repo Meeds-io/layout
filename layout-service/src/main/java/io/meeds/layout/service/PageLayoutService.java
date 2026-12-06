@@ -271,7 +271,7 @@ public class PageLayoutService {
     // thus generate a dedicated storage identifier for
     // applications and thus a dedicated portlet preferences
     page.resetStorage();
-    page.setName(draftPageName(page.getName(), username));
+    page.setName(LayoutDraftService.draftPageKey(pageKey, username).getName());
     page.setTitle(page.getTitle() + " Draft " + username);
     // A draft carries no access permission of its own: UserACL falls back to
     // the edit permission copied from the live page, so only the page's
@@ -515,16 +515,6 @@ public class PageLayoutService {
   }
 
   /**
-   * @param  pageName the live page's name
-   * @param  username the editing user
-   * @return          the name {@link #clonePage(PageKey, String)} gives that
-   *                  user's draft of the page
-   */
-  private static String draftPageName(String pageName, String username) {
-    return pageName + LayoutDraftService.DRAFT_NAME_MARKER + username;
-  }
-
-  /**
    * @param  existingPage the stored page a publication replaces the layout of
    * @param  pageKey      the key of that page
    * @param  username     the publishing user
@@ -538,7 +528,7 @@ public class PageLayoutService {
     if (existingPage.getChildren() != null) {
       elements.addAll(existingPage.getChildren());
     }
-    PageKey draftPageKey = new PageKey(pageKey.getSite(), draftPageName(pageKey.getName(), username));
+    PageKey draftPageKey = LayoutDraftService.draftPageKey(pageKey, username);
     if (aclService.canEditPage(draftPageKey, username)) {
       Page draftPage = layoutService.getPage(draftPageKey);
       if (draftPage != null && draftPage.getChildren() != null) {

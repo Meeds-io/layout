@@ -209,7 +209,7 @@ public class SiteLayoutService {
     PortalConfig site = getSite(siteKey, username);
     SiteLayoutUnresolvedException.checkResolved(site);
 
-    String clonedSiteName = draftSiteName(site, username);
+    String clonedSiteName = LayoutDraftService.draftSiteName(site, username);
 
     PortalConfig draftSite = site.clone();
     draftSite.setType(PortalConfig.DRAFT);
@@ -489,16 +489,6 @@ public class SiteLayoutService {
   }
 
   /**
-   * @param  site     the live site
-   * @param  username the editing user
-   * @return          the name {@link #createDraftSite(SiteKey, String)} gives
-   *                  that user's draft of the site
-   */
-  private static String draftSiteName(PortalConfig site, String username) {
-    return site.getType() + "_" + site.getName() + DRAFT_OWNER_SEPARATOR + username;
-  }
-
-  /**
    * @param  portalConfig the stored site a publication replaces the layout of
    * @param  username     the publishing user
    * @return              the layouts whose windows a publication may copy: the
@@ -509,7 +499,8 @@ public class SiteLayoutService {
   private List<ModelObject> getPublishableLayouts(PortalConfig portalConfig, String username) {
     List<ModelObject> layouts = new ArrayList<>();
     layouts.add(portalConfig.getPortalLayout());
-    PortalConfig draftSite = layoutService.getPortalConfig(new SiteKey(PortalConfig.DRAFT, draftSiteName(portalConfig, username)));
+    SiteKey draftSiteKey = new SiteKey(PortalConfig.DRAFT, LayoutDraftService.draftSiteName(portalConfig, username));
+    PortalConfig draftSite = layoutService.getPortalConfig(draftSiteKey);
     if (draftSite != null && aclService.canEditSite(draftSite, username)) {
       layouts.add(draftSite.getPortalLayout());
     }

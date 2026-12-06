@@ -432,7 +432,6 @@ public class PageLayoutServiceTest {
     assertThrows(IllegalAccessException.class, () -> pageLayoutService.clonePage(PAGE_KEY, TEST_USER));
     when(aclService.canEditPage(PAGE_KEY, TEST_USER)).thenReturn(true);
 
-    when(page.getName()).thenReturn(PAGE_KEY.getName());
     pageLayoutService.clonePage(PAGE_KEY, TEST_USER);
     verify(page).resetStorage();
     verify(page).setName(PAGE_KEY.getName() + "_draft_" + TEST_USER);
@@ -451,7 +450,6 @@ public class PageLayoutServiceTest {
     Application application = mock(Application.class);
     when(addOnService.getApplications(TEST_ADDON_CONTAINER)).thenReturn(Collections.singletonList(application));
     when(aclService.canEditPage(PAGE_KEY, TEST_USER)).thenReturn(true);
-    when(page.getName()).thenReturn(PAGE_KEY.getName());
 
     pageLayoutService.clonePage(PAGE_KEY, TEST_USER);
     verify(page).setChildren(argThat(children -> children != null && children.size() == 1 && children.get(0) == application));
