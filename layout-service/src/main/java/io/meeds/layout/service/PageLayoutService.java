@@ -151,8 +151,6 @@ public class PageLayoutService {
       throw new ObjectNotFoundException(String.format("Application with id %s wasn't found in page %s",
                                                       applicationId,
                                                       pageKey));
-    } else if (!aclService.hasAccessPermission(application, username)) {
-      throw new IllegalAccessException(String.format("Application with id %s access denied", applicationId));
     }
     portletInstanceService.expandPortletPreferences(application, null);
     return application;
@@ -561,7 +559,9 @@ public class PageLayoutService {
   }
 
   private ModelObject filterByPermission(ModelObject modelObject, String username) {
-    if (!aclService.hasAccessPermission(modelObject, username)) {
+    if (modelObject instanceof Application application) {
+      return portletInstanceService.getAccessibleApplication(application, username);
+    } else if (!aclService.hasAccessPermission(modelObject, username)) {
       return null;
     } else if (modelObject instanceof Container container && CollectionUtils.isNotEmpty(container.getChildren())) {
       container.setChildren(container.getChildren()

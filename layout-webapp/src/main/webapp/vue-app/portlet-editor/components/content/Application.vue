@@ -85,7 +85,7 @@ export default {
   methods: {
     installApplication() {
       if (this.$refs.content && this.applicationContent) {
-        this.$applicationUtils.handleApplicationContent(this.applicationContent, this.$refs.content);
+        this.$applicationUtils.handlePortletInstanceContent(this.applicationContent, this.$refs.content);
         // Cleanup JS memory
         this.applicationContent = null;
         // Wait for some seconds for application to be displayed

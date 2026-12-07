@@ -19,6 +19,7 @@
 package io.meeds.layout.plugin.container;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -35,7 +36,6 @@ import org.exoplatform.portal.pom.data.ApplicationData;
 import io.meeds.layout.service.PortletInstanceService;
 
 import lombok.EqualsAndHashCode;
-import lombok.SneakyThrows;
 
 @Component
 @EqualsAndHashCode(callSuper = true)
@@ -45,10 +45,14 @@ public class PortletInstanceApplicationAdapter extends PortletApplication {
 
   private static final TransientApplicationState PLACEHOLDER_STATE = new TransientApplicationState("layout/PortletEditor");
 
+  private static final String[]                  REFUSED_ACCESS_PERMISSIONS = { "*:/refused-application-request" };
+
   @Autowired
   private PortletInstanceService                 portletInstanceService;
 
   private ThreadLocal<Application>      application       = new ThreadLocal<>();
+
+  private ThreadLocal<Boolean>          refused           = new ThreadLocal<>();
 
   @Override
   public ModelStyle getCssStyle() {
@@ -109,7 +113,10 @@ public class PortletInstanceApplicationAdapter extends PortletApplication {
   @Override
   public String[] getAccessPermissions() {
     Application portletApplication = getApplication();
-    return portletApplication == null ? null : portletApplication.getAccessPermissions();
+    if (portletApplication != null) {
+      return portletApplication.getAccessPermissions();
+    }
+    return Boolean.TRUE.equals(refused.get()) ? REFUSED_ACCESS_PERMISSIONS.clone() : null;
   }
 
   @Override
@@ -302,13 +309,23 @@ public class PortletInstanceApplicationAdapter extends PortletApplication {
     }
   }
 
-  @SneakyThrows
-  public Application getApplication() { // NOSONAR
+  public Application getApplication() {
     Application portletApplication = application.get();
-    if (portletApplication == null) {
-      portletApplication = portletInstanceService.getPortletInstanceApplication(getPortletInstanceId(),
-                                                                                getApplicationStorageId(),
-                                                                                getCurrentUserName());
+    if (portletApplication == null && !Boolean.TRUE.equals(refused.get())) {
+      long portletInstanceId = getPortletInstanceId();
+      long applicationStorageId = getApplicationStorageId();
+      if (portletInstanceId < 0 || applicationStorageId < 0) {
+        refuseRequest();
+        return null;
+      }
+      try {
+        portletApplication = portletInstanceService.getPortletInstanceApplication(portletInstanceId,
+                                                                                  applicationStorageId,
+                                                                                  getCurrentUserName());
+      } catch (ObjectNotFoundException | IllegalAccessException e) {
+        refuseRequest();
+        return null;
+      }
       manageRequestCache(portletApplication);
     }
     return portletApplication;
@@ -316,6 +333,26 @@ public class PortletInstanceApplicationAdapter extends PortletApplication {
 
   public void cleanApplication() {
     application.remove();
+    refused.remove();
+  }
+
+  /**
+   * Records, until the end of the request, that the requested application,
+   * identified by its portlet instance id or by its storage id, doesn't exist,
+   * isn't accessible to the current user or has an out of range id. The
+   * getters then answer no application, with access permissions that no member
+   * matches (see {@link #getAccessPermissions()}), so that the portal skips the
+   * window instead of rendering it. Administrators are admitted whatever the
+   * permissions: the portal renders the placeholder window for them, which the
+   * layout screens that display a portlet instance handle as no content. No
+   * redirect is sent and no error is raised.
+   */
+  private void refuseRequest() {
+    PortalRequestContext requestContext = PortalRequestContext.getCurrentInstance();
+    if (requestContext != null) {
+      refused.set(true);
+      requestContext.addOnRequestEnd(this::cleanApplication);
+    }
   }
 
   private void manageRequestCache(Application portletApplication) {
@@ -343,7 +380,7 @@ public class PortletInstanceApplicationAdapter extends PortletApplication {
 
   private long getParameterLong(PortalRequestContext requestContext, String paramName) {
     String value = requestContext.getRequest().getParameter(paramName);
-    return StringUtils.isBlank(value) || !StringUtils.isNumeric(value) ? 0 : Long.parseLong(value);
+    return StringUtils.isBlank(value) || !StringUtils.isNumeric(value) ? 0 : NumberUtils.toLong(value, -1);
   }
 
 }

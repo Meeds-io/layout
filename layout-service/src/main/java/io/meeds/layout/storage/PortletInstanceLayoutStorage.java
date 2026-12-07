@@ -99,19 +99,39 @@ public class PortletInstanceLayoutStorage {
       return createPortletInstanceApplication(portletInstance);
     } else {
       try {
-        return getApplication(applicationId);
+        Application application = getApplication(applicationId);
+        return application == null ? createPortletInstanceApplication(portletInstance) : application;
       } catch (Exception e) {
         return createPortletInstanceApplication(portletInstance);
       }
     }
   }
 
+  /**
+   * @param  applicationId the window storage id
+   * @return               the window model, or null when the window doesn't
+   *                       exist: {@link LayoutService#getApplicationModel}
+   *                       throws a NullPointerException in that case instead
+   *                       of answering null. A failure reading an existing
+   *                       window is rethrown.
+   */
   public Application getApplication(long applicationId) {
-    return layoutService.getApplicationModel(String.valueOf(applicationId));
+    String storageId = String.valueOf(applicationId);
+    try {
+      return layoutService.getApplicationModel(storageId);
+    } catch (NullPointerException e) { // NOSONAR missing window, see Javadoc
+      if (layoutService.existsCommitted(storageId)) {
+        throw e;
+      }
+      return null;
+    }
   }
 
   public Portlet getApplicationPreferences(long applicationId) {
     Application application = getApplication(applicationId);
+    if (application == null) {
+      return null;
+    }
     return layoutService.load(application.getState());
   }
 
