@@ -867,7 +867,23 @@ export function getApplicationContent(navUri, applicationStorageId, applicationM
     });
 }
 
+// The root element of the Portlet Editor portlet (portletEditor.html)
+const PORTLET_EDITOR_ROOT_SELECTOR = '#portletEditor';
+
 export function handleApplicationContent(applicationContent, applicationElement) {
+  installApplicationContent(applicationContent, applicationElement, false);
+}
+
+// Installs the content that the portlet viewer page answers for a portlet instance.
+// When the requested application doesn't exist (or its id is out of range), the page answers,
+// to an administrator, the Portlet Editor placeholder that its add-on container registers:
+// it is the editor's own root and script, not the application, thus it is handled as no
+// content, like the answer the other users get.
+export function handlePortletInstanceContent(applicationContent, applicationElement) {
+  installApplicationContent(applicationContent, applicationElement, true);
+}
+
+function installApplicationContent(applicationContent, applicationElement, ignorePortletEditorPlaceholder) {
   const newHeadContent = applicationContent.search('<head') > -1 && applicationContent.substring(applicationContent.search('<head') + applicationContent.match(/<head.*>/g)[0].length, applicationContent.search('</head>')) || '';
   let newBodyContent = applicationContent.substring(applicationContent.search('<body') + applicationContent.match(/<body.*>/g)[0].length, applicationContent.lastIndexOf('</body>'));
   newBodyContent = installNewCSS(newHeadContent, newBodyContent);
@@ -875,7 +891,7 @@ export function handleApplicationContent(applicationContent, applicationElement)
   const newHtmlDocument = document.createElement('div');
   newHtmlDocument.innerHTML = newBodyContent;
   const portletContent = newHtmlDocument.querySelector('.PORTLET-FRAGMENT');
-  if (!portletContent) {
+  if (!portletContent || (ignorePortletEditorPlaceholder && portletContent.querySelector(PORTLET_EDITOR_ROOT_SELECTOR))) {
     applicationElement.classList.add('hidden');
     return;
   }

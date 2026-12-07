@@ -57,7 +57,7 @@ export default {
     installApplication() {
       if (this.$refs.content && this.applicationContent && !this.applicationInstalled) {
         this.applicationInstalled = true;
-        this.$applicationUtils.handleApplicationContent(this.applicationContent, this.$refs.content);
+        this.$applicationUtils.handlePortletInstanceContent(this.applicationContent, this.$refs.content);
       }
     },
     retrieveData() {
