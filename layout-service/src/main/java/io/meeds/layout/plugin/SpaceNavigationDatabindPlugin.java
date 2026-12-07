@@ -69,6 +69,7 @@ import io.meeds.social.translation.service.TranslationService;
 import jakarta.annotation.PostConstruct;
 import lombok.SneakyThrows;
 
+import static io.meeds.layout.util.DatabindUtils.getAcceptedLink;
 import static io.meeds.layout.util.DatabindUtils.retrieveBackgroundImages;
 import static io.meeds.layout.util.DatabindUtils.saveAppBackgroundImages;
 
@@ -280,7 +281,7 @@ public class SpaceNavigationDatabindPlugin implements DatabindPlugin {
         page.setType(layoutModel.getType());
         page.setEditPermission(layoutModel.getEditPermission());
         page.setAccessPermissions(layoutModel.getAccessPermissions());
-        page.setLink(layoutModel.getLink());
+        page.setLink(getAcceptedLink(layoutModel));
         page.setShowMaxWindow(false);
         page.setHideSharedLayout(false);
 

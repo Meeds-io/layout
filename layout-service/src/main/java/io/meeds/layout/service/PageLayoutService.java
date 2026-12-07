@@ -23,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.CollectionUtils;
@@ -76,6 +77,22 @@ public class PageLayoutService {
    * a tool's; never on a draft save, which fires PAGE_UPDATED_EVENT alone
    */
   public static final String     PAGE_PUBLISHED_EVENT            = "layout.page.published";
+
+  /**
+   * The message code of a link page address refused because it is neither a
+   * path of the site, nor an http(s) URL, nor a mailto: or tel: address
+   * ({@link #isLinkAccepted(String)})
+   */
+  public static final String     LINK_NOT_ACCEPTED               = "page.link.notAccepted";
+
+  /**
+   * An email or phone address: its scheme, case apart, directly at the start
+   * of the address, then at least one character that is none of those the
+   * home page rule refuses (whitespace, control characters, quotes, angle
+   * brackets, backtick, dollar, backslash)
+   */
+  private static final Pattern   MAIL_OR_PHONE_LINK_PATTERN      = Pattern.compile("^(mailto|tel):[^\\s\\p{Cntrl}<>\"'`$\\\\]+$",
+                                                                                   Pattern.CASE_INSENSITIVE);
 
   private static final String    ADDON_CONTAINER_FACTORY_ID      = "addonContainer";
 
@@ -423,11 +440,27 @@ public class PageLayoutService {
     return restoredPageContext;
   }
 
+  /**
+   * Changes the address of a link page.
+   *
+   * @param  pageKey                  the link page
+   * @param  link                     the new address: a path of the site, an
+   *                                    http(s) URL, as the home page rule
+   *                                    accepts one, or a mailto: or tel:
+   *                                    address
+   * @param  username                 the user changing it
+   * @throws ObjectNotFoundException  the page doesn't exist
+   * @throws IllegalAccessException   the user cannot edit the page
+   * @throws IllegalStateException    the page isn't a link page
+   * @throws IllegalArgumentException the address refused
+   *                                    ({@link #LINK_NOT_ACCEPTED})
+   */
   public void updatePageLink(PageKey pageKey,
                              String link,
                              String username) throws ObjectNotFoundException,
                                               IllegalAccessException,
-                                              IllegalStateException {
+                                              IllegalStateException,
+                                              IllegalArgumentException {
     PageContext pageContext = layoutService.getPageContext(pageKey);
     if (pageContext == null) {
       throw new ObjectNotFoundException(String.format(PAGE_NOT_EXISTS_MESSAGE, pageKey));
@@ -439,6 +472,7 @@ public class PageLayoutService {
     if (pageType != PageType.LINK) {
       throw new IllegalStateException(String.format("Page %s isn't of type 'LINK'", pageKey));
     }
+    requireLink(link);
     pageState.setType(pageState.getType());
     pageState.setLink(link);
     pageContext.setState(pageState);
@@ -505,6 +539,7 @@ public class PageLayoutService {
       yield page;
     }
     case LINK: {
+      requireLink(pageLink);
       Page page = new Page(siteType, siteName, pageName);
       page.setLink(pageLink);
       page.setType(pageType.name());
@@ -542,6 +577,30 @@ public class PageLayoutService {
 
   private PageType getPageType(String pageType) {
     return StringUtils.isBlank(pageType) ? PageType.PAGE : PageType.valueOf(pageType.toUpperCase());
+  }
+
+  /**
+   * Whether an address can be the one of a link page: a path of the site or an
+   * http(s) URL, as the home page rule accepts one
+   * ({@link UserPortalConfigService#isValidHomePageUri(String)}), or a mailto:
+   * or tel: address. Any other scheme, javascript: and data: included, is
+   * refused, as is an address that doesn't start with its scheme (a leading
+   * space, tab or newline, which a browser skips, included), whatever the case.
+   *
+   * @param  link the address to check, may be null
+   * @return      true when a link page may hold it
+   */
+  public static boolean isLinkAccepted(String link) {
+    return UserPortalConfigService.isValidHomePageUri(link)
+           || link != null
+              && link.length() <= UserPortalConfigService.HOME_PAGE_URI_MAX_LENGTH
+              && MAIL_OR_PHONE_LINK_PATTERN.matcher(link).matches();
+  }
+
+  private static void requireLink(String link) {
+    if (!isLinkAccepted(link)) {
+      throw new IllegalArgumentException(LINK_NOT_ACCEPTED);
+    }
   }
 
   private void expandAddonContainerChildren(Container container) {

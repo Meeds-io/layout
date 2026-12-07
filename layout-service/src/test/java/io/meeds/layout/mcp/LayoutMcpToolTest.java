@@ -2512,7 +2512,9 @@ public class LayoutMcpToolTest {
     }
     assertEquals(LayoutMcpTool.SCHEDULED_NOT_ACCEPTED,
                  refusal(() -> tool.createPage(SITE_ID, null, "Docs", null, "docs", "group", null, null, null, null, null, false, new ScheduleDescription(FUTURE, LATER), null, null)));
-    for (String url : List.of("javascript:alert(1)", "//evil.example/x", "www.meeds.io", "ftp://meeds.io/x", "/\\\\evil", "https://", "https://meeds.io/a b", "mailto:x@y.z", "")) {
+    for (String url : List.of("javascript:alert(1)", "//evil.example/x", "www.meeds.io", "ftp://meeds.io/x", "/\\\\evil", "https://", "https://meeds.io/a b", "mailto:x@y.z", "",
+                                 "https://meeds.io/a\"b", "https://meeds.io/a'b", "https://meeds.io/<x>", "https://meeds.io/a$b",
+                                 "https://meeds.io/a\\b")) {
       assertEquals(LayoutMcpTool.URL_NOT_ACCEPTED,
                    refusal(() -> tool.createPage(SITE_ID, null, "Docs", null, "docs", "link", null, null, url, null, null, null, null, null, null)),
                    url);

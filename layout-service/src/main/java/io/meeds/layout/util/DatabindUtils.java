@@ -24,12 +24,16 @@ import io.meeds.layout.plugin.attachment.LayoutTextBodyBackgroundAttachmentPlugi
 import io.meeds.layout.plugin.attachment.LayoutTextHeaderBackgroundAttachmentPlugin;
 import io.meeds.layout.plugin.attachment.LayoutTextSubtitleBackgroundAttachmentPlugin;
 import io.meeds.layout.plugin.attachment.LayoutTextTitleBackgroundAttachmentPlugin;
+import io.meeds.layout.service.PageLayoutService;
 import lombok.SneakyThrows;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.FileUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.exoplatform.commons.file.model.FileItem;
 import org.exoplatform.commons.file.services.FileService;
+import org.exoplatform.services.log.ExoLogger;
+import org.exoplatform.services.log.Log;
 import org.exoplatform.social.attachment.AttachmentService;
 import org.exoplatform.social.attachment.model.ObjectAttachmentDetail;
 import org.exoplatform.social.attachment.model.ObjectAttachmentList;
@@ -47,11 +51,13 @@ import java.util.function.Function;
 
 public class DatabindUtils {
 
+  private static final Log    LOG    = ExoLogger.getLogger(DatabindUtils.class);
+
+  private static final Random RANDOM = new Random();
+
   private DatabindUtils() {
     // Databind Utils Class
   }
-
-  private static final Random RANDOM = new Random();
 
   private record TextBackgroundImageField(Function<LayoutModel, String> getter,
                                            BiConsumer<LayoutModel, String> setter,
@@ -190,6 +196,26 @@ public class DatabindUtils {
         saveAppBackgroundImagesInternal(pageTemplateId, child, attachmentService, userIdentityId);
       }
     }
+  }
+
+  /**
+   * The address an imported page keeps: the one it carries when a link page
+   * may be saved with it (a path of the site, an http(s) URL, a mailto: or tel:
+   * address), and none otherwise. An address the page could not be saved with
+   * is dropped, the rest of the page and of the import going on.
+   *
+   * @param  layout the imported page
+   * @return        its address, or null when it has none or when it is
+   *                  refused
+   */
+  public static String getAcceptedLink(LayoutModel layout) {
+    String link = layout.getLink();
+    if (StringUtils.isEmpty(link) || PageLayoutService.isLinkAccepted(link)) {
+      return link;
+    }
+    LOG.warn("The address of the imported page {} is not one a link page accepts, it is dropped",
+             layout.getName());
+    return null;
   }
 
   public static String buildBackgroundUrl(String objectId, ObjectAttachmentDetail attachment) {

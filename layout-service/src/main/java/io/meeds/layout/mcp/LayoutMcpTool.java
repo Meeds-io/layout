@@ -42,6 +42,7 @@ import org.springframework.stereotype.Service;
 import org.exoplatform.commons.ObjectAlreadyExistsException;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.portal.config.UserACL;
+import org.exoplatform.portal.config.UserPortalConfigService;
 import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.ModelObject;
 import org.exoplatform.portal.config.model.PortalConfig;
@@ -1899,14 +1900,15 @@ public class LayoutMcpTool implements McpToolPlugin {
    * A link as an agent may write one: an absolute http or https address with
    * a host, or a site-relative path; any other scheme, javascript included,
    * a scheme-relative //host and a control character are refused, where the
-   * drawer's own rule is looser
+   * drawer's own rule is looser. The address also meets the rule a link page
+   * is saved by, so the refusal is this tool's, not the service's.
    */
   private String requireUrl(String url) {
     String link = StringUtils.trim(url);
     boolean wellFormed = StringUtils.isNotEmpty(link) && link.chars().noneMatch(c -> c <= 0x20 || c == 0x7f);
     boolean siteRelative = wellFormed && link.startsWith("/") && !(link.length() > 1 && (link.charAt(1) == '/' || link.charAt(1) == '\\'));
     boolean absolute = wellFormed && !link.startsWith("/") && ABSOLUTE_URL_PATTERN.matcher(link).matches();
-    if (!siteRelative && !absolute) {
+    if ((!siteRelative && !absolute) || !UserPortalConfigService.isValidHomePageUri(link)) {
       throw new IllegalArgumentException(URL_NOT_ACCEPTED);
     }
     return link;

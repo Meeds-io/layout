@@ -164,6 +164,7 @@ public class PageLayoutRest {
   @Operation(summary = "Create a page", method = "POST", description = "This creates the page")
   @ApiResponses(value = {
     @ApiResponse(responseCode = "200", description = "Request fulfilled"),
+    @ApiResponse(responseCode = "400", description = "Invalid request input"),
     @ApiResponse(responseCode = "403", description = "Forbidden"),
     @ApiResponse(responseCode = "404", description = "Not found"),
   })
@@ -173,6 +174,8 @@ public class PageLayoutRest {
                                 PageCreateModel createModel) {
     try {
       return pageLayoutService.createPage(createModel, request.getRemoteUser());
+    } catch (IllegalArgumentException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
     } catch (ObjectNotFoundException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
     } catch (IllegalAccessException e) {
@@ -247,6 +250,7 @@ public class PageLayoutRest {
   @Operation(summary = "Update page link", method = "GET", description = "This updates page link")
   @ApiResponses(value = {
     @ApiResponse(responseCode = "200", description = "Request fulfilled"),
+    @ApiResponse(responseCode = "400", description = "Invalid request input"),
     @ApiResponse(responseCode = "403", description = "Forbidden"),
     @ApiResponse(responseCode = "404", description = "Not found"),
   })
@@ -260,6 +264,8 @@ public class PageLayoutRest {
                              String link) {
     try {
       pageLayoutService.updatePageLink(PageKey.parse(pageRef), link, request.getRemoteUser());
+    } catch (IllegalArgumentException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
     } catch (ObjectNotFoundException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
     } catch (IllegalAccessException e) {

@@ -25,14 +25,19 @@ import static org.mockito.Mockito.*;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import io.meeds.layout.model.LayoutModel;
 import io.meeds.layout.service.NavigationLayoutService;
 import io.meeds.layout.service.PageLayoutService;
 import io.meeds.layout.service.PortletInstanceService;
+import io.meeds.layout.util.JsonUtils;
 import io.meeds.social.space.template.model.SpaceTemplate;
 import io.meeds.social.space.template.service.SpaceTemplateService;
 import org.apache.commons.lang3.tuple.Pair;
@@ -42,6 +47,7 @@ import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.portal.mop.navigation.NavigationContext;
 import org.exoplatform.portal.mop.navigation.NodeContext;
+import org.exoplatform.portal.mop.page.PageContext;
 import org.exoplatform.portal.mop.service.DescriptionService;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.portal.mop.service.NavigationService;
@@ -69,6 +75,22 @@ import lombok.SneakyThrows;
 @SpringBootTest(classes = { SpaceNavigationDatabindPlugin.class, })
 @ExtendWith(MockitoExtension.class)
 class SpaceNavigationDatabindPluginTest {
+
+  private static final Map<String, ImportedLink> IMPORTED_LINKS = new LinkedHashMap<>();
+
+  static {
+    IMPORTED_LINKS.put("script", new ImportedLink("LINK", "javascript:alert(1)", null));
+    IMPORTED_LINKS.put("scriptCase", new ImportedLink("LINK", "JavaScript:alert(document.domain)", null));
+    IMPORTED_LINKS.put("scriptSlashes", new ImportedLink("LINK", "javascript://x%0aalert(1)", null));
+    IMPORTED_LINKS.put("scriptTab", new ImportedLink("LINK", "\tjavascript:alert(1)", null));
+    IMPORTED_LINKS.put("data", new ImportedLink("LINK", "data:text/html,x", null));
+    IMPORTED_LINKS.put("noScheme", new ImportedLink("LINK", "www.meeds.io", null));
+    IMPORTED_LINKS.put("url", new ImportedLink("LINK", "https://meeds.io/team?x=1#top", "https://meeds.io/team?x=1#top"));
+    IMPORTED_LINKS.put("path", new ImportedLink("LINK", "/portal/dw/home", "/portal/dw/home"));
+    IMPORTED_LINKS.put("mail", new ImportedLink("LINK", "mailto:contact@meeds.io", "mailto:contact@meeds.io"));
+    IMPORTED_LINKS.put("phone", new ImportedLink("LINK", "TEL:+33123456789", "TEL:+33123456789"));
+    IMPORTED_LINKS.put("page", new ImportedLink("PAGE", null, null));
+  }
 
   @Mock
   private Identity                      userIdentity;
@@ -114,6 +136,9 @@ class SpaceNavigationDatabindPluginTest {
 
   @Autowired
   private SpaceNavigationDatabindPlugin spaceNavigationDatabindPlugin;
+
+  private record ImportedLink(String type, String link, String expected) {
+  }
 
   @Test
   void getObjectType() {
@@ -212,6 +237,50 @@ class SpaceNavigationDatabindPluginTest {
     try (FileOutputStream fos = new FileOutputStream(tempFile); ZipOutputStream zos = new ZipOutputStream(fos)) {
       addJsonToZip(zos, "space1/config.json", "{\"spaceTemplateId\":\"4\"}");
       addJsonToZip(zos, "space1/pages/home.json", ArchiveLayoutFixtures.page("group", "4", "home"));
+    }
+    return tempFile;
+  }
+
+  @Test
+  @SneakyThrows
+  @SuppressWarnings("unchecked")
+  void deserializeDropsALinkThatAPageDoesNotAccept() {
+    File zipFile = createZipFileWithLinkPages();
+    org.exoplatform.social.core.identity.model.Identity superUserIdentity =
+                                                                          mock(org.exoplatform.social.core.identity.model.Identity.class);
+    // The plugin keeps the identifier after its first import: read or not, by test order
+    lenient().when(superUserIdentity.getId()).thenReturn("1");
+    when(userAcl.getSuperUser()).thenReturn("root");
+    when(identityManager.getOrCreateUserIdentity("root")).thenReturn(superUserIdentity);
+    NodeContext<NodeContext<Object>> parentNode = mock(NodeContext.class);
+    when(navigationService.loadNode(any(SiteKey.class))).thenReturn(parentNode);
+    SpaceTemplate spaceTemplate = mock(SpaceTemplate.class);
+    when(spaceTemplate.getLayout()).thenReturn("layout");
+    when(spaceTemplateService.getSpaceTemplate(anyLong())).thenReturn(spaceTemplate);
+
+    DatabindReport report = spaceNavigationDatabindPlugin.deserialize(zipFile, null, "admin").thenApply(Pair::getLeft).join();
+
+    assertTrue(report.isSuccess());
+    assertEquals(1, report.getProcessedItems().size());
+    ArgumentCaptor<PageContext> saved = ArgumentCaptor.forClass(PageContext.class);
+    verify(layoutService, times(IMPORTED_LINKS.size())).save(saved.capture());
+    Map<String, String> savedLinks = new HashMap<>();
+    saved.getAllValues().forEach(pageContext -> savedLinks.put(pageContext.getKey().getName(), pageContext.getState().getLink()));
+    IMPORTED_LINKS.forEach((pageName, link) -> assertEquals(link.expected(), savedLinks.get(pageName), pageName));
+  }
+
+  private File createZipFileWithLinkPages() throws IOException {
+    File tempFile = File.createTempFile("test", ".zip");
+    try (FileOutputStream fos = new FileOutputStream(tempFile); ZipOutputStream zos = new ZipOutputStream(fos)) {
+      addJsonToZip(zos, "space1/config.json", "{\"spaceTemplateId\":\"4\"" + "}");
+      for (Map.Entry<String, ImportedLink> entry : IMPORTED_LINKS.entrySet()) {
+        LayoutModel page = new LayoutModel();
+        page.setName(entry.getKey());
+        page.setType(entry.getValue().type());
+        page.setOwnerType("group");
+        page.setLink(entry.getValue().link());
+        addJsonToZip(zos, "space1/pages/" + entry.getKey() + ".json", JsonUtils.toJsonString(page));
+      }
     }
     return tempFile;
   }

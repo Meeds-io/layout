@@ -84,6 +84,11 @@ export function createPage(pageName, pageTitle, pageSiteName, pageSiteType, page
   }).then((resp) => {
     if (resp?.ok) {
       return resp.json();
+    } else if (resp?.status === 400) {
+      // the message code of the refusal, page.link.notAccepted for an address that is not accepted
+      return resp.json().catch(() => ({})).then(e => {
+        throw new Error(e?.message || 'Error when creating page');
+      });
     } else {
       throw new Error('Error when creating page');
     }
@@ -102,7 +107,12 @@ export function updatePageLink(pageRef, link) {
     },
     body: params
   }).then(resp => {
-    if (!resp?.ok) {
+    if (resp?.status === 400) {
+      // the message code of the refusal, page.link.notAccepted for an address that is not accepted
+      return resp.json().catch(() => ({})).then(e => {
+        throw new Error(e?.message || 'Error when updating page link');
+      });
+    } else if (!resp?.ok) {
       throw new Error('Error when updating page link');
     }
   });
