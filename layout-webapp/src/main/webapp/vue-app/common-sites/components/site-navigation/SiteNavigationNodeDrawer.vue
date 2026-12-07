@@ -578,8 +578,9 @@ export default {
         }
       }
     },
+    // a stored address is a path of the platform or starts with its scheme, the only forms the server accepts
     urlVerify(url) {
-      if (!url.match(/^(https?:\/\/|mailto:|tel:|\/portal)/i)) {
+      if (!url.match(/^(https?:\/\/|mailto:|tel:|\/(?![/\\]))/i)) {
         url = `//${url}`;
       }
       return url ;

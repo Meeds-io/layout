@@ -586,6 +586,10 @@ public class PageLayoutService {
    * or tel: address. Any other scheme, javascript: and data: included, is
    * refused, as is an address that doesn't start with its scheme (a leading
    * space, tab or newline, which a browser skips, included), whatever the case.
+   * The social side menus apply the same rule when they render a link page
+   * ({@code io.meeds.social.navigation.plugin.AbstractLayoutSidebarPlugin#isLinkAccepted},
+   * a copy, since social does not depend on layout): a change to one is made to
+   * the other.
    *
    * @param  link the address to check, may be null
    * @return      true when a link page may hold it
