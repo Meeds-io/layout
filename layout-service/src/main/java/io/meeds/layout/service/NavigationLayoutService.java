@@ -108,6 +108,8 @@ public class NavigationLayoutService {
 
   public static final String             NODE_NOT_FOUND_MESSAGE              = "Node with id %s doesn't exist";
 
+  public static final String             PAGE_NOT_FOUND_MESSAGE              = "Page with key %s doesn't exist";
+
   private static final Log               LOG                                 = ExoLogger.getExoLogger(NavigationLayoutService.class);
 
   /** Seconds the stop waits for a deletion that is running */
@@ -151,10 +153,31 @@ public class NavigationLayoutService {
   @Autowired
   private WebAppController               webController;
 
+  /**
+   * Creates a navigation node, pointing at the page the caller names when
+   * there is one: a page the caller may not view is refused as a page that
+   * does not exist, so the answer does not tell whether its key exists.
+   *
+   * @param  nodeModel                the node
+   * @param  username                 the user creating it
+   * @return                          the created node
+   * @throws ObjectNotFoundException  parent or referenced page absent, the
+   *                                    page being one the user may not view
+   * @throws IllegalAccessException   the user cannot edit the site's
+   *                                    navigation
+   * @throws IllegalArgumentException the schedule refused
+   */
   public NodeData createNode(NavigationCreateModel nodeModel,
                              String username) throws ObjectNotFoundException,
                                               IllegalAccessException,
                                               IllegalArgumentException {
+    return createNode(nodeModel, username, true);
+  }
+
+  private NodeData createNode(NavigationCreateModel nodeModel,
+                              String username,
+                              boolean pageChosenByCaller) throws ObjectNotFoundException,
+                                                          IllegalAccessException {
     NodeData parentNodeData = navigationService.getNodeById(nodeModel.getParentNodeId());
     if (parentNodeData == null) {
       throw new ObjectNotFoundException(String.format(PARENT_NODE_NOT_FOUND_MESSAGE, nodeModel.getParentNodeId()));
@@ -164,7 +187,8 @@ public class NavigationLayoutService {
 
     NodeState nodeState = buildNodeState(nodeModel.getNodeLabel(),
                                          nodeModel.getIcon(),
-                                         getPageKey(nodeModel.getPageRef()),
+                                         pageChosenByCaller ? getViewablePageKey(nodeModel.getPageRef(), null, username) :
+                                                            getPageKey(nodeModel.getPageRef()),
                                          nodeModel.getTarget(),
                                          nodeModel.isVisible(),
                                          nodeModel.isDraft(),
@@ -231,7 +255,8 @@ public class NavigationLayoutService {
    * @param  username                 the user creating the item
    * @return                          the created node
    * @throws ObjectNotFoundException  parent, page template or referenced page
-   *                                    absent
+   *                                    absent, the page being one the user may
+   *                                    not view
    * @throws IllegalAccessException   the user cannot edit the site's
    *                                    navigation
    * @throws IllegalArgumentException the name refused
@@ -269,7 +294,8 @@ public class NavigationLayoutService {
     try {
       NodeState nodeState = buildNodeState(nodeModel.getNodeLabel(),
                                            nodeModel.getIcon(),
-                                           getPageKey(nodeModel.getPageRef()),
+                                           pageModel == null ? getViewablePageKey(nodeModel.getPageRef(), null, username) :
+                                                             getPageKey(nodeModel.getPageRef()),
                                            nodeModel.getTarget(),
                                            nodeModel.isVisible(),
                                            false,
@@ -362,7 +388,8 @@ public class NavigationLayoutService {
                                                   false,
                                                   null,
                                                   getNodeLabels(nodeId, username).getLabels()),
-                        username);
+                        username,
+                        false);
     } else {
       NodeState state = clonedNode.getState().builder().pageRef(clonedPageKey).build();
       navigationService.updateNode(Long.parseLong(clonedNode.getId()), state);
@@ -370,6 +397,22 @@ public class NavigationLayoutService {
     }
   }
 
+  /**
+   * Updates a navigation node. A page the node does not point at yet takes
+   * the right to view it: a page the user may not view is refused as a page
+   * that does not exist, so the answer does not tell whether its key exists.
+   * The page the node already points at is kept whatever the user's view
+   * right, as it is not chosen by this update.
+   *
+   * @param  nodeId                   the node
+   * @param  nodeModel                what to write
+   * @param  username                 the user changing it
+   * @throws ObjectNotFoundException  node or referenced page absent, the page
+   *                                    being one the user may not view
+   * @throws IllegalAccessException   the user cannot edit the site's
+   *                                    navigation
+   * @throws IllegalArgumentException the schedule refused
+   */
   public void updateNode(long nodeId,
                          NavigationUpdateModel nodeModel,
                          String username) throws ObjectNotFoundException,
@@ -382,9 +425,10 @@ public class NavigationLayoutService {
       throw new IllegalAccessException();
     }
 
+    PageKey storedPageKey = nodeData.getState() == null ? null : nodeData.getState().getPageRef();
     NodeState nodeState = buildNodeState(nodeModel.getNodeLabel(),
                                          nodeModel.getIcon(),
-                                         getPageKey(nodeModel.getPageRef()),
+                                         getViewablePageKey(nodeModel.getPageRef(), storedPageKey, username),
                                          nodeModel.getTarget(),
                                          nodeModel.isVisible(),
                                          false,
@@ -411,7 +455,8 @@ public class NavigationLayoutService {
    * @param  update                   what to change
    * @param  username                 the user changing it
    * @return                          the node as stored
-   * @throws ObjectNotFoundException  node, page or template absent
+   * @throws ObjectNotFoundException  node, page or template absent, the page
+   *                                    being one the user may not view
    * @throws IllegalAccessException   the user cannot edit the site's
    *                                    navigation, or the page whose link or
    *                                    permissions change
@@ -424,7 +469,7 @@ public class NavigationLayoutService {
     NodeData nodeData = getEditableNode(nodeId, username);
     NodeState storedState = nodeData.getState() == null ? NodeState.INITIAL : nodeData.getState();
     Map<Locale, State> storedLabels = descriptionService.getDescriptions(nodeData.getId());
-    PageKey pageKey = resolvePageKey(storedState, update);
+    PageKey pageKey = resolvePageKey(storedState, update, username);
     NodeSchedule schedule = update.getSchedule();
     if (schedule != null && !schedule.isCleared()) {
       requireSchedule(schedule.start(), schedule.end(), !Boolean.FALSE.equals(update.getVisible()));
@@ -596,6 +641,9 @@ public class NavigationLayoutService {
     } else if (!aclService.canEditNavigation(destinationNodeData.getSiteKey(), username)) {
       throw new IllegalAccessException();
     }
+    if (!Objects.equals(destinationNodeData.getSiteKey(), nodeData.getSiteKey())) {
+      requireSubtreePagesViewable(nodeData, nodeId, username);
+    }
     navigationService.moveNode(nodeId, Long.parseLong(nodeData.getParentId()), destinationParentId, previousNodeId);
 
     // The moved subtree has to be looked up in the site it landed in, not the
@@ -604,6 +652,38 @@ public class NavigationLayoutService {
     // wouldn't be found in the source site's tree anymore — leaving every page
     // it carries indexed with the URI it had before the move.
     broadcastPagesUpdated(destinationNodeData.getSiteKey(), nodeId, username);
+  }
+
+  /**
+   * A node moved to another site is listed there with the pages it carries:
+   * one the user may not view, at the node or under it, refuses the move as
+   * a node the user is not allowed to move, as {@link #getNode} refuses a node
+   * the user may not read: the node is one the user can see, and the refusal
+   * names no page. A move inside one site keeps every page as it is and is
+   * not checked. A draft node (stored with the visibility DRAFT, as
+   * createDraftNode writes it) under the moved node is skipped with its
+   * branch, as the navigation listings skip it: another editor's leftover
+   * draft page does not refuse the move.
+   *
+   * @param  nodeData                the node moved, as stored
+   * @param  nodeId                  its id
+   * @param  username                the user moving it
+   * @throws IllegalAccessException a page the node or its descendants point
+   *                                  at exists and the user may not view it
+   */
+  private void requireSubtreePagesViewable(NodeData nodeData,
+                                           long nodeId,
+                                           String username) throws IllegalAccessException {
+    Set<PageKey> pageKeys = new HashSet<>();
+    if (nodeData.getState() != null && nodeData.getState().getPageRef() != null) {
+      pageKeys.add(nodeData.getState().getPageRef());
+    }
+    collectPagesOutsideDrafts(findNodeById(navigationService.loadNode(nodeData.getSiteKey()), String.valueOf(nodeId)), pageKeys);
+    for (PageKey pageKey : pageKeys) {
+      if (layoutService.getPageContext(pageKey) != null && !aclService.canViewPage(pageKey, username)) {
+        throw new IllegalAccessException();
+      }
+    }
   }
 
   public NodeData getNode(long nodeId,
@@ -754,6 +834,36 @@ public class NavigationLayoutService {
       }
     }
     return null;
+  }
+
+  /**
+   * Same walk as {@link #collectPages}, leaving out a draft node and its
+   * branch: a draft is listed to no one, its page included. A draft is a node
+   * stored with the visibility {@link Visibility#DRAFT} that carries the draft
+   * marker in its name, as {@link #createDraftNode} and the section templates
+   * write it: a regular node whose name happens to carry the marker is
+   * walked, as the name alone is no proof of a draft (a caller of
+   * {@link #createNode} chooses it). The marker is read as
+   * LayoutDraftService.isDraftNode reads it, that service depending on this
+   * one.
+   */
+  private void collectPagesOutsideDrafts(NodeContext<NodeContext<Object>> node, Set<PageKey> pageKeys) {
+    if (node == null) {
+      return;
+    }
+    NodeState state = node.getState();
+    if (state != null
+        && state.getVisibility() == Visibility.DRAFT
+        && StringUtils.contains(node.getName(), LayoutDraftService.DRAFT_NAME_MARKER)) {
+      return;
+    }
+    if (state != null && state.getPageRef() != null) {
+      pageKeys.add(state.getPageRef());
+    }
+    int count = node.getNodeCount();
+    for (int i = 0; i < count; i++) {
+      collectPagesOutsideDrafts(node.get(i), pageKeys);
+    }
   }
 
   private void collectPages(NodeContext<NodeContext<Object>> node, Set<PageKey> pageKeys) {
@@ -1004,11 +1114,13 @@ public class NavigationLayoutService {
     return pageLayoutService.createPage(pageModel, username).getKey();
   }
 
-  private PageKey resolvePageKey(NodeState storedState, NavigationItemUpdate update) throws ObjectNotFoundException {
+  private PageKey resolvePageKey(NodeState storedState,
+                                 NavigationItemUpdate update,
+                                 String username) throws ObjectNotFoundException {
     if (update.isDetachPage()) {
       return null;
     } else if (update.getPageRef() != null) {
-      return getPageKey(update.getPageRef());
+      return getViewablePageKey(update.getPageRef(), storedState.getPageRef(), username);
     } else {
       return storedState.getPageRef();
     }
@@ -1085,11 +1197,39 @@ public class NavigationLayoutService {
     }
   }
 
+  /**
+   * The page a caller points a node at. A page the node does not point at
+   * yet needs the right to view it, and one the user may not view is refused
+   * exactly as a page that does not exist, so that the answer does not tell
+   * whether a page key exists. The page the node already points at is not
+   * chosen by the caller and is returned as it is.
+   *
+   * @param  pageRef                 the page reference the caller gave, blank
+   *                                   for none
+   * @param  storedPageKey           the page the node points at already, null
+   *                                   for a node being created
+   * @param  username                the user pointing the node
+   * @return                         the page key, null for no page
+   * @throws ObjectNotFoundException the page does not exist or the user may
+   *                                   not view it
+   */
+  private PageKey getViewablePageKey(String pageRef,
+                                     PageKey storedPageKey,
+                                     String username) throws ObjectNotFoundException {
+    PageKey pageKey = getPageKey(pageRef);
+    if (pageKey != null
+        && !pageKey.equals(storedPageKey)
+        && !aclService.canViewPage(pageKey, username)) {
+      throw new ObjectNotFoundException(String.format(PAGE_NOT_FOUND_MESSAGE, pageRef));
+    }
+    return pageKey;
+  }
+
   private PageKey getPageKey(String pageRef) throws ObjectNotFoundException, IllegalArgumentException {
     if (StringUtils.isNotBlank(pageRef)) {
       PageContext pageContext = layoutService.getPageContext(PageKey.parse(pageRef));
       if (pageContext == null) {
-        throw new ObjectNotFoundException(String.format("Page with key %s doesn't exist", pageRef));
+        throw new ObjectNotFoundException(String.format(PAGE_NOT_FOUND_MESSAGE, pageRef));
       } else {
         return pageContext.getKey();
       }
