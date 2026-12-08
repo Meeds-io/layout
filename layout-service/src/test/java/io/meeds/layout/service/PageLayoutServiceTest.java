@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -44,8 +45,10 @@ import java.util.Objects;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.InOrder;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -53,6 +56,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import org.exoplatform.commons.addons.AddOnService;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.container.ExoContainerContext;
 import org.exoplatform.portal.config.UserPortalConfigService;
 import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.ApplicationState;
@@ -371,6 +375,56 @@ public class PageLayoutServiceTest {
                                             && p.getTitle().equals(pageTitle)));
   }
 
+  /**
+   * A template names its windows by content and preferences: the storage ids it
+   * carries are dropped, so the preferences of the stored windows they name,
+   * which the container resolves from the window's state, are not copied.
+   */
+  @Test
+  @SneakyThrows
+  public void createPageFromTemplateCopiesNoStoredWindow() {
+    PageCreateModel pageModel = mock(PageCreateModel.class);
+    when(pageModel.getPageSiteType()).thenReturn(SITE_KEY.getTypeName());
+    when(pageModel.getPageSiteName()).thenReturn(SITE_KEY.getName());
+    when(pageModel.getPageName()).thenReturn(PAGE_KEY.getName());
+    when(pageModel.getPageTemplateId()).thenReturn(2l);
+    when(portalConfig.getAccessPermissions()).thenReturn(new String[] { "site permission" });
+    when(portalConfig.getEditPermission()).thenReturn("site edit permission");
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(portalConfig);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
+    PageTemplate pageTemplate = mock(PageTemplate.class);
+    when(pageTemplate.getContent()).thenReturn("""
+        {"children":[{"template":"system:/groovy/portal/webui/container/UIContainer.gtmpl","children":[
+          {"storageId":"500","contentId":"app/TemplatePortlet","preferences":[{"name":"own","value":"template value"}]},
+          {"storageId":"501"},
+          {"contentId":"app/OtherPortlet"}]}]}
+        """);
+    when(pageTemplateService.getPageTemplate(2l)).thenReturn(pageTemplate);
+    Portlet foreignPreferences = new Portlet();
+    foreignPreferences.setValue("secret", "foreign value");
+    when(layoutService.load(any(ApplicationState.class))).thenReturn(foreignPreferences);
+    when(layoutService.getId(any(ApplicationState.class))).thenReturn("foreign/Portlet");
+
+    // The window state is resolved through the container
+    try (MockedStatic<ExoContainerContext> exoContainerContext = mockStatic(ExoContainerContext.class)) {
+      exoContainerContext.when(() -> ExoContainerContext.getService(LayoutService.class)).thenReturn(layoutService);
+      pageLayoutService.createPage(pageModel, TEST_USER);
+    }
+
+    ArgumentCaptor<Page> savedPage = ArgumentCaptor.forClass(Page.class);
+    verify(layoutService).save(any(PageContext.class), savedPage.capture());
+    List<Application> windows = new ArrayList<>();
+    collectWindows(savedPage.getValue(), windows);
+    assertEquals(2, windows.size());
+    windows.forEach(window -> assertNull(window.getStorageId()));
+    TransientApplicationState templateWindow = (TransientApplicationState) windows.get(0).getState();
+    assertEquals("app/TemplatePortlet", templateWindow.getContentId());
+    assertEquals("template value", templateWindow.getContentState().getValue("own"));
+    assertNull(templateWindow.getContentState().getValue("secret"));
+    assertEquals("app/OtherPortlet", ((TransientApplicationState) windows.get(1).getState()).getContentId());
+    verify(layoutService, never()).load(any(ApplicationState.class));
+  }
+
   @Test
   public void clonePage() throws IllegalAccessException, ObjectNotFoundException {
     assertThrows(ObjectNotFoundException.class, () -> pageLayoutService.clonePage(PAGE_KEY, TEST_USER));
@@ -378,7 +432,6 @@ public class PageLayoutServiceTest {
     assertThrows(IllegalAccessException.class, () -> pageLayoutService.clonePage(PAGE_KEY, TEST_USER));
     when(aclService.canEditPage(PAGE_KEY, TEST_USER)).thenReturn(true);
 
-    when(page.getName()).thenReturn(PAGE_KEY.getName());
     pageLayoutService.clonePage(PAGE_KEY, TEST_USER);
     verify(page).resetStorage();
     verify(page).setName(PAGE_KEY.getName() + "_draft_" + TEST_USER);
@@ -397,7 +450,6 @@ public class PageLayoutServiceTest {
     Application application = mock(Application.class);
     when(addOnService.getApplications(TEST_ADDON_CONTAINER)).thenReturn(Collections.singletonList(application));
     when(aclService.canEditPage(PAGE_KEY, TEST_USER)).thenReturn(true);
-    when(page.getName()).thenReturn(PAGE_KEY.getName());
 
     pageLayoutService.clonePage(PAGE_KEY, TEST_USER);
     verify(page).setChildren(argThat(children -> children != null && children.size() == 1 && children.get(0) == application));
@@ -612,7 +664,8 @@ public class PageLayoutServiceTest {
   public void updatePageLayoutPublishesDraftElements() throws Exception {
     Page storedPage = storedPage();
     // The published layout is the draft's: its elements are stored under the
-    // draft page and are copied by the publication
+    // draft page the editor works on and are copied by the publication
+    draftPage(TEST_USER, container("30", container("31", window("40"))));
     Page submittedPage = submittedPage(container("30", container("31", window("40"))));
 
     pageLayoutService.updatePageLayout(PAGE_KEY.format(), submittedPage, true, TEST_USER);
@@ -621,6 +674,75 @@ public class PageLayoutServiceTest {
     verify(submittedPage, never()).checkStorage();
     assertSame(submittedPage.getChildren(), storedPage.getChildren());
     verify(layoutService).save(storedPage);
+  }
+
+  @Test
+  public void updatePageLayoutPublishesElementsHeldByPage() throws Exception {
+    Page storedPage = storedPage();
+    Page submittedPage = submittedPage(container("10",
+                                                 container("11", window("20"), newWindow()),
+                                                 container("12", window("21"), container("13", window("22")))),
+                                       container(null, newWindow()));
+
+    pageLayoutService.updatePageLayout(PAGE_KEY.format(), submittedPage, true, TEST_USER);
+
+    verify(submittedPage).resetStorage();
+    assertSame(submittedPage.getChildren(), storedPage.getChildren());
+    verify(layoutService).save(storedPage);
+    verify(listenerService).broadcast(PageLayoutService.PAGE_PUBLISHED_EVENT, TEST_USER, PAGE_KEY.format());
+  }
+
+  @Test
+  public void updatePageLayoutPublishRefusesWindowHeldByNeitherPageNorDraft() throws Exception {
+    storedPage();
+    draftPage(TEST_USER, container("30", container("31", window("40"))));
+    assertPublishRefused(container("30", container("31", window("40"), window("99"))));
+  }
+
+  @Test
+  public void updatePageLayoutPublishRefusesWindowOfAnotherPage() throws Exception {
+    storedPage();
+    assertPublishRefused(container("10", container("11", window("20"), window("99"))));
+  }
+
+  @Test
+  public void updatePageLayoutPublishRefusesWindowStateNotHeld() throws Exception {
+    storedPage();
+    assertPublishRefused(container("10", container("11", window("20", "99"))));
+  }
+
+  @Test
+  public void updatePageLayoutPublishRefusesWindowStateWithoutStorageId() throws Exception {
+    storedPage();
+    assertPublishRefused(container("10", container("11", window(null, "99"))));
+  }
+
+  @Test
+  public void updatePageLayoutPublishRefusesWindowNotHeldWithTransientState() throws Exception {
+    storedPage();
+    Application window = newWindow();
+    window.setStorageId("99");
+    assertPublishRefused(container("10", container("11", window)));
+  }
+
+  @Test
+  public void updatePageLayoutPublishRefusesContainerNotHeld() throws Exception {
+    storedPage();
+    assertPublishRefused(container("10", container("11", window("20"))), container("98"));
+  }
+
+  @Test
+  public void updatePageLayoutPublishRefusesDraftWindowsWhenUserCannotEditDraft() throws Exception {
+    storedPage();
+    draftPage(TEST_USER, false, container("30", container("31", window("40"))));
+    assertPublishRefused(container("30", container("31", window("40"))));
+  }
+
+  @Test
+  public void updatePageLayoutPublishRefusesWindowOfAnotherUsersDraft() throws Exception {
+    storedPage();
+    draftPage("otheruser", container("30", container("31", window("40"))));
+    assertPublishRefused(container("30", container("31", window("40"))));
   }
 
   @Test
@@ -684,6 +806,14 @@ public class PageLayoutServiceTest {
     verify(listenerService).broadcast(PageLayoutService.PAGE_PERMISSIONS_UPDATED_EVENT, TEST_USER, PAGE_KEY.format());
   }
 
+  private static void collectWindows(ModelObject element, List<Application> windows) {
+    if (element instanceof Application application) {
+      windows.add(application);
+    } else if (element instanceof Container container && container.getChildren() != null) {
+      container.getChildren().forEach(child -> collectWindows(child, windows));
+    }
+  }
+
   private void assertDraftRefused(ModelObject... submittedChildren) throws Exception {
     Page storedPage = storedPage();
     ArrayList<ModelObject> storedChildren = storedPage.getChildren();
@@ -698,6 +828,40 @@ public class PageLayoutServiceTest {
     assertSame(storedChildren, storedPage.getChildren());
     verify(layoutService, never()).save(any(Page.class));
     verify(listenerService, never()).broadcast(any(String.class), any(), any());
+  }
+
+  private void assertPublishRefused(ModelObject... submittedChildren) throws Exception {
+    Page storedPage = layoutService.getPage(PAGE_KEY);
+    ArrayList<ModelObject> storedChildren = storedPage.getChildren();
+    Page submittedPage = submittedPage(submittedChildren);
+
+    IllegalStateException exception = assertThrows(IllegalStateException.class,
+                                                   () -> pageLayoutService.updatePageLayout(PAGE_KEY.format(),
+                                                                                            submittedPage,
+                                                                                            true,
+                                                                                            TEST_USER));
+    assertEquals("layout.pageOutdatedError", exception.getMessage());
+    verify(submittedPage, never()).resetStorage();
+    assertSame(storedChildren, storedPage.getChildren());
+    verify(layoutService, never()).save(any(Page.class));
+    verify(listenerService, never()).broadcast(any(String.class), any(), any());
+  }
+
+  private Page draftPage(String owner, ModelObject... children) {
+    return draftPage(owner, true, children);
+  }
+
+  /**
+   * @return the draft page the editor creates for the given user, holding the
+   *         given elements, which the tested user may edit or not
+   */
+  private Page draftPage(String owner, boolean editable, ModelObject... children) {
+    PageKey draftPageKey = new PageKey(PAGE_KEY.getSite(), PAGE_KEY.getName() + "_draft_" + owner);
+    Page draftPage = new Page("2");
+    draftPage.setChildren(new ArrayList<>(Arrays.asList(children)));
+    when(layoutService.getPage(draftPageKey)).thenReturn(draftPage);
+    when(aclService.canEditPage(draftPageKey, TEST_USER)).thenReturn(editable);
+    return draftPage;
   }
 
   /**
