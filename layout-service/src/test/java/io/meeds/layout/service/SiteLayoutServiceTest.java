@@ -289,6 +289,23 @@ public class SiteLayoutServiceTest {
     verify(layoutService).remove(otherDraftSite);
   }
 
+  /**
+   * The removal of a deleted user's draft sites matches the name the draft
+   * creation gives them, built by LayoutDraftService#draftSiteName.
+   */
+  @Test
+  public void removeUserDraftSitesMatchesTheDraftSiteNameBuilder() {
+    PortalConfig liveSite = new PortalConfig(PortalConfig.GROUP_TYPE, "/spaces/team");
+    PortalConfig ownedDraftSite = new PortalConfig(PortalConfig.DRAFT, LayoutDraftService.draftSiteName(liveSite, "john"));
+    PortalConfig otherUserDraftSite = new PortalConfig(PortalConfig.DRAFT, LayoutDraftService.draftSiteName(liveSite, "doe"));
+    when(layoutService.getSites(any())).thenReturn(List.of(ownedDraftSite, otherUserDraftSite));
+
+    siteLayoutService.removeUserDraftSites("john");
+
+    verify(layoutService).remove(ownedDraftSite);
+    verify(layoutService, never()).remove(otherUserDraftSite);
+  }
+
   @Test
   public void removeUserDraftSitesWithoutUsername() {
     siteLayoutService.removeUserDraftSites(null);

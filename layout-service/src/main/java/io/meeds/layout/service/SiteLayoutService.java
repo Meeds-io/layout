@@ -90,8 +90,6 @@ public class SiteLayoutService {
 
   private static final String     DRAFT_NAME_CONFLICT    = "layout.siteDraftNameConflict";
 
-  private static final String     DRAFT_OWNER_SEPARATOR  = "_draft_";
-
   private static final String     SITE_OUTDATED_ERROR    = "layout.siteOutdatedError";
 
   private static final Log        LOG                    = ExoLogger.getLogger(SiteLayoutService.class);
@@ -735,7 +733,7 @@ public class SiteLayoutService {
     if (StringUtils.isBlank(username)) {
       return;
     }
-    String draftSiteNameSuffix = DRAFT_OWNER_SEPARATOR + username;
+    String draftSiteNameSuffix = LayoutDraftService.DRAFT_NAME_MARKER + username;
     // Sites are sorted by label, which a draft shares with the site it drafts:
     // pages of that order could skip a draft, so all draft sites are read at once
     SiteFilter siteFilter = new SiteFilter();
