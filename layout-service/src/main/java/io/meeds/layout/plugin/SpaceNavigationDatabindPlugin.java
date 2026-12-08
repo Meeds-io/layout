@@ -269,6 +269,10 @@ public class SpaceNavigationDatabindPlugin implements DatabindPlugin {
       for (LayoutModel layoutModel : spaceTemplateDatabind.getPages()) {
         saveAppBackgroundImages(spaceTemplate.getId(), layoutModel, attachmentService, getSuperUserIdentityId());
 
+        // An archive names its windows by content and preferences: a storage id
+        // it carries (an export of another instance) would name a window stored
+        // here, and its preferences would be copied
+        layoutModel.resetStorage();
         Page page = layoutModel.toPage();
         page.setOwnerType(layoutModel.getOwnerType());
         page.setOwnerId(spaceTemplateDatabind.getSpaceTemplateId());
