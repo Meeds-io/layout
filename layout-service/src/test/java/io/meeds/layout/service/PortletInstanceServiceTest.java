@@ -682,8 +682,10 @@ public class PortletInstanceServiceTest {
 
   /**
    * The People Directory's plugin and the protected-preference filter
-   * together: a duplicated site's window, read with the copy marker, keeps
-   * its groups; a template or a page-API read gets the marker and no groups.
+   * together, with the protected set social declares: a duplicated site's
+   * window, read with the copy marker, keeps its groups and its attribute
+   * filter; a template or a page-API read gets the markers and none of the
+   * protected preferences.
    */
   @Test
   public void peopleListWindowKeepsItsGroupsOnACopyAndGetsTheMarkerOtherwise() {
@@ -696,10 +698,14 @@ public class PortletInstanceServiceTest {
       when(application.getState()).thenReturn(state);
       when(layoutService.getId(state)).thenReturn("social/PeopleList");
       when(portletInstanceLayoutStorage.getApplicationPortletName(application)).thenReturn("PeopleList");
-      when(portletService.getProtectedPreferences("PeopleList")).thenReturn(Set.of("groupIds"));
+      when(portletService.getProtectedPreferences("PeopleList")).thenReturn(Set.of("groupIds",
+                                                                                   "guestsSpaceMembersOnly",
+                                                                                   "attributeFilter"));
       Portlet portlet = new Portlet();
       portlet.setValue("pageSize", "12");
       portlet.setValue("groupIds", "[{\"groupId\":\"/spaces/hidden\",\"spaceId\":\"3\"}]");
+      portlet.setValue("guestsSpaceMembersOnly", "false");
+      portlet.setValue("attributeFilter", "{\"city\":[\"Tunis\"]}");
       when(portletInstanceLayoutStorage.getApplicationPreferences(3L)).thenReturn(portlet);
 
       Portlet copy = portletInstanceService.getApplicationPortletPreferences(application,
@@ -708,11 +714,17 @@ public class PortletInstanceServiceTest {
                                                                                                                "true")));
       assertEquals("[{\"groupId\":\"/spaces/hidden\",\"spaceId\":\"3\"}]", copy.getValue("groupIds"));
       assertEquals("12", copy.getValue("pageSize"));
+      assertEquals("false", copy.getValue("guestsSpaceMembersOnly"));
+      assertEquals("{\"city\":[\"Tunis\"]}", copy.getValue("attributeFilter"));
       assertNull(copy.getPreference("groupsToSet"));
+      assertNull(copy.getPreference("attributeFilterToSet"));
 
       Portlet template = portletInstanceService.getApplicationPortletPreferences(application);
       assertNull(template.getPreference("groupIds"));
+      assertNull(template.getPreference("guestsSpaceMembersOnly"));
+      assertNull(template.getPreference("attributeFilter"));
       assertEquals("true", template.getValue("groupsToSet"));
+      assertEquals("true", template.getValue("attributeFilterToSet"));
       assertEquals("12", template.getValue("pageSize"));
 
       // the page API's read by application id passes no context
@@ -722,7 +734,9 @@ public class PortletInstanceServiceTest {
       verify(application).setState(read.capture());
       Portlet viewer = ((org.exoplatform.portal.config.model.TransientApplicationState) read.getValue()).getContentState();
       assertNull(viewer.getPreference("groupIds"));
+      assertNull(viewer.getPreference("attributeFilter"));
       assertEquals("true", viewer.getValue("groupsToSet"));
+      assertEquals("true", viewer.getValue("attributeFilterToSet"));
     } finally {
       portletInstanceService.removePortletInstancePreferencePlugin(peopleListPlugin.getPortletName());
     }
