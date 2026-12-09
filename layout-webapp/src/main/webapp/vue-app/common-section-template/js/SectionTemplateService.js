@@ -46,8 +46,11 @@ export function getSectionTemplate(id) {
 
 export function generateSectionTemplateNodeId(id) {
   return fetch(`/layout/rest/sections/${id}/nodeId`, {
-    method: 'GET',
+    method: 'POST',
     credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+    },
   }).then(resp => {
     if (!resp?.ok) {
       throw new Error('Error when retrieving section template working node identifier');
