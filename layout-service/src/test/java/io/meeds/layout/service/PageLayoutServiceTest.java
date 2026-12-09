@@ -101,6 +101,52 @@ public class PageLayoutServiceTest {
 
   private static final PageKey    PAGE_KEY             = PageKey.parse("portal::test::test");
 
+  private static final List<String> ACCEPTED_LINKS       = List.of("https://meeds.io",
+                                                                   "HTTP://meeds.io/a?b=c#d",
+                                                                   "/portal/dw/home",
+                                                                   "/portal/dw/home#anchor",
+                                                                   "/",
+                                                                   "mailto:contact@meeds.io",
+                                                                   "MAILTO:contact@meeds.io",
+                                                                   "mailto:contact@meeds.io?subject=Hello%20World",
+                                                                   "tel:+33123456789",
+                                                                   "Tel:+33123456789");
+
+  private static final List<String> REFUSED_LINKS        = Arrays.asList("javascript:alert(1)",
+                                                                   "JavaScript:alert(document.domain)",
+                                                                   "javascript://x%0aalert(1)",
+                                                                   " javascript:alert(1)",
+                                                                   "java\tscript:alert(1)",
+                                                                   "vbscript:msgbox(1)",
+                                                                   "data:text/html,x",
+                                                                   "data:text/html;base64,PHNjcmlwdD4=",
+                                                                   "JAVASCRIPT:alert(1)",
+                                                                   "\tjavascript:alert(1)",
+                                                                   "\njavascript:alert(1)",
+                                                                   "\u0001javascript:alert(1)",
+                                                                   "javascript:alert(1)//mailto:a@b.c",
+                                                                   "tel:+33\njavascript:alert(1)",
+                                                                   " mailto:contact@meeds.io",
+                                                                   "\ttel:+33123456789",
+                                                                   "mailto:contact@meeds.io\n",
+                                                                   "mailto:contact@meeds.io and more",
+                                                                   "mailto:<x>",
+                                                                   "mailto:",
+                                                                   "tel:",
+                                                                   "mailto",
+                                                                   "sms:+33123456789",
+                                                                   "ftp://meeds.io/x",
+                                                                   "tel:+33" + "1".repeat(2048),
+                                                                   "www.meeds.io",
+                                                                   "#link",
+                                                                   "//evil.example/x",
+                                                                   "/\\evil.example/x",
+                                                                   "https://meeds.io/a\"b",
+                                                                   "https://meeds.io/<x>",
+                                                                   "/" + "a".repeat(2048),
+                                                                   "",
+                                                                   null);
+
   @MockitoBean
   private LayoutService           layoutService;
 
@@ -358,7 +404,7 @@ public class PageLayoutServiceTest {
     when(pageModel.getPageSiteType()).thenReturn(SITE_KEY.getTypeName());
     when(pageModel.getPageSiteName()).thenReturn(SITE_KEY.getName());
     when(pageModel.getPageType()).thenReturn(PageType.LINK.name());
-    when(pageModel.getLink()).thenReturn("#link");
+    when(pageModel.getLink()).thenReturn("https://meeds.io/link");
     when(pageModel.getPageName()).thenReturn(PAGE_KEY.getName());
 
     String pageTitle = "pageTitle";
@@ -427,6 +473,35 @@ public class PageLayoutServiceTest {
     assertNull(templateWindow.getContentState().getValue("secret"));
     assertEquals("app/OtherPortlet", ((TransientApplicationState) windows.get(1).getState()).getContentId());
     verify(layoutService, never()).load(any(ApplicationState.class));
+  }
+
+  @Test
+  @SneakyThrows
+  public void createPageWithAcceptedLinks() {
+    when(portalConfig.getAccessPermissions()).thenReturn(new String[] { "site permission" });
+    when(portalConfig.getEditPermission()).thenReturn("site edit permission");
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(portalConfig);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
+    for (String link : ACCEPTED_LINKS) {
+      pageLayoutService.createPage(linkPageModel(link), TEST_USER);
+      verify(layoutService).save(any(PageContext.class), argThat(p -> link.equals(p.getLink())));
+    }
+  }
+
+  @Test
+  @SneakyThrows
+  public void createPageWithRefusedLinkIsRefusedBeforeAnythingIsSaved() {
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(portalConfig);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
+    for (String link : REFUSED_LINKS) {
+      PageCreateModel pageModel = linkPageModel(link);
+      IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+                                                      () -> pageLayoutService.createPage(pageModel, TEST_USER),
+                                                      String.valueOf(link));
+      assertEquals(PageLayoutService.LINK_NOT_ACCEPTED, refusal.getMessage(), String.valueOf(link));
+    }
+    verify(layoutService, never()).save(any(PageContext.class), any(Page.class));
+    verify(listenerService, never()).broadcast(eq(PageLayoutService.PAGE_UPDATED_EVENT), any(), any());
   }
 
   @Test
@@ -777,7 +852,7 @@ public class PageLayoutServiceTest {
 
   @Test
   public void updatePageLink() throws IllegalAccessException, IllegalStateException, ObjectNotFoundException {
-    String link = "link";
+    String link = "https://meeds.io";
     assertThrows(ObjectNotFoundException.class, () -> pageLayoutService.updatePageLink(PAGE_KEY, link, TEST_USER));
     when(layoutService.getPageContext(PAGE_KEY)).thenReturn(pageContext);
     assertThrows(IllegalAccessException.class, () -> pageLayoutService.updatePageLink(PAGE_KEY, link, TEST_USER));
@@ -788,6 +863,46 @@ public class PageLayoutServiceTest {
     pageLayoutService.updatePageLink(PAGE_KEY, link, TEST_USER);
     verify(layoutService).save(pageContext);
     verify(pageState).setLink(link);
+  }
+
+  @Test
+  public void updatePageLinkWithAcceptedLinks() throws IllegalAccessException, IllegalStateException, ObjectNotFoundException {
+    when(layoutService.getPageContext(PAGE_KEY)).thenReturn(pageContext);
+    when(aclService.canEditPage(PAGE_KEY, TEST_USER)).thenReturn(true);
+    when(pageContext.getState()).thenReturn(pageState);
+    when(pageState.getType()).thenReturn(PageType.LINK.name());
+    for (String link : ACCEPTED_LINKS) {
+      pageLayoutService.updatePageLink(PAGE_KEY, link, TEST_USER);
+      verify(pageState).setLink(link);
+    }
+    verify(layoutService, times(ACCEPTED_LINKS.size())).save(pageContext);
+  }
+
+  @Test
+  public void updatePageLinkRefusesAnAddressThatIsNotAPathOfTheSiteNorAnHttpUrl() {
+    when(layoutService.getPageContext(PAGE_KEY)).thenReturn(pageContext);
+    when(aclService.canEditPage(PAGE_KEY, TEST_USER)).thenReturn(true);
+    when(pageContext.getState()).thenReturn(pageState);
+    when(pageState.getType()).thenReturn(PageType.LINK.name());
+    for (String link : REFUSED_LINKS) {
+      IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+                                                      () -> pageLayoutService.updatePageLink(PAGE_KEY, link, TEST_USER),
+                                                      String.valueOf(link));
+      assertEquals(PageLayoutService.LINK_NOT_ACCEPTED, refusal.getMessage(), String.valueOf(link));
+    }
+    verify(pageState, never()).setLink(any());
+    verify(layoutService, never()).save(pageContext);
+  }
+
+  @Test
+  public void updatePageLinkAnswersTheAccessAndTheTypeBeforeTheAddress() {
+    String refused = "javascript:alert(1)";
+    assertThrows(ObjectNotFoundException.class, () -> pageLayoutService.updatePageLink(PAGE_KEY, refused, TEST_USER));
+    when(layoutService.getPageContext(PAGE_KEY)).thenReturn(pageContext);
+    assertThrows(IllegalAccessException.class, () -> pageLayoutService.updatePageLink(PAGE_KEY, refused, TEST_USER));
+    when(aclService.canEditPage(PAGE_KEY, TEST_USER)).thenReturn(true);
+    when(pageContext.getState()).thenReturn(pageState);
+    assertThrows(IllegalStateException.class, () -> pageLayoutService.updatePageLink(PAGE_KEY, refused, TEST_USER));
   }
 
   @Test
@@ -928,6 +1043,18 @@ public class PageLayoutServiceTest {
     Page newPage = new Page();
     newPage.setChildren(new ArrayList<>(Collections.singleton(container)));
     return newPage;
+  }
+
+  private PageCreateModel linkPageModel(String link) {
+    return new PageCreateModel("link",
+                               "Link",
+                               SITE_KEY.getTypeName(),
+                               SITE_KEY.getName(),
+                               PageType.LINK.name(),
+                               link,
+                               null,
+                               null,
+                               null);
   }
 
 }

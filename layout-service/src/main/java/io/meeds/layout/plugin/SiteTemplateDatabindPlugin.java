@@ -440,7 +440,7 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
         page.setType(layoutModel.getType());
         page.setEditPermission(layoutModel.getEditPermission());
         page.setAccessPermissions(layoutModel.getAccessPermissions());
-        page.setLink(layoutModel.getLink());
+        page.setLink(getAcceptedLink(layoutModel));
         page.setShowMaxWindow(false);
         page.setHideSharedLayout(false);
 
