@@ -840,7 +840,10 @@ public class LayoutDescriptionServiceTest {
     assertNull(item.labels());
     assertEquals("Label", item.children().get(0).name());
     assertFalse(item.visible());
-    assertEquals(List.of("*:/platform/administrators"), item.accessPermissions());
+    // the page's details follow the view right the permissions just written
+    // took from the writer, as the labels do
+    assertNull(item.accessPermissions());
+    assertNull(item.editPermission());
     assertEquals(1, item.children().size());
     assertEquals(6L, item.children().get(0).nodeId());
 
@@ -850,6 +853,40 @@ public class LayoutDescriptionServiceTest {
     assertNull(descriptionService.describeNavigationItem(SiteKey.portal("empty"), 5L, USER));
     when(aclService.canEditNavigation(SITE_KEY, USER)).thenReturn(false);
     assertThrows(IllegalAccessException.class, () -> descriptionService.describeNavigationItem(SITE_KEY, 5L, USER));
+  }
+
+  /**
+   * An editor of the site's navigation is shown a page's link address and
+   * permissions only when they may view the page: an item whose page they may
+   * not view reads as one whose page does not exist
+   */
+  @Test
+  public void anItemIsDescribedWithItsPageDetailsOnlyToAUserWhoMayViewThePage() throws Exception {
+    PageKey linkKey = PageKey.parse("portal::test::link");
+    NodeContext<NodeContext<Object>> root = node(0L, "default", null, Visibility.DISPLAYED);
+    NodeContext<NodeContext<Object>> link = node(5L, "link", linkKey, Visibility.DISPLAYED);
+    nodes(root, link);
+    when(navigationService.loadNode(SITE_KEY)).thenReturn(root);
+    lenient().when(navigationLayoutService.getNodeLabels(anyLong(), eq(USER))).thenReturn(nodeLabel("Label"));
+    PageContext linkContext = new PageContext(linkKey, pageState("LINK", "https://meeds.io", "*:/platform/administrators", "*:/platform/users"));
+    when(layoutService.getPageContext(linkKey)).thenReturn(linkContext);
+    when(aclService.canEditNavigation(SITE_KEY, USER)).thenReturn(true);
+
+    when(aclService.canViewPage(linkKey, USER)).thenReturn(false);
+    NavigationItemDescription hidden = descriptionService.describeNavigationItem(SITE_KEY, 5L, USER);
+    assertNotNull(hidden);
+    assertEquals(5L, hidden.nodeId());
+    assertEquals(NavigationItemType.PAGE, hidden.type());
+    assertNull(hidden.url());
+    assertNull(hidden.accessPermissions());
+    assertNull(hidden.editPermission());
+
+    when(aclService.canViewPage(linkKey, USER)).thenReturn(true);
+    NavigationItemDescription shown = descriptionService.describeNavigationItem(SITE_KEY, 5L, USER);
+    assertEquals(NavigationItemType.LINK, shown.type());
+    assertEquals("https://meeds.io", shown.url());
+    assertEquals(List.of("*:/platform/users"), shown.accessPermissions());
+    assertEquals("*:/platform/administrators", shown.editPermission());
   }
 
   @Test
