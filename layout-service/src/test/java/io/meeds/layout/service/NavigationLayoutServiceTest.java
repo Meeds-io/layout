@@ -393,6 +393,7 @@ public class NavigationLayoutServiceTest {
     when(nodeModel.getPageRef()).thenReturn(PAGE_KEY.format());
     when(layoutService.getPageContext(PAGE_KEY)).thenReturn(pageContext);
     when(pageContext.getKey()).thenReturn(PAGE_KEY);
+    when(aclService.canViewPage(PAGE_KEY, TEST_USER)).thenReturn(true);
     when(nodeData.getId()).thenReturn("2");
     when(navigationService.createNode(anyLong(), any(), any(), any())).thenReturn(new NodeData[] { parentNodeData, nodeData });
 
@@ -412,6 +413,7 @@ public class NavigationLayoutServiceTest {
     when(nodeModel.isDraft()).thenReturn(true);
     when(layoutService.getPageContext(PAGE_KEY)).thenReturn(pageContext);
     when(pageContext.getKey()).thenReturn(PAGE_KEY);
+    when(aclService.canViewPage(PAGE_KEY, TEST_USER)).thenReturn(true);
     when(nodeData.getId()).thenReturn("2");
     when(navigationService.createNode(anyLong(), any(), any(), any())).thenReturn(new NodeData[] { parentNodeData, nodeData });
 
@@ -438,6 +440,7 @@ public class NavigationLayoutServiceTest {
     when(nodeModel.getPageRef()).thenReturn(newPageKey.format());
     when(layoutService.getPageContext(newPageKey)).thenReturn(pageContext);
     when(pageContext.getKey()).thenReturn(newPageKey);
+    when(aclService.canViewPage(newPageKey, TEST_USER)).thenReturn(true);
 
     // Nothing points to the abandoned page anymore
     NodeContext<NodeContext<Object>> root = newNodeContext();
@@ -531,6 +534,382 @@ public class NavigationLayoutServiceTest {
 
     verify(listenerService).broadcast(PageLayoutService.PAGE_UPDATED_EVENT, TEST_USER, PAGE_KEY.format());
     verify(navigationService, never()).loadNode(SITE_KEY);
+  }
+
+  /**
+   * A caller who edits a site's navigation points a node only at a page they
+   * may view, and a page they may not view is refused exactly as a page that
+   * does not exist, so the answer does not tell whether its key exists
+   */
+  @Test
+  public void updateNodeRefusesAPageTheCallerMayNotViewAsAPageThatDoesNotExist() throws Exception {
+    PageKey hiddenKey = PageKey.parse("portal::test::hidden");
+    PageKey missingKey = PageKey.parse("portal::test::missing");
+    PageKey viewableKey = PageKey.parse("portal::test::viewable");
+    existingPage(hiddenKey, false);
+    existingPage(viewableKey, true);
+    storedNode(2L, new NodeState.Builder().label("Team").pageRef(PAGE_KEY).visibility(Visibility.DISPLAYED).build());
+
+    NavigationUpdateModel toHidden = new NavigationUpdateModel();
+    toHidden.setPageRef(hiddenKey.format());
+    NavigationUpdateModel toMissing = new NavigationUpdateModel();
+    toMissing.setPageRef(missingKey.format());
+    ObjectNotFoundException refused = assertThrows(ObjectNotFoundException.class,
+                                                   () -> navigationLayoutService.updateNode(2L, toHidden, TEST_USER));
+    ObjectNotFoundException missing = assertThrows(ObjectNotFoundException.class,
+                                                   () -> navigationLayoutService.updateNode(2L, toMissing, TEST_USER));
+    assertEquals(String.format(NavigationLayoutService.PAGE_NOT_FOUND_MESSAGE, hiddenKey.format()), refused.getMessage());
+    assertEquals(missing.getMessage().replace(missingKey.format(), "KEY"), refused.getMessage().replace(hiddenKey.format(), "KEY"));
+    verify(navigationService, never()).updateNode(anyLong(), any());
+    verify(descriptionService, never()).setDescriptions(any(), any());
+    verify(listenerService, never()).broadcast(any(), any(), any());
+
+    // a page the caller may view is pointed at as before
+    NavigationUpdateModel toViewable = new NavigationUpdateModel();
+    toViewable.setPageRef(viewableKey.format());
+    toViewable.setNodeLabel("Team");
+    navigationLayoutService.updateNode(2L, toViewable, TEST_USER);
+    ArgumentCaptor<NodeState> states = ArgumentCaptor.forClass(NodeState.class);
+    verify(navigationService).updateNode(eq(2L), states.capture());
+    assertEquals(viewableKey, states.getValue().getPageRef());
+  }
+
+  /**
+   * The page a node already points at is not chosen by the update: the edit
+   * of its label or icon goes through for an editor who may not view that page
+   */
+  @Test
+  public void updateNodeKeepsThePageTheNodeAlreadyPointsAtWhateverTheViewRight() throws Exception {
+    existingPage(PAGE_KEY, false);
+    storedNode(2L, new NodeState.Builder().label("Team").pageRef(PAGE_KEY).visibility(Visibility.DISPLAYED).build());
+    NavigationUpdateModel relabel = new NavigationUpdateModel();
+    relabel.setPageRef(PAGE_KEY.format());
+    relabel.setNodeLabel("Renamed");
+    relabel.setVisible(true);
+
+    navigationLayoutService.updateNode(2L, relabel, TEST_USER);
+
+    ArgumentCaptor<NodeState> states = ArgumentCaptor.forClass(NodeState.class);
+    verify(navigationService).updateNode(eq(2L), states.capture());
+    assertEquals(PAGE_KEY, states.getValue().getPageRef());
+    assertEquals("Renamed", states.getValue().getLabel());
+  }
+
+  @Test
+  public void createNodeRefusesAPageTheCallerMayNotViewAsAPageThatDoesNotExist() throws Exception {
+    PageKey hiddenKey = PageKey.parse("portal::test::hidden");
+    PageKey missingKey = PageKey.parse("portal::test::missing");
+    PageKey viewableKey = PageKey.parse("portal::test::viewable");
+    existingPage(hiddenKey, false);
+    existingPage(viewableKey, true);
+    when(navigationService.getNodeById(3L)).thenReturn(parentNodeData);
+    when(parentNodeData.getSiteKey()).thenReturn(SITE_KEY);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
+    NavigationCreateModel toHidden = new NavigationCreateModel();
+    toHidden.setParentNodeId(3L);
+    toHidden.setNodeId("team");
+    toHidden.setPageRef(hiddenKey.format());
+    NavigationCreateModel toMissing = new NavigationCreateModel();
+    toMissing.setParentNodeId(3L);
+    toMissing.setNodeId("team");
+    toMissing.setPageRef(missingKey.format());
+
+    ObjectNotFoundException refused = assertThrows(ObjectNotFoundException.class,
+                                                   () -> navigationLayoutService.createNode(toHidden, TEST_USER));
+    ObjectNotFoundException missing = assertThrows(ObjectNotFoundException.class,
+                                                   () -> navigationLayoutService.createNode(toMissing, TEST_USER));
+    assertEquals(String.format(NavigationLayoutService.PAGE_NOT_FOUND_MESSAGE, hiddenKey.format()), refused.getMessage());
+    assertEquals(missing.getMessage().replace(missingKey.format(), "KEY"), refused.getMessage().replace(hiddenKey.format(), "KEY"));
+
+    // the draft and paste flags a client sends do not lift the rule
+    toHidden.setDraft(true);
+    toHidden.setPasteMode(true);
+    assertThrows(ObjectNotFoundException.class, () -> navigationLayoutService.createNode(toHidden, TEST_USER));
+    verify(navigationService, never()).createNode(any(), any(), any(), any());
+
+    // a page the caller may view is pointed at as before
+    NodeData created = mock(NodeData.class);
+    lenient().when(created.getId()).thenReturn("99");
+    when(navigationService.createNode(any(), any(), any(), any())).thenReturn(new NodeData[] { parentNodeData, created });
+    when(navigationService.getNodeById(99L)).thenReturn(created);
+    toHidden.setPageRef(viewableKey.format());
+    assertEquals(created, navigationLayoutService.createNode(toHidden, TEST_USER));
+    ArgumentCaptor<NodeState> states = ArgumentCaptor.forClass(NodeState.class);
+    verify(navigationService).createNode(eq(3L), any(), eq("team"), states.capture());
+    assertEquals(viewableKey, states.getValue().getPageRef());
+  }
+
+  /**
+   * The tool's creation points an item at an existing page the caller names,
+   * which needs the view right, or at the page it creates itself, which the
+   * caller may give permissions that leave them no view right on
+   */
+  @Test
+  public void createNodeWithPageChecksTheExistingPageAndNotThePageItCreates() throws Exception {
+    PageKey hiddenKey = PageKey.parse("portal::test::hidden");
+    PageKey createdKey = PageKey.parse("portal::test::team_1");
+    existingPage(hiddenKey, false);
+    PageContext createdContext = existingPage(createdKey, false);
+    parentWithChildren(new ArrayList<>());
+    when(navigationService.getNodeById(3L)).thenReturn(parentNodeData);
+    when(parentNodeData.getSiteKey()).thenReturn(SITE_KEY);
+    when(parentNodeData.getId()).thenReturn("3");
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
+    NavigationCreateModel nodeModel = new NavigationCreateModel();
+    nodeModel.setParentNodeId(3L);
+    nodeModel.setNodeLabel("Team");
+    nodeModel.setNodeId("team");
+    nodeModel.setPageRef(hiddenKey.format());
+
+    ObjectNotFoundException refused = assertThrows(ObjectNotFoundException.class,
+                                                   () -> navigationLayoutService.createNodeWithPage(nodeModel, null, TEST_USER));
+    assertEquals(String.format(NavigationLayoutService.PAGE_NOT_FOUND_MESSAGE, hiddenKey.format()), refused.getMessage());
+    verify(navigationService, never()).createNode(any(), any(), any(), any());
+    verify(pageLayoutService, never()).createPage(any(), any());
+
+    PageCreateModel pageModel = new PageCreateModel();
+    pageModel.setPageName("team");
+    when(pageLayoutService.createPage(pageModel, TEST_USER)).thenReturn(createdContext);
+    NodeData created = mock(NodeData.class);
+    lenient().when(created.getId()).thenReturn("99");
+    when(navigationService.createNode(any(), any(), any(), any())).thenReturn(new NodeData[] { parentNodeData, created });
+    when(navigationService.getNodeById(99L)).thenReturn(created);
+    assertEquals(created, navigationLayoutService.createNodeWithPage(nodeModel, pageModel, TEST_USER));
+    ArgumentCaptor<NodeState> states = ArgumentCaptor.forClass(NodeState.class);
+    verify(navigationService).createNode(eq(3L), any(), eq("team"), states.capture());
+    assertEquals(createdKey, states.getValue().getPageRef());
+  }
+
+  @Test
+  public void updateNodeAndPagePermissionsRefusesAPageTheCallerMayNotViewBeforeWritingAnything() throws Exception {
+    PageKey hiddenKey = PageKey.parse("portal::test::hidden");
+    PageKey missingKey = PageKey.parse("portal::test::missing");
+    existingPage(hiddenKey, false);
+    existingPage(PAGE_KEY, false);
+    storedNode(2L, new NodeState.Builder().label("Team").pageRef(PAGE_KEY).visibility(Visibility.DISPLAYED).build());
+
+    NavigationItemUpdate toHidden = new NavigationItemUpdate();
+    toHidden.setPageRef(hiddenKey.format());
+    toHidden.setTarget("NEW_TAB");
+    NavigationItemUpdate toMissing = new NavigationItemUpdate();
+    toMissing.setPageRef(missingKey.format());
+    ObjectNotFoundException refused = assertThrows(ObjectNotFoundException.class,
+                                                   () -> navigationLayoutService.updateNodeAndPagePermissions(2L,
+                                                                                                              toHidden,
+                                                                                                              TEST_USER));
+    ObjectNotFoundException missing = assertThrows(ObjectNotFoundException.class,
+                                                   () -> navigationLayoutService.updateNodeAndPagePermissions(2L,
+                                                                                                              toMissing,
+                                                                                                              TEST_USER));
+    assertEquals(String.format(NavigationLayoutService.PAGE_NOT_FOUND_MESSAGE, hiddenKey.format()), refused.getMessage());
+    assertEquals(missing.getMessage().replace(missingKey.format(), "KEY"), refused.getMessage().replace(hiddenKey.format(), "KEY"));
+    verify(navigationService, never()).updateNode(anyLong(), any());
+    verify(descriptionService, never()).setDescriptions(any(), any());
+    verify(pageLayoutService, never()).updatePageLink(any(), any(), any());
+    verify(pageLayoutService, never()).updatePagePermissions(any(), any(), any());
+
+    // the page the item already points at stays, whatever the view right on it
+    NavigationItemUpdate sameTarget = new NavigationItemUpdate();
+    sameTarget.setPageRef(PAGE_KEY.format());
+    sameTarget.setTarget("NEW_TAB");
+    navigationLayoutService.updateNodeAndPagePermissions(2L, sameTarget, TEST_USER);
+    ArgumentCaptor<NodeState> states = ArgumentCaptor.forClass(NodeState.class);
+    verify(navigationService).updateNode(eq(2L), states.capture());
+    assertEquals(PAGE_KEY, states.getValue().getPageRef());
+    assertEquals("NEW_TAB", states.getValue().getTarget());
+  }
+
+  /**
+   * A node moved to another site is listed there with its pages: one the
+   * caller may not view, at the node or under it, refuses the move as a node
+   * the caller may not move, with no message that names a page
+   */
+  @Test
+  public void moveNodeToAnotherSiteIsRefusedWhenAPageOfItsSubtreeCannotBeViewed() throws Exception {
+    PageKey childKey = PageKey.parse("portal::test::child");
+    SiteKey destinationSiteKey = SiteKey.portal("destination");
+    existingPage(PAGE_KEY, true);
+    existingPage(childKey, false);
+    when(navigationService.getNodeById(2L)).thenReturn(nodeData);
+    when(nodeData.getParentId()).thenReturn("55");
+    when(nodeData.getSiteKey()).thenReturn(SITE_KEY);
+    when(nodeData.getState()).thenReturn(nodeState);
+    when(nodeState.getPageRef()).thenReturn(PAGE_KEY);
+    when(navigationService.getNodeById(3L)).thenReturn(parentNodeData);
+    when(parentNodeData.getSiteKey()).thenReturn(destinationSiteKey);
+    when(aclService.canEditNavigation(destinationSiteKey, TEST_USER)).thenReturn(true);
+    NodeContext<NodeContext<Object>> root = newNodeContext();
+    NodeContext<NodeContext<Object>> moved = newNodeContext();
+    NodeContext<NodeContext<Object>> child = newNodeContext();
+    when(navigationService.loadNode(SITE_KEY)).thenReturn(root);
+    when(root.getNodeCount()).thenReturn(1);
+    when(root.get(0)).thenReturn(moved);
+    when(moved.getId()).thenReturn("2");
+    when(moved.getState()).thenReturn(new NodeState.Builder().pageRef(PAGE_KEY).build());
+    when(moved.getNodeCount()).thenReturn(1);
+    when(moved.get(0)).thenReturn(child);
+    when(child.getState()).thenReturn(new NodeState.Builder().pageRef(childKey).build());
+    when(child.getNodeCount()).thenReturn(0);
+
+    IllegalAccessException refused = assertThrows(IllegalAccessException.class,
+                                                  () -> navigationLayoutService.moveNode(2L, 3L, 4L, TEST_USER));
+    assertNull(refused.getMessage());
+    verify(navigationService, never()).moveNode(anyLong(), anyLong(), anyLong(), any());
+
+    // the node's own page is checked as well
+    when(aclService.canViewPage(childKey, TEST_USER)).thenReturn(true);
+    when(aclService.canViewPage(PAGE_KEY, TEST_USER)).thenReturn(false);
+    assertThrows(IllegalAccessException.class, () -> navigationLayoutService.moveNode(2L, 3L, 4L, TEST_USER));
+    verify(navigationService, never()).moveNode(anyLong(), anyLong(), anyLong(), any());
+
+    // the same move goes through once the caller may view every page
+    when(aclService.canViewPage(PAGE_KEY, TEST_USER)).thenReturn(true);
+    navigationLayoutService.moveNode(2L, 3L, 4L, TEST_USER);
+    verify(navigationService).moveNode(2L, 55L, 3L, 4L);
+  }
+
+  /**
+   * The node's own page is read from its stored state as well as from the
+   * site's tree, so a tree that does not hold the node leaves the check open
+   * on nothing
+   */
+  @Test
+  public void moveNodeToAnotherSiteChecksTheNodesOwnPageWhateverTheTreeHolds() throws Exception {
+    SiteKey destinationSiteKey = SiteKey.portal("destination");
+    existingPage(PAGE_KEY, false);
+    when(navigationService.getNodeById(2L)).thenReturn(nodeData);
+    when(nodeData.getSiteKey()).thenReturn(SITE_KEY);
+    when(nodeData.getState()).thenReturn(nodeState);
+    when(nodeState.getPageRef()).thenReturn(PAGE_KEY);
+    when(navigationService.getNodeById(3L)).thenReturn(parentNodeData);
+    when(parentNodeData.getSiteKey()).thenReturn(destinationSiteKey);
+    when(aclService.canEditNavigation(destinationSiteKey, TEST_USER)).thenReturn(true);
+
+    assertThrows(IllegalAccessException.class, () -> navigationLayoutService.moveNode(2L, 3L, 4L, TEST_USER));
+    verify(navigationService, never()).moveNode(anyLong(), anyLong(), anyLong(), any());
+  }
+
+  /**
+   * A draft node is listed to no one, its page included: another editor's
+   * leftover draft under the moved node, and what it holds, does not refuse
+   * the move, whereas a page of the live subtree still does
+   */
+  @Test
+  public void moveNodeToAnotherSiteDoesNotCheckTheDraftNodesOfItsSubtree() throws Exception {
+    PageKey draftKey = PageKey.parse("portal::test::team_draft_jane");
+    PageKey draftChildKey = PageKey.parse("portal::test::team_draft_jane_child");
+    SiteKey destinationSiteKey = SiteKey.portal("destination");
+    existingPage(PAGE_KEY, true);
+    existingPage(draftKey, false);
+    existingPage(draftChildKey, false);
+    when(navigationService.getNodeById(2L)).thenReturn(nodeData);
+    when(nodeData.getParentId()).thenReturn("55");
+    when(nodeData.getSiteKey()).thenReturn(SITE_KEY);
+    when(nodeData.getState()).thenReturn(nodeState);
+    when(nodeState.getPageRef()).thenReturn(PAGE_KEY);
+    when(navigationService.getNodeById(3L)).thenReturn(parentNodeData);
+    when(parentNodeData.getSiteKey()).thenReturn(destinationSiteKey);
+    when(aclService.canEditNavigation(destinationSiteKey, TEST_USER)).thenReturn(true);
+    NodeContext<NodeContext<Object>> root = newNodeContext();
+    NodeContext<NodeContext<Object>> moved = newNodeContext();
+    NodeContext<NodeContext<Object>> draft = newNodeContext();
+    NodeContext<NodeContext<Object>> underDraft = newNodeContext();
+    when(navigationService.loadNode(SITE_KEY)).thenReturn(root);
+    when(root.getNodeCount()).thenReturn(1);
+    when(root.get(0)).thenReturn(moved);
+    when(moved.getId()).thenReturn("2");
+    when(moved.getState()).thenReturn(new NodeState.Builder().pageRef(PAGE_KEY).build());
+    when(moved.getNodeCount()).thenReturn(1);
+    when(moved.get(0)).thenReturn(draft);
+    when(draft.getName()).thenReturn("team_draft_jane");
+    when(draft.getState()).thenReturn(new NodeState.Builder().pageRef(draftKey).visibility(Visibility.DRAFT).build());
+    lenient().when(draft.getNodeCount()).thenReturn(1);
+    lenient().when(draft.get(0)).thenReturn(underDraft);
+    lenient().when(underDraft.getState()).thenReturn(new NodeState.Builder().pageRef(draftChildKey).build());
+    lenient().when(underDraft.getNodeCount()).thenReturn(0);
+
+    navigationLayoutService.moveNode(2L, 3L, 4L, TEST_USER);
+
+    verify(navigationService).moveNode(2L, 55L, 3L, 4L);
+    verify(aclService).canViewPage(PAGE_KEY, TEST_USER);
+    verify(aclService, never()).canViewPage(eq(draftKey), any());
+    verify(aclService, never()).canViewPage(eq(draftChildKey), any());
+  }
+
+  /**
+   * Only a node stored as a draft, with the draft marker in its name, is
+   * skipped: a regular node named like a draft, which a caller of createNode
+   * can create, is walked and its page refuses the move as any other
+   */
+  @Test
+  public void moveNodeToAnotherSiteSkipsOnlyANodeStoredAsADraftWhoseNameCarriesTheMarker() throws Exception {
+    PageKey hiddenKey = PageKey.parse("portal::test::team_hidden");
+    SiteKey destinationSiteKey = SiteKey.portal("destination");
+    existingPage(PAGE_KEY, true);
+    existingPage(hiddenKey, false);
+    when(navigationService.getNodeById(2L)).thenReturn(nodeData);
+    when(nodeData.getParentId()).thenReturn("55");
+    when(nodeData.getSiteKey()).thenReturn(SITE_KEY);
+    when(nodeData.getState()).thenReturn(nodeState);
+    when(nodeState.getPageRef()).thenReturn(PAGE_KEY);
+    when(navigationService.getNodeById(3L)).thenReturn(parentNodeData);
+    when(parentNodeData.getSiteKey()).thenReturn(destinationSiteKey);
+    when(aclService.canEditNavigation(destinationSiteKey, TEST_USER)).thenReturn(true);
+    NodeContext<NodeContext<Object>> root = newNodeContext();
+    NodeContext<NodeContext<Object>> moved = newNodeContext();
+    NodeContext<NodeContext<Object>> child = newNodeContext();
+    when(navigationService.loadNode(SITE_KEY)).thenReturn(root);
+    when(root.getNodeCount()).thenReturn(1);
+    when(root.get(0)).thenReturn(moved);
+    when(moved.getId()).thenReturn("2");
+    when(moved.getState()).thenReturn(new NodeState.Builder().pageRef(PAGE_KEY).build());
+    when(moved.getNodeCount()).thenReturn(1);
+    when(moved.get(0)).thenReturn(child);
+    lenient().when(child.getNodeCount()).thenReturn(0);
+
+    // displayed, named like a draft: walked, its page refuses the move
+    lenient().when(child.getName()).thenReturn("x_draft_y");
+    when(child.getState()).thenReturn(new NodeState.Builder().pageRef(hiddenKey).visibility(Visibility.DISPLAYED).build());
+    assertThrows(IllegalAccessException.class, () -> navigationLayoutService.moveNode(2L, 3L, 4L, TEST_USER));
+    verify(navigationService, never()).moveNode(anyLong(), anyLong(), anyLong(), any());
+
+    // stored as a draft, named with no marker: walked as well
+    lenient().when(child.getName()).thenReturn("x_y");
+    when(child.getState()).thenReturn(new NodeState.Builder().pageRef(hiddenKey).visibility(Visibility.DRAFT).build());
+    assertThrows(IllegalAccessException.class, () -> navigationLayoutService.moveNode(2L, 3L, 4L, TEST_USER));
+    verify(navigationService, never()).moveNode(anyLong(), anyLong(), anyLong(), any());
+
+    // stored as a draft and named so: skipped, the move goes through
+    lenient().when(child.getName()).thenReturn("x_draft_y");
+    navigationLayoutService.moveNode(2L, 3L, 4L, TEST_USER);
+    verify(navigationService).moveNode(2L, 55L, 3L, 4L);
+  }
+
+  @Test
+  public void moveNodeInsideASiteAndAPageThatNoLongerExistsAreNotCheckedForTheViewRight() throws Exception {
+    PageKey deletedKey = PageKey.parse("portal::test::deleted");
+    SiteKey destinationSiteKey = SiteKey.portal("destination");
+    existingPage(PAGE_KEY, false);
+    when(navigationService.getNodeById(2L)).thenReturn(nodeData);
+    when(nodeData.getParentId()).thenReturn("55");
+    when(nodeData.getSiteKey()).thenReturn(SITE_KEY);
+    when(nodeData.getState()).thenReturn(nodeState);
+    when(nodeState.getPageRef()).thenReturn(PAGE_KEY);
+    when(navigationService.getNodeById(55L)).thenReturn(parentNodeData);
+    when(parentNodeData.getSiteKey()).thenReturn(SITE_KEY);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
+
+    navigationLayoutService.moveNode(2L, null, 4L, TEST_USER);
+    verify(navigationService).moveNode(2L, 55L, 55L, 4L);
+    verify(aclService, never()).canViewPage(any(), any());
+
+    // another site: a dangling reference tells nothing, the move goes on
+    when(nodeState.getPageRef()).thenReturn(deletedKey);
+    when(navigationService.getNodeById(3L)).thenReturn(parentNodeData);
+    when(parentNodeData.getSiteKey()).thenReturn(destinationSiteKey);
+    when(aclService.canEditNavigation(destinationSiteKey, TEST_USER)).thenReturn(true);
+    navigationLayoutService.moveNode(2L, 3L, 4L, TEST_USER);
+    verify(navigationService).moveNode(2L, 55L, 3L, 4L);
   }
 
   @Test
@@ -1048,6 +1427,7 @@ public class NavigationLayoutServiceTest {
     storedNode(2L, stored);
     when(layoutService.getPageContext(newKey)).thenReturn(pageContext);
     when(pageContext.getKey()).thenReturn(newKey);
+    when(aclService.canViewPage(newKey, TEST_USER)).thenReturn(true);
     NodeContext<NodeContext<Object>> root = newNodeContext();
     when(navigationService.loadNode(SITE_KEY)).thenReturn(root);
     when(root.getState()).thenReturn(null);
@@ -1109,6 +1489,20 @@ public class NavigationLayoutServiceTest {
 
     navigationLayoutService.createDraftNode(2L, dottedUser);
     verify(navigationService).createNode(eq(3L), isNull(), eq("home_draft_john.doe"), any());
+    // the draft page is the platform's own clone for this user, never a page
+    // the caller chose: the view right on it is not asked
+    verify(aclService, never()).canViewPage(any(), any());
+  }
+
+  /**
+   * An existing page, whose view right the test user holds or not
+   */
+  private PageContext existingPage(PageKey key, boolean viewable) {
+    PageContext context = mock(PageContext.class);
+    lenient().when(context.getKey()).thenReturn(key);
+    lenient().when(layoutService.getPageContext(key)).thenReturn(context);
+    lenient().when(aclService.canViewPage(key, TEST_USER)).thenReturn(viewable);
+    return context;
   }
 
   private NodeData storedNode(long id, NodeState state) {
