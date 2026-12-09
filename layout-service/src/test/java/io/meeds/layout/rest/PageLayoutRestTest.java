@@ -18,6 +18,8 @@
  */
 package io.meeds.layout.rest;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -27,6 +29,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -42,6 +46,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureWebMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.context.ContextConfiguration;
@@ -50,6 +55,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.server.ResponseStatusException;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.portal.config.model.Container;
@@ -154,6 +160,35 @@ public class PageLayoutRestTest {
     mockMvc.perform(get(REST_PATH).with(testSimpleUser()))
            .andExpect(status().isOk())
            .andExpect(header().string(HttpHeaders.CACHE_CONTROL, PageLayoutRest.PRIVATE_NO_STORE));
+  }
+
+  /**
+   * The refusal of a link page's address is a request the caller can correct,
+   * and its reason is what the page's drawer reads to say why: a 500 would
+   * leave it a generic error
+   */
+  @Test
+  void refusedLinkOfAPageIsABadRequestCarryingItsReason() throws Exception {
+    String reason = "page.link.notAccepted";
+    String link = "javascript:alert(1)";
+    doThrow(new IllegalArgumentException(reason)).when(pageLayoutService).updatePageLink(PAGE_KEY, link, SIMPLE_USER);
+    mockMvc.perform(patch(REST_PATH).contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                                    .param("pageRef", PAGE_REF)
+                                    .param("link", link)
+                                    .with(testSimpleUser()))
+           .andExpect(status().isBadRequest())
+           .andExpect(result -> assertEquals(reason, resolvedReason(result.getResolvedException())));
+
+    doThrow(new IllegalArgumentException(reason)).when(pageLayoutService).createPage(any(), eq(SIMPLE_USER));
+    mockMvc.perform(post(REST_PATH).content("{}")
+                                   .contentType(MediaType.APPLICATION_JSON)
+                                   .with(testSimpleUser()))
+           .andExpect(status().isBadRequest())
+           .andExpect(result -> assertEquals(reason, resolvedReason(result.getResolvedException())));
+  }
+
+  private static String resolvedReason(Exception exception) {
+    return assertInstanceOf(ResponseStatusException.class, exception).getReason();
   }
 
   private RequestPostProcessor testSimpleUser() {

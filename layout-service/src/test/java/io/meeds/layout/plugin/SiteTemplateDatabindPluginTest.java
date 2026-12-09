@@ -25,7 +25,11 @@ import static org.mockito.Mockito.*;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -46,6 +50,7 @@ import org.exoplatform.portal.config.serialize.model.SiteLayout;
 import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.portal.mop.SiteType;
 import org.exoplatform.portal.mop.navigation.NodeContext;
+import org.exoplatform.portal.mop.page.PageContext;
 import org.exoplatform.portal.mop.service.DescriptionService;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.portal.mop.service.NavigationService;
@@ -73,6 +78,22 @@ import lombok.SneakyThrows;
 @SpringBootTest(classes = { SiteTemplateDatabindPlugin.class, })
 @ExtendWith(MockitoExtension.class)
 class SiteTemplateDatabindPluginTest {
+
+  private static final Map<String, ImportedLink> IMPORTED_LINKS = new LinkedHashMap<>();
+
+  static {
+    IMPORTED_LINKS.put("script", new ImportedLink("LINK", "javascript:alert(1)", null));
+    IMPORTED_LINKS.put("scriptCase", new ImportedLink("LINK", "JavaScript:alert(document.domain)", null));
+    IMPORTED_LINKS.put("scriptSlashes", new ImportedLink("LINK", "javascript://x%0aalert(1)", null));
+    IMPORTED_LINKS.put("scriptTab", new ImportedLink("LINK", "\tjavascript:alert(1)", null));
+    IMPORTED_LINKS.put("data", new ImportedLink("LINK", "data:text/html,x", null));
+    IMPORTED_LINKS.put("noScheme", new ImportedLink("LINK", "www.meeds.io", null));
+    IMPORTED_LINKS.put("url", new ImportedLink("LINK", "https://meeds.io/team?x=1#top", "https://meeds.io/team?x=1#top"));
+    IMPORTED_LINKS.put("path", new ImportedLink("LINK", "/portal/dw/home", "/portal/dw/home"));
+    IMPORTED_LINKS.put("mail", new ImportedLink("LINK", "mailto:contact@meeds.io", "mailto:contact@meeds.io"));
+    IMPORTED_LINKS.put("phone", new ImportedLink("LINK", "TEL:+33123456789", "TEL:+33123456789"));
+    IMPORTED_LINKS.put("page", new ImportedLink("PAGE", null, null));
+  }
 
   @Mock
   private Identity                   userIdentity;
@@ -118,6 +139,9 @@ class SiteTemplateDatabindPluginTest {
 
   @Autowired
   private SiteTemplateDatabindPlugin siteTemplateDatabindPlugin;
+
+  private record ImportedLink(String type, String link, String expected) {
+  }
 
   @Test
   void getObjectType() {
@@ -243,6 +267,60 @@ class SiteTemplateDatabindPluginTest {
                    "{\"names\":{\"en\":\"Test Site\"},\"descriptions\":{\"en\":\"Desc\"},\"siteDefinition\":{"
                        + "\"name\":\"name1\",\"type\":\"PORTAL\",\"layout\":" + ArchiveLayoutFixtures.siteLayout() + "}}");
       addJsonToZip(zos, "site1/pages/home.json", ArchiveLayoutFixtures.page("portal", "name1", "home"));
+    }
+    return tempFile;
+  }
+
+  @Test
+  @SneakyThrows
+  @SuppressWarnings("unchecked")
+  void deserializeDropsALinkThatAPageDoesNotAccept() {
+    File zipFile = createZipFileWithLinkPages();
+    PortalConfig portalConfig = mock(PortalConfig.class);
+    SiteKey siteKey = mock(SiteKey.class);
+    org.exoplatform.social.core.identity.model.Identity superUserIdentity =
+                                                                          mock(org.exoplatform.social.core.identity.model.Identity.class);
+    // The plugin keeps the identifier after its first import: read or not, by test order
+    lenient().when(superUserIdentity.getId()).thenReturn("1");
+    when(userAcl.getSuperUser()).thenReturn("root");
+    when(identityManager.getOrCreateUserIdentity("root")).thenReturn(superUserIdentity);
+    when(portalConfig.getSiteKey()).thenReturn(siteKey);
+    when(layoutService.getPortalConfig(anyString(), anyString())).thenReturn(portalConfig);
+    when(siteTemplateService.createSiteTemplate(any(SiteTemplate.class),
+                                                any(SiteKey.class),
+                                                anyString(),
+                                                anyBoolean())).thenReturn(new SiteTemplate());
+    NodeContext<NodeContext<Object>> parentNode = (NodeContext<NodeContext<Object>>) mock(NodeContext.class); // NOSONAR
+    when(navigationService.loadNode(any(SiteKey.class))).thenReturn(parentNode);
+
+    DatabindReport report = siteTemplateDatabindPlugin.deserialize(zipFile, null, "admin").thenApply(Pair::getLeft).join();
+
+    assertTrue(report.isSuccess());
+    assertEquals(List.of("name1"), report.getProcessedItems());
+    ArgumentCaptor<PageContext> saved = ArgumentCaptor.forClass(PageContext.class);
+    verify(layoutService, times(IMPORTED_LINKS.size())).save(saved.capture());
+    Map<String, String> savedLinks = new HashMap<>();
+    saved.getAllValues().forEach(pageContext -> savedLinks.put(pageContext.getKey().getName(), pageContext.getState().getLink()));
+    IMPORTED_LINKS.forEach((pageName, link) -> assertEquals(link.expected(), savedLinks.get(pageName), pageName));
+  }
+
+  private File createZipFileWithLinkPages() throws IOException {
+    File tempFile = File.createTempFile("test", ".zip");
+    try (FileOutputStream fos = new FileOutputStream(tempFile); ZipOutputStream zos = new ZipOutputStream(fos)) {
+      addJsonToZip(zos,
+                   "site1/config.json",
+                   "{\"names\":{\"en\":\"Test Page\"}," + "\"descriptions\":{\"en\":\"Desc\"}," + "\"siteDefinition\":{"
+                       + "\"name\":\"name1\"," + "\"type\":\"PORTAL\"," + "\"layout\":"
+                       + JsonUtils.toJsonString(new LayoutModel()) + "}" + "}");
+      for (Map.Entry<String, ImportedLink> entry : IMPORTED_LINKS.entrySet()) {
+        LayoutModel page = new LayoutModel();
+        page.setName(entry.getKey());
+        page.setType(entry.getValue().type());
+        page.setOwnerType("portal");
+        page.setOwnerId("name1");
+        page.setLink(entry.getValue().link());
+        addJsonToZip(zos, "site1/pages/" + entry.getKey() + ".json", JsonUtils.toJsonString(page));
+      }
     }
     return tempFile;
   }
