@@ -183,13 +183,14 @@ public class SectionTemplateRest {
     }
   }
 
-  @GetMapping("{id}/nodeId")
+  @PostMapping(value = "{id}/nodeId", consumes = MediaType.APPLICATION_JSON_VALUE)
   @Secured("users")
-  @Operation(summary = "Retrieves the Navigation Node identifier in order to edit the section template", method = "GET", description = "Retrieves the Navigation Node identifier in order to edit the section template")
+  @Operation(summary = "Generates the Navigation Node identifier in order to edit the section template", method = "POST", description = "Creates or refreshes the draft page and navigation node of the section template and returns the node identifier")
   @ApiResponses(value = {
     @ApiResponse(responseCode = "200", description = "Request fulfilled"),
     @ApiResponse(responseCode = "403", description = "Forbidden"),
     @ApiResponse(responseCode = "404", description = "Not found"),
+    @ApiResponse(responseCode = "415", description = "Unsupported media type"),
   })
   public long generateSectionTemplateNodeId(
                                             HttpServletRequest request,
