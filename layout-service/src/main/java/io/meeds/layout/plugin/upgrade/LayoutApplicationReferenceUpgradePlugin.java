@@ -18,15 +18,37 @@
  */
 package io.meeds.layout.plugin.upgrade;
 
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.commons.upgrade.UpgradeProductPlugin;
+import org.exoplatform.commons.utils.ListAccess;
 import org.exoplatform.container.xml.InitParams;
+import org.exoplatform.portal.config.model.Application;
+import org.exoplatform.portal.config.model.Container;
+import org.exoplatform.portal.config.model.ModelObject;
+import org.exoplatform.portal.config.model.Page;
+import org.exoplatform.portal.config.model.PortalConfig;
+import org.exoplatform.portal.jdbc.entity.PageEntity;
+import org.exoplatform.portal.jdbc.entity.SiteEntity;
+import org.exoplatform.portal.jdbc.entity.WindowEntity;
+import org.exoplatform.portal.mop.SiteKey;
+import org.exoplatform.portal.mop.SiteType;
+import org.exoplatform.portal.mop.dao.PageDAO;
+import org.exoplatform.portal.mop.dao.SiteDAO;
 import org.exoplatform.portal.mop.dao.WindowDAO;
+import org.exoplatform.portal.mop.page.PageKey;
+import org.exoplatform.portal.mop.service.LayoutService;
+import org.exoplatform.portal.mop.storage.LayoutStorage;
 import org.exoplatform.portal.mop.storage.cache.CacheLayoutStorage;
 import org.exoplatform.services.cache.CacheService;
 import org.exoplatform.services.log.ExoLogger;
@@ -39,9 +61,27 @@ import io.meeds.layout.service.PortletInstanceService;
 
 import lombok.SneakyThrows;
 
+/**
+ * Moves the stored windows and the Layout catalog instance of a portlet to a
+ * new content id, or removes them. A removal takes each window out of the
+ * page or site layout that holds it, saving that layout whole through
+ * {@link LayoutService}, so that no layout keeps the id of a deleted window,
+ * and deletes the permissions of the window. A window that no page or site
+ * layout holds is deleted with its permissions.
+ */
 public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugin {
 
   private static final String               ENABLED_PARAM = "enabled";
+
+  private static final String               ID_PROP       = "id";
+
+  private static final String               TYPE_PROP     = "type";
+
+  private static final String               CHILDREN_PROP = "children";
+
+  private static final String               WINDOW_TYPE   = "WINDOW";
+
+  private static final ObjectMapper         OBJECT_MAPPER = new ObjectMapper();
 
   private static final Log                  LOG           = ExoLogger.getLogger(LayoutApplicationReferenceUpgradePlugin.class);
 
@@ -51,6 +91,14 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
 
   private WindowDAO                         windowDAO;
 
+  private LayoutService                     layoutService;
+
+  private LayoutStorage                     layoutStorage;
+
+  private PageDAO                           pageDAO;
+
+  private SiteDAO                           siteDAO;
+
   private List<ApplicationReferenceUpgrade> upgrades;
 
   private boolean                           enabled;
@@ -59,10 +107,18 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
                                                  SettingService settingService,
                                                  PortletInstanceService portletInstanceService,
                                                  WindowDAO windowDAO,
+                                                 LayoutService layoutService,
+                                                 LayoutStorage layoutStorage,
+                                                 PageDAO pageDAO,
+                                                 SiteDAO siteDAO,
                                                  InitParams initParams) {
     super(settingService, initParams);
     this.portletInstanceService = portletInstanceService;
     this.windowDAO = windowDAO;
+    this.layoutService = layoutService;
+    this.layoutStorage = layoutStorage;
+    this.pageDAO = pageDAO;
+    this.siteDAO = siteDAO;
     this.cacheService = cacheService;
     this.upgrades = initParams.getObjectParamValues(ApplicationReferenceUpgrade.class);
     this.enabled = !initParams.containsKey(ENABLED_PARAM)
@@ -111,7 +167,7 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
         }
       } else if (applicationModification.isRemoval()) {
         if (applicationModification.isUpgradePages()) {
-          modifiedLines = windowDAO.deleteByContentId(oldContentId);
+          modifiedLines = removeWindows(oldContentId);
         }
         if (applicationModification.isUpgradePortletInstance()) {
           PortletInstance portletInstance = portletInstances.stream()
@@ -130,6 +186,155 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
                  oldContentId,
                  newContentId);
       }
+    }
+  }
+
+  /**
+   * Removes every stored window of a content id from the layouts that hold
+   * it, with its permissions.
+   *
+   * @param contentId the content id of the removed portlet
+   * @return the number of windows removed
+   */
+  int removeWindows(String contentId) {
+    List<Long> windowIds = windowDAO.findIdsByContentIds(List.of(contentId), 0, 0);
+    if (CollectionUtils.isEmpty(windowIds)) {
+      return 0;
+    }
+    Set<Long> remaining = new HashSet<>(windowIds);
+    Set<Long> failed = new HashSet<>();
+    removeFromPages(remaining, failed);
+    removeFromSites(remaining, failed);
+    for (Long windowId : remaining) {
+      // Held by no page or site layout
+      deleteWindow(windowId);
+    }
+    if (!failed.isEmpty()) {
+      // Thrown so that the upgrade is not recorded as done and runs again at
+      // the next startup; the windows already removed are not found then
+      throw new IllegalStateException("Windows " + failed + " of " + contentId + " not removed from their layout");
+    }
+    return windowIds.size() - failed.size();
+  }
+
+  @SneakyThrows
+  private void removeFromPages(Set<Long> remaining, Set<Long> failed) {
+    ListAccess<PageKey> pageKeys = pageDAO.findByQuery(null, null, null, 0, 0);
+    for (PageKey pageKey : pageKeys.load(0, -1)) {
+      if (remaining.isEmpty()) {
+        return;
+      }
+      PageEntity pageEntity = pageDAO.findByKey(pageKey);
+      Set<Long> windowIds = pageEntity == null ? Set.of() : getWindowIds(pageEntity.getPageBody(), remaining);
+      if (!windowIds.isEmpty()) {
+        try {
+          Page page = layoutService.getPage(pageKey);
+          Set<Long> removedIds = page == null ? Set.of() : removeApplications(page, windowIds);
+          if (!removedIds.isEmpty()) {
+            layoutService.save(page);
+            removedIds.forEach(this::deleteWindowPermissions);
+            remaining.removeAll(removedIds);
+            LOG.info("| -- Page {}: {} windows removed", pageKey.format(), removedIds.size());
+          }
+        } catch (RuntimeException e) {
+          LOG.warn("| -- Page {}: windows {} not removed", pageKey.format(), windowIds, e);
+          remaining.removeAll(windowIds);
+          failed.addAll(windowIds);
+        }
+      }
+    }
+  }
+
+  private void removeFromSites(Set<Long> remaining, Set<Long> failed) {
+    for (SiteType siteType : SiteType.values()) {
+      for (SiteKey siteKey : siteDAO.findSiteKey(siteType)) {
+        if (remaining.isEmpty()) {
+          return;
+        }
+        SiteEntity siteEntity = siteDAO.findByKey(siteKey);
+        Set<Long> windowIds = siteEntity == null ? Set.of() : getWindowIds(siteEntity.getSiteBody(), remaining);
+        if (!windowIds.isEmpty()) {
+          try {
+            PortalConfig site = layoutService.getPortalConfig(siteKey);
+            Container siteLayout = site == null ? null : site.getPortalLayout();
+            Set<Long> removedIds = siteLayout == null ? Set.of() : removeApplications(siteLayout, windowIds);
+            if (!removedIds.isEmpty()) {
+              layoutService.save(site);
+              removedIds.forEach(this::deleteWindowPermissions);
+              remaining.removeAll(removedIds);
+              LOG.info("| -- Site {}: {} windows removed", siteKey, removedIds.size());
+            }
+          } catch (RuntimeException e) {
+            LOG.warn("| -- Site {}: windows {} not removed", siteKey, windowIds, e);
+            remaining.removeAll(windowIds);
+            failed.addAll(windowIds);
+          }
+        }
+      }
+    }
+  }
+
+  private Set<Long> removeApplications(Container container, Set<Long> windowIds) {
+    Set<Long> removedIds = new HashSet<>();
+    if (container.getChildren() != null) {
+      Iterator<ModelObject> iterator = container.getChildren().iterator();
+      while (iterator.hasNext()) {
+        ModelObject child = iterator.next();
+        if (child instanceof Application application) {
+          Long windowId = parseId(application.getStorageId());
+          if (windowId != null && windowIds.contains(windowId)) {
+            iterator.remove();
+            removedIds.add(windowId);
+          }
+        } else if (child instanceof Container childContainer) {
+          removedIds.addAll(removeApplications(childContainer, windowIds));
+        }
+      }
+    }
+    return removedIds;
+  }
+
+  private Set<Long> getWindowIds(String body, Set<Long> windowIds) {
+    Set<Long> result = new HashSet<>();
+    if (StringUtils.isNotBlank(body)) {
+      try {
+        collectWindowIds(OBJECT_MAPPER.readTree(body), windowIds, result);
+      } catch (Exception e) {
+        LOG.warn("| -- Layout body not readable, its windows are not checked: {}", body, e);
+      }
+    }
+    return result;
+  }
+
+  private void collectWindowIds(JsonNode components, Set<Long> windowIds, Set<Long> result) {
+    if (components == null || !components.isArray()) {
+      return;
+    }
+    for (JsonNode component : components) {
+      if (WINDOW_TYPE.equals(component.path(TYPE_PROP).asText())) {
+        Long windowId = parseId(component.path(ID_PROP).asText());
+        if (windowId != null && windowIds.contains(windowId)) {
+          result.add(windowId);
+        }
+      }
+      collectWindowIds(component.get(CHILDREN_PROP), windowIds, result);
+    }
+  }
+
+  private void deleteWindow(Long windowId) {
+    deleteWindowPermissions(windowId);
+    windowDAO.deleteById(windowId);
+  }
+
+  private void deleteWindowPermissions(Long windowId) {
+    layoutStorage.deletePermissions(WindowEntity.class.getName(), windowId);
+  }
+
+  private Long parseId(String id) {
+    try {
+      return StringUtils.isBlank(id) ? null : Long.valueOf(id.trim());
+    } catch (NumberFormatException e) {
+      return null;
     }
   }
 
