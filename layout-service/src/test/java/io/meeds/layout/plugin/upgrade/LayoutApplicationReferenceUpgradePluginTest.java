@@ -345,6 +345,67 @@ public class LayoutApplicationReferenceUpgradePluginTest {
     verify(portletPreferencesCache).clearCache();
   }
 
+  /**
+   * A window is not deleted as one no layout holds while a layout body could
+   * not be read: that layout may hold it, and would keep its id.
+   */
+  @Test
+  @SneakyThrows
+  public void processUpgradeWithRemovalKeepsWindowsWhenALayoutIsUnread() {
+    PageKey unreadPage = PageKey.parse("portal::global::unread");
+    mockRemoval(List.of(12L), unreadPage);
+    when(pageDAO.findByKey(unreadPage)).thenReturn(pageEntity("[{not json"));
+
+    newPlugin().processUpgrade(null, null);
+
+    verify(layoutService, never()).getPage(any(PageKey.class));
+    verify(windowDAO, never()).deleteById(anyLong());
+    verify(layoutStorage, never()).deletePermissions(anyString(), anyLong());
+  }
+
+  /**
+   * A window a layout body holds and the model of that layout does not is
+   * kept: deleting it would leave its id in that body.
+   */
+  @Test
+  @SneakyThrows
+  public void processUpgradeWithRemovalKeepsWindowMissingFromLayoutModel() {
+    PageKey pageKey = PageKey.parse("portal::global::withoutModelWindow");
+    mockRemoval(List.of(10L), pageKey);
+    when(pageDAO.findByKey(pageKey)).thenReturn(pageEntity("""
+        [{"id":10,"type":"WINDOW"}]
+        """));
+    when(layoutService.getPage(pageKey)).thenReturn(new Page());
+
+    newPlugin().processUpgrade(null, null);
+
+    verify(layoutService, never()).save(any(Page.class));
+    verify(windowDAO, never()).deleteById(anyLong());
+    verify(layoutStorage, never()).deletePermissions(anyString(), anyLong());
+  }
+
+  private void mockRemoval(List<Long> windowIds, PageKey... pageKeys) {
+    when(initParams.getObjectParamValues(ApplicationReferenceUpgrade.class)).thenReturn(Collections.singletonList(applicationModification));
+    when(portletInstanceService.getPortletInstances()).thenReturn(Collections.emptyList());
+    when(applicationModification.isRemoval()).thenReturn(true);
+    when(applicationModification.getOldContentId()).thenReturn(oldContentId);
+    when(applicationModification.isUpgradePages()).thenReturn(true);
+    when(windowDAO.findIdsByContentIds(List.of(oldContentId), 0, 0)).thenReturn(windowIds);
+    when(pageDAO.findByQuery(null, null, null, 0, 0)).thenReturn(listAccess(pageKeys));
+  }
+
+  private LayoutApplicationReferenceUpgradePlugin newPlugin() {
+    return new LayoutApplicationReferenceUpgradePlugin(cacheService,
+                                                       settingService,
+                                                       portletInstanceService,
+                                                       windowDAO,
+                                                       layoutService,
+                                                       layoutStorage,
+                                                       pageDAO,
+                                                       siteDAO,
+                                                       initParams);
+  }
+
   private Container container(ModelObject... children) {
     Container container = new Container();
     container.setChildren(new java.util.ArrayList<>(List.of(children)));

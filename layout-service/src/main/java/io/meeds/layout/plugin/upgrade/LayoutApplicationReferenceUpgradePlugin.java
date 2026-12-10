@@ -67,7 +67,8 @@ import lombok.SneakyThrows;
  * page or site layout that holds it, saving that layout whole through
  * {@link LayoutService}, so that no layout keeps the id of a deleted window,
  * and deletes the permissions of the window. A window that no page or site
- * layout holds is deleted with its permissions.
+ * layout holds is deleted with its permissions, once every layout could be
+ * read; a window a layout body holds and its model does not is kept.
  */
 public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugin {
 
@@ -203,11 +204,21 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
     }
     Set<Long> remaining = new HashSet<>(windowIds);
     Set<Long> failed = new HashSet<>();
-    removeFromPages(remaining, failed);
-    removeFromSites(remaining, failed);
-    for (Long windowId : remaining) {
-      // Held by no page or site layout
-      deleteWindow(windowId);
+    Set<String> unreadLayouts = new HashSet<>();
+    removeFromPages(remaining, failed, unreadLayouts);
+    removeFromSites(remaining, failed, unreadLayouts);
+    if (unreadLayouts.isEmpty()) {
+      for (Long windowId : remaining) {
+        // Held by no page or site layout
+        deleteWindow(windowId);
+      }
+    } else if (!remaining.isEmpty()) {
+      // One of the unread layouts may hold them: deleting them would leave
+      // their ids in it
+      LOG.warn("| -- Windows {} of {} found in no readable layout are kept, layouts {} could not be read",
+               remaining,
+               contentId,
+               unreadLayouts);
     }
     if (!failed.isEmpty()) {
       // Thrown so that the upgrade is not recorded as done and runs again at
@@ -218,7 +229,7 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
   }
 
   @SneakyThrows
-  private void removeFromPages(Set<Long> remaining, Set<Long> failed) {
+  private void removeFromPages(Set<Long> remaining, Set<Long> failed, Set<String> unreadLayouts) {
     ListAccess<PageKey> pageKeys = pageDAO.findByQuery(null, null, null, 0, 0);
     for (PageKey pageKey : pageKeys.load(0, -1)) {
       if (remaining.isEmpty()) {
@@ -226,16 +237,19 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
       }
       PageEntity pageEntity = pageDAO.findByKey(pageKey);
       Set<Long> windowIds = pageEntity == null ? Set.of() : getWindowIds(pageEntity.getPageBody(), remaining);
-      if (!windowIds.isEmpty()) {
+      if (windowIds == null) {
+        unreadLayouts.add(pageKey.format());
+      } else if (!windowIds.isEmpty()) {
         try {
           Page page = layoutService.getPage(pageKey);
           Set<Long> removedIds = page == null ? Set.of() : removeApplications(page, windowIds);
           if (!removedIds.isEmpty()) {
             layoutService.save(page);
             removedIds.forEach(this::deleteWindowPermissions);
-            remaining.removeAll(removedIds);
             LOG.info("| -- Page {}: {} windows removed", pageKey.format(), removedIds.size());
           }
+          keepWindowsNotRemoved(pageKey.format(), windowIds, removedIds);
+          remaining.removeAll(windowIds);
         } catch (RuntimeException e) {
           LOG.warn("| -- Page {}: windows {} not removed", pageKey.format(), windowIds, e);
           remaining.removeAll(windowIds);
@@ -245,7 +259,7 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
     }
   }
 
-  private void removeFromSites(Set<Long> remaining, Set<Long> failed) {
+  private void removeFromSites(Set<Long> remaining, Set<Long> failed, Set<String> unreadLayouts) {
     for (SiteType siteType : SiteType.values()) {
       for (SiteKey siteKey : siteDAO.findSiteKey(siteType)) {
         if (remaining.isEmpty()) {
@@ -253,7 +267,9 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
         }
         SiteEntity siteEntity = siteDAO.findByKey(siteKey);
         Set<Long> windowIds = siteEntity == null ? Set.of() : getWindowIds(siteEntity.getSiteBody(), remaining);
-        if (!windowIds.isEmpty()) {
+        if (windowIds == null) {
+          unreadLayouts.add(siteKey.toString());
+        } else if (!windowIds.isEmpty()) {
           try {
             PortalConfig site = layoutService.getPortalConfig(siteKey);
             Container siteLayout = site == null ? null : site.getPortalLayout();
@@ -261,9 +277,10 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
             if (!removedIds.isEmpty()) {
               layoutService.save(site);
               removedIds.forEach(this::deleteWindowPermissions);
-              remaining.removeAll(removedIds);
               LOG.info("| -- Site {}: {} windows removed", siteKey, removedIds.size());
             }
+            keepWindowsNotRemoved(siteKey.toString(), windowIds, removedIds);
+            remaining.removeAll(windowIds);
           } catch (RuntimeException e) {
             LOG.warn("| -- Site {}: windows {} not removed", siteKey, windowIds, e);
             remaining.removeAll(windowIds);
@@ -294,6 +311,20 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
     return removedIds;
   }
 
+  private void keepWindowsNotRemoved(String layout, Set<Long> windowIds, Set<Long> removedIds) {
+    Set<Long> keptIds = new HashSet<>(windowIds);
+    keptIds.removeAll(removedIds);
+    if (!keptIds.isEmpty()) {
+      // The layout body holds them but its model does not: deleting them
+      // would leave their ids in that body
+      LOG.warn("| -- Layout {}: windows {} not found in its model are kept", layout, keptIds);
+    }
+  }
+
+  /**
+   * @return the ids of the given windows that the body holds, or null when the
+   *         body cannot be read
+   */
   private Set<Long> getWindowIds(String body, Set<Long> windowIds) {
     Set<Long> result = new HashSet<>();
     if (StringUtils.isNotBlank(body)) {
@@ -301,6 +332,7 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
         collectWindowIds(OBJECT_MAPPER.readTree(body), windowIds, result);
       } catch (Exception e) {
         LOG.warn("| -- Layout body not readable, its windows are not checked: {}", body, e);
+        return null; // NOSONAR
       }
     }
     return result;
