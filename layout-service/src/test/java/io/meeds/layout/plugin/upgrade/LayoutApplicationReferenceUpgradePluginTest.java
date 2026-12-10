@@ -452,6 +452,24 @@ public class LayoutApplicationReferenceUpgradePluginTest {
     verify(layoutStorage, never()).deletePermissions(anyString(), anyLong());
   }
 
+  /**
+   * A window held by no layout whose re-read fails does not stop the others
+   * nor the next entries, and the upgrade fails once at the end.
+   */
+  @Test
+  @SneakyThrows
+  public void processUpgradeWithRemovalContinuesWhenWindowRereadFails() {
+    mockRemoval(List.of(12L, 13L));
+    when(windowDAO.find(12L)).thenThrow(new IllegalStateException("not readable"));
+    when(windowDAO.find(13L)).thenReturn(window(oldContentId));
+
+    assertThrows(IllegalStateException.class, () -> newPlugin().processUpgrade(null, null));
+
+    verify(windowDAO).deleteById(13L);
+    verify(windowDAO, never()).deleteById(12L);
+    verify(portletPreferencesCache).clearCache();
+  }
+
   private WindowEntity window(String contentId) {
     WindowEntity window = new WindowEntity();
     window.setContentId(contentId);

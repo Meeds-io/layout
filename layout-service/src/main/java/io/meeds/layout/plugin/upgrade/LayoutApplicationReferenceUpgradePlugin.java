@@ -77,7 +77,7 @@ import lombok.SneakyThrows;
  * held by no layout is read again just before its deletion, and deleted only
  * if it still exists with the removed content id. What remains is a layout written,
  * between its read and that deletion, to hold a window it did not hold: it
- * would keep the id of the deleted window, which its next read skips.
+ * would keep the id of the deleted window.
  */
 public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugin {
 
@@ -239,10 +239,15 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
     if (unreadLayouts.isEmpty()) {
       for (Long windowId : remaining) {
         // Held by no page or site layout when read: read again at its turn
-        WindowEntity window = windowDAO.find(windowId);
-        if (window != null && windowIdsByContentId.containsKey(window.getContentId())) {
-          deleteWindow(windowId);
-          removed.add(windowId);
+        try {
+          WindowEntity window = windowDAO.find(windowId);
+          if (window != null && windowIdsByContentId.containsKey(window.getContentId())) {
+            deleteWindow(windowId);
+            removed.add(windowId);
+          }
+        } catch (RuntimeException e) {
+          LOG.warn("| -- Window {} held by no layout not deleted", windowId, e);
+          failed.add(windowId);
         }
       }
     } else if (!remaining.isEmpty()) {
