@@ -265,24 +265,24 @@ public class PageLayoutServiceTest {
   @Test
   public void getPageApplicationLayout() throws IllegalAccessException, ObjectNotFoundException {
     assertThrows(ObjectNotFoundException.class, () -> pageLayoutService.getPageApplicationLayout(PAGE_KEY, 2l, TEST_USER));
-    when(layoutService.getPage(PAGE_KEY)).thenReturn(page);
+    // The page is read again at each call, as the storage does: the read leaves out what the user isn't admitted to
+    when(layoutService.getPage(PAGE_KEY)).thenAnswer(invocation -> newPageWithWindow("2"));
     assertThrows(IllegalAccessException.class, () -> pageLayoutService.getPageApplicationLayout(PAGE_KEY, 2l, TEST_USER));
     when(aclService.canViewPage(PAGE_KEY, TEST_USER)).thenReturn(true);
     when(aclService.canViewSite(PAGE_KEY.getSite(), TEST_USER)).thenReturn(true);
     assertThrows(ObjectNotFoundException.class, () -> pageLayoutService.getPageApplicationLayout(PAGE_KEY, 2l, TEST_USER));
-
-    Container container = mock(Container.class);
-    when(page.getChildren()).thenReturn(new ArrayList<>(Collections.singleton(container)));
-    Application application = mock(Application.class);
-    when(application.getStorageId()).thenReturn("2");
-    when(container.getChildren()).thenReturn(new ArrayList<>(Collections.singleton(application)));
+    when(aclService.hasAccessPermission(any(Page.class), eq(TEST_USER))).thenReturn(true);
     assertThrows(ObjectNotFoundException.class, () -> pageLayoutService.getPageApplicationLayout(PAGE_KEY, 2l, TEST_USER));
-    when(aclService.hasAccessPermission(page, TEST_USER)).thenReturn(true);
-    assertThrows(IllegalAccessException.class, () -> pageLayoutService.getPageApplicationLayout(PAGE_KEY, 2l, TEST_USER));
-    when(aclService.hasAccessPermission(container, TEST_USER)).thenReturn(true);
-    assertThrows(IllegalAccessException.class, () -> pageLayoutService.getPageApplicationLayout(PAGE_KEY, 2l, TEST_USER));
-    when(aclService.hasAccessPermission(application, TEST_USER)).thenReturn(true);
-    assertNotNull(pageLayoutService.getPageApplicationLayout(PAGE_KEY, 2l, TEST_USER));
+    when(aclService.hasAccessPermission(any(Container.class), eq(TEST_USER))).thenReturn(true);
+    assertThrows(ObjectNotFoundException.class, () -> pageLayoutService.getPageApplicationLayout(PAGE_KEY, 2l, TEST_USER));
+    assertThrows(ObjectNotFoundException.class, () -> pageLayoutService.getPageApplicationLayout(PAGE_KEY, 3l, TEST_USER));
+
+    when(portletInstanceService.getAccessibleApplication(any(Application.class),
+                                                         eq(TEST_USER))).thenAnswer(invocation -> invocation.getArgument(0));
+    assertThrows(ObjectNotFoundException.class, () -> pageLayoutService.getPageApplicationLayout(PAGE_KEY, 3l, TEST_USER));
+    Application application = pageLayoutService.getPageApplicationLayout(PAGE_KEY, 2l, TEST_USER);
+    assertEquals("2", application.getStorageId());
+    verify(portletInstanceService).expandPortletPreferences(application, null);
   }
 
   @Test
@@ -752,6 +752,14 @@ public class PageLayoutServiceTest {
     Application application = new Application((String) null);
     application.setState(new TransientApplicationState("app/portlet"));
     return application;
+  }
+
+  private Page newPageWithWindow(String storageId) {
+    Container container = new Container();
+    container.setChildren(new ArrayList<>(Collections.singleton(new Application(storageId))));
+    Page newPage = new Page();
+    newPage.setChildren(new ArrayList<>(Collections.singleton(container)));
+    return newPage;
   }
 
 }

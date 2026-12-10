@@ -30,6 +30,7 @@ import java.util.stream.StreamSupport;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.springframework.stereotype.Service;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
@@ -321,12 +322,48 @@ public class PortletInstanceService {
     return updatedPortletInstanceCategory;
   }
 
+  /**
+   * Retrieves the window to display for a request, named by its portlet
+   * instance id or by its storage id. A window owned by a portlet instance is
+   * returned with the current permissions of that portlet instance as access
+   * permissions, whatever its stored copy holds: a permission change of the
+   * portlet instance applies to its display at once, for the groups it adds as
+   * for those it removes. The returned model is read for this call and the
+   * stored window isn't written. The access permissions of any other window
+   * are its own.
+   *
+   * @param  portletInstanceId       the portlet instance id, or 0 when not
+   *                                   requested
+   * @param  applicationStorageId    the window storage id, or 0 when not
+   *                                   requested
+   * @param  username                the user requesting the window
+   * @return                         the window, or null when none is requested
+   * @throws IllegalAccessException  when the permissions of the window, or of
+   *                                   its portlet instance, don't admit the
+   *                                   user
+   * @throws ObjectNotFoundException when the portlet instance or the window
+   *                                   doesn't exist
+   */
   public Application getPortletInstanceApplication(long portletInstanceId,
                                                    long applicationStorageId,
                                                    String username) throws IllegalAccessException, ObjectNotFoundException {
     PortletInstance portletInstance =
                                     portletInstanceId <= 0 ? null : getPortletInstance(portletInstanceId, username, null, false);
-    return portletInstanceLayoutStorage.getPortletInstanceApplication(portletInstance, applicationStorageId);
+    Application application = portletInstanceLayoutStorage.getPortletInstanceApplication(portletInstance,
+                                                                                         applicationStorageId);
+    if (portletInstance == null && applicationStorageId > 0) {
+      if (application == null) {
+        throw new ObjectNotFoundException(String.format("Application with id %s wasn't found", applicationStorageId));
+      }
+      portletInstance = getApplicationPortletInstance(applicationStorageId, username);
+      if (portletInstance == null && !layoutAclService.hasAccessPermission(application, username)) {
+        throw new IllegalAccessException(String.format("Application with id %s isn't accessible", applicationStorageId));
+      }
+    }
+    if (application != null && portletInstance != null) {
+      application.setAccessPermissions(toAccessPermissions(portletInstance));
+    }
+    return application;
   }
 
   public List<PortletInstancePreference> getPortletInstancePreferences(long portletInstanceId,
@@ -345,12 +382,40 @@ public class PortletInstanceService {
     if (application == null) {
       throw new ObjectNotFoundException(String.format("Application with id %s wasn't found", applicationId));
     }
-    if (!layoutAclService.isAdministrator(username)
+    PortletInstance portletInstance = getApplicationPortletInstance(applicationId, username);
+    if (portletInstance == null
+        && !layoutAclService.isAdministrator(username)
         && Arrays.stream(application.getAccessPermissions())
                  .noneMatch(permission -> layoutAclService.hasPermission(username, permission))) {
       throw new IllegalAccessException(String.format("Application with id %s access denied", applicationId));
     }
     return getApplicationPreferences(application, portletInstanceContext);
+  }
+
+  /**
+   * Reads a window for a user, resolving the portlet instance that owns it
+   * once. A window owned by a portlet instance is admitted by the current
+   * permissions of that portlet instance, whatever its stored copy holds, and
+   * by none when that portlet instance no longer exists: it is returned with
+   * those permissions as access permissions. Any other window is admitted by
+   * its own access permissions and returned as it is. The model is the
+   * caller's own, read for its request: the stored window isn't written.
+   *
+   * @param  application the window model
+   * @param  username    the user requesting the window
+   * @return             the window when the user is admitted, else null
+   */
+  public Application getAccessibleApplication(Application application, String username) {
+    long portletInstanceId = getPortletInstanceId(application);
+    if (portletInstanceId <= 0) {
+      return layoutAclService.hasAccessPermission(application, username) ? application : null;
+    }
+    PortletInstance portletInstance = portletInstanceStorage.getPortletInstance(portletInstanceId);
+    if (portletInstance == null || !hasPermission(portletInstance, username)) {
+      return null;
+    }
+    application.setAccessPermissions(toAccessPermissions(portletInstance));
+    return application;
   }
 
   public long getApplicationPortletInstanceId(long applicationId) {
@@ -392,6 +457,39 @@ public class PortletInstanceService {
                                                                                                       false)));
     TransientApplicationState applicationState = new TransientApplicationState(portletContentId, new Portlet(preferencesMap));
     application.setState(applicationState);
+  }
+
+  /**
+   * Retrieves the portlet instance owning a window, refusing a user whom its
+   * permissions don't admit, as
+   * {@link #getPortletInstance(long, String, Locale, boolean)} does when the
+   * portlet instance is named by its id. The permissions of the portlet
+   * instance are the ones that apply to the window it owns, not the copy
+   * stored on the window.
+   *
+   * @param  applicationStorageId    the window storage id
+   * @param  username                the user requesting the window
+   * @return                         the portlet instance owning the window, or
+   *                                 null when the window is owned by none
+   * @throws IllegalAccessException  when the permissions of the portlet
+   *                                   instance don't admit the user
+   * @throws ObjectNotFoundException when the portlet instance no longer
+   *                                   exists
+   */
+  private PortletInstance getApplicationPortletInstance(long applicationStorageId,
+                                                        String username) throws IllegalAccessException, ObjectNotFoundException {
+    long portletInstanceId = getApplicationPortletInstanceId(applicationStorageId);
+    return portletInstanceId > 0 ? getPortletInstance(portletInstanceId, username, null, false) : null;
+  }
+
+  private long getPortletInstanceId(Application application) {
+    long applicationStorageId = NumberUtils.toLong(application.getStorageId(), 0);
+    return applicationStorageId > 0 ? getApplicationPortletInstanceId(applicationStorageId) : 0;
+  }
+
+  private String[] toAccessPermissions(PortletInstance portletInstance) {
+    List<String> permissions = portletInstance.getPermissions();
+    return (CollectionUtils.isEmpty(permissions) ? EVERYONE_PERMISSIONS_LIST : permissions).toArray(new String[0]);
   }
 
   private void deletePortletInstanceFromStore(long id) throws ObjectNotFoundException {
