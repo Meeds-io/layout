@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -38,12 +39,15 @@ import io.meeds.layout.service.SectionTemplateService;
 import io.meeds.layout.util.JsonUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.portal.config.model.Application;
+import org.exoplatform.portal.config.model.ApplicationState;
 import org.exoplatform.portal.config.model.Page;
 import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.social.core.identity.model.Identity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -148,6 +152,74 @@ class SectionTemplateDatabindPluginTest {
     assertEquals(2, report.getProcessedItems().size());
 
     verify(sectionTemplateService, times(2)).createSectionTemplate(any());
+  }
+
+  /**
+   * A template names its windows by content and preferences. Whatever a
+   * storage id of the template's content names on this instance, the export
+   * does not read it: the preferences of that stored window are not exported.
+   */
+  @Test
+  void serializeReadsNoStoredWindowNamedByTheTemplate() throws Exception {
+    SectionTemplateDetail sectionTemplateDetail = mock(SectionTemplateDetail.class);
+    when(sectionTemplateService.getSectionTemplate(anyLong(), any(Locale.class))).thenReturn(sectionTemplateDetail);
+    when(sectionTemplateDetail.getContent()).thenReturn(ArchiveLayoutFixtures.templateContent());
+    doAnswer(ArchiveLayoutFixtures.expandPreferencesFromStorage()).when(portletInstanceService)
+                                                                  .expandPortletPreferences(any(Application.class),
+                                                                                            any(PortletInstanceContext.class));
+    ByteArrayOutputStream export = new ByteArrayOutputStream();
+
+    try (ZipOutputStream zipOutputStream = new ZipOutputStream(export)) {
+      sectionTemplateDatabindPlugin.serialize("1", zipOutputStream, "root");
+    }
+
+    ArchiveLayoutFixtures.assertExportedWithoutStoredPreferences(ArchiveLayoutFixtures.readLayout(export.toByteArray(),
+                                                                                                 "/" + SectionTemplateDatabindPlugin.LAYOUT_JSON));
+  }
+
+  /**
+   * An archive exported by another instance names its containers and windows
+   * by storage id: the import builds the system page it publishes from the
+   * content and preferences the archive carries, copies no window stored on
+   * this instance and hands the storage nothing it would refuse for an id.
+   */
+  @Test
+  void deserializeCopiesNoStoredWindowOfAnArchive() throws Exception {
+    File zipFile = createZipFileWithStorageIds();
+    Identity identity = mock(Identity.class);
+    Page systemPage = new Page("portal", "global", "_sectionTemplateEditor");
+    systemPage.setAccessPermissions(new String[] { "Everyone" });
+    when(userAcl.getSuperUser()).thenReturn("root");
+    when(identityManager.getOrCreateUserIdentity("root")).thenReturn(identity);
+    lenient().when(identity.getId()).thenReturn("29");
+    when(sectionTemplateService.createSectionTemplate(any())).thenReturn(new SectionTemplate());
+    when(layoutService.getPage(any(PageKey.class))).thenReturn(systemPage);
+    // The window a storage id of the archive would name on this instance
+    when(layoutService.load(any(ApplicationState.class))).thenReturn(ArchiveLayoutFixtures.storedPreferences());
+    when(layoutService.getId(any(ApplicationState.class))).thenReturn("stored/Portlet");
+
+    DatabindReport report = sectionTemplateDatabindPlugin.deserialize(zipFile, null, "admin").thenApply(Pair::getLeft).join();
+
+    assertTrue(report.isSuccess());
+    assertEquals(1, report.getProcessedItems().size());
+    ArgumentCaptor<Page> publishedPage = ArgumentCaptor.forClass(Page.class);
+    verify(pageLayoutService).updatePageLayout(anyString(), publishedPage.capture(), eq(true), anyString());
+    ArchiveLayoutFixtures.assertNoStoredElement(publishedPage.getValue());
+    ArchiveLayoutFixtures.assertAcceptedByPublication(publishedPage.getValue());
+    verify(layoutService, never()).load(any(ApplicationState.class));
+  }
+
+  private File createZipFileWithStorageIds() throws IOException {
+    File tempFile = File.createTempFile("test", ".zip");
+    try (FileOutputStream fos = new FileOutputStream(tempFile); ZipOutputStream zos = new ZipOutputStream(fos)) {
+      SectionTemplateDatabind config = new SectionTemplateDatabind();
+      config.setContent("{\"template\":\"" + ArchiveLayoutFixtures.CONTAINER_TEMPLATE + "\",\"storageId\":\"700\"}");
+      config.setNames(Map.of("en", "Test Section"));
+      config.setDescriptions(Map.of("en", "Desc"));
+      addJsonToZip(zos, "SectionTemplate_1/config.json", JsonUtils.toJsonString(config));
+      addJsonToZip(zos, "SectionTemplate_1/layout.json", "{\"children\":" + ArchiveLayoutFixtures.WINDOWS + "}");
+    }
+    return tempFile;
   }
 
   private File createZipFileWithTwoJsonFiles() throws IOException {

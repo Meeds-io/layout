@@ -158,7 +158,11 @@ public class PageTemplateDatabindPlugin implements DatabindPlugin {
 
     String jsonData = JsonUtils.toJsonString(databind);
 
-    Page pageLayout = JsonUtils.fromJsonString(pageTemplate.getContent(), LayoutModel.class).toPage();
+    LayoutModel templateLayout = JsonUtils.fromJsonString(pageTemplate.getContent(), LayoutModel.class);
+    // A template names its windows by content and preferences: the preferences
+    // of a window are read from the stored window its storage id names
+    templateLayout.resetStorage();
+    Page pageLayout = templateLayout.toPage();
 
     LayoutModel layoutModel = new LayoutModel(pageLayout, portletInstanceService, new PortletInstanceContext(true, null));
     retrieveBackgroundImages(layoutModel, fileService);
@@ -293,6 +297,10 @@ public class PageTemplateDatabindPlugin implements DatabindPlugin {
     LayoutModel page = JsonUtils.fromJsonString(pageTemplateDatabind.getContent(), LayoutModel.class);
     if (page != null) {
       page.setChildren(pageTemplateDatabind.getPage().getChildren());
+      // An archive names its windows by content and preferences: a storage id
+      // it carries (an export of another instance) would name a window stored
+      // here, whose preferences the template export would read
+      page.resetStorage();
       pageTemplate.setContent(JsonUtils.toJsonString(page));
     }
     pageTemplate.setSystem(false);
