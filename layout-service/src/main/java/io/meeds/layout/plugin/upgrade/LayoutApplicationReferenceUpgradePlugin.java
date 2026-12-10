@@ -18,18 +18,23 @@
  */
 package io.meeds.layout.plugin.upgrade;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import org.exoplatform.commons.api.settings.SettingService;
+import org.exoplatform.commons.persistence.impl.EntityManagerService;
 import org.exoplatform.commons.upgrade.UpgradeProductPlugin;
 import org.exoplatform.commons.utils.ListAccess;
 import org.exoplatform.container.xml.InitParams;
@@ -59,6 +64,7 @@ import io.meeds.layout.model.ApplicationReferenceUpgrade;
 import io.meeds.layout.model.PortletInstance;
 import io.meeds.layout.service.PortletInstanceService;
 
+import jakarta.persistence.EntityManager;
 import lombok.SneakyThrows;
 
 /**
@@ -82,8 +88,6 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
 
   private static final String               WINDOW_TYPE   = "WINDOW";
 
-  private static final ObjectMapper         OBJECT_MAPPER = new ObjectMapper();
-
   private static final Log                  LOG           = ExoLogger.getLogger(LayoutApplicationReferenceUpgradePlugin.class);
 
   private CacheService                      cacheService;
@@ -100,6 +104,8 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
 
   private SiteDAO                           siteDAO;
 
+  private EntityManagerService              entityManagerService;
+
   private List<ApplicationReferenceUpgrade> upgrades;
 
   private boolean                           enabled;
@@ -112,6 +118,7 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
                                                  LayoutStorage layoutStorage,
                                                  PageDAO pageDAO,
                                                  SiteDAO siteDAO,
+                                                 EntityManagerService entityManagerService,
                                                  InitParams initParams) {
     super(settingService, initParams);
     this.portletInstanceService = portletInstanceService;
@@ -120,6 +127,7 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
     this.layoutStorage = layoutStorage;
     this.pageDAO = pageDAO;
     this.siteDAO = siteDAO;
+    this.entityManagerService = entityManagerService;
     this.cacheService = cacheService;
     this.upgrades = initParams.getObjectParamValues(ApplicationReferenceUpgrade.class);
     this.enabled = !initParams.containsKey(ENABLED_PARAM)
@@ -148,6 +156,18 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
   public void upgradeApplications() { // NOSONAR
     List<PortletInstance> portletInstances = portletInstanceService.getPortletInstances();
 
+    // The windows of every removal are taken out of the layouts in one scan
+    Map<String, List<Long>> removedWindowIds = new HashMap<>();
+    for (ApplicationReferenceUpgrade applicationModification : upgrades) {
+      if (applicationModification.isRemoval() && applicationModification.isUpgradePages()) {
+        removedWindowIds.put(applicationModification.getOldContentId(),
+                             windowDAO.findIdsByContentIds(List.of(applicationModification.getOldContentId()), 0, 0));
+      }
+    }
+    Set<Long> removed = new HashSet<>();
+    Set<Long> failed = new HashSet<>();
+    removeWindows(removedWindowIds.values().stream().flatMap(List::stream).toList(), removed, failed);
+
     for (ApplicationReferenceUpgrade applicationModification : upgrades) {
       String oldContentId = applicationModification.getOldContentId();
       String newContentId = applicationModification.getNewContentId();
@@ -168,7 +188,7 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
         }
       } else if (applicationModification.isRemoval()) {
         if (applicationModification.isUpgradePages()) {
-          modifiedLines = removeWindows(oldContentId);
+          modifiedLines = (int) removedWindowIds.get(oldContentId).stream().filter(removed::contains).count();
         }
         if (applicationModification.isUpgradePortletInstance()) {
           PortletInstance portletInstance = portletInstances.stream()
@@ -188,48 +208,47 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
                  newContentId);
       }
     }
+    if (!failed.isEmpty()) {
+      // Thrown once every entry is processed, so that the upgrade is not
+      // recorded as done and runs again at the next startup; the windows
+      // already removed are not found then
+      throw new IllegalStateException("Windows " + failed + " not removed from their layout");
+    }
   }
 
   /**
-   * Removes every stored window of a content id from the layouts that hold
-   * it, with its permissions.
+   * Removes the given windows from the layouts that hold them, with their
+   * permissions.
    *
-   * @param contentId the content id of the removed portlet
-   * @return the number of windows removed
+   * @param windowIds the windows to remove
+   * @param removed receives the windows removed
+   * @param failed receives the windows of a layout that could not be saved
    */
-  int removeWindows(String contentId) {
-    List<Long> windowIds = windowDAO.findIdsByContentIds(List.of(contentId), 0, 0);
+  void removeWindows(Collection<Long> windowIds, Set<Long> removed, Set<Long> failed) {
     if (CollectionUtils.isEmpty(windowIds)) {
-      return 0;
+      return;
     }
     Set<Long> remaining = new HashSet<>(windowIds);
-    Set<Long> failed = new HashSet<>();
     Set<String> unreadLayouts = new HashSet<>();
-    removeFromPages(remaining, failed, unreadLayouts);
-    removeFromSites(remaining, failed, unreadLayouts);
+    removeFromPages(remaining, removed, failed, unreadLayouts);
+    removeFromSites(remaining, removed, failed, unreadLayouts);
     if (unreadLayouts.isEmpty()) {
       for (Long windowId : remaining) {
         // Held by no page or site layout
         deleteWindow(windowId);
+        removed.add(windowId);
       }
     } else if (!remaining.isEmpty()) {
       // One of the unread layouts may hold them: deleting them would leave
       // their ids in it
-      LOG.warn("| -- Windows {} of {} found in no readable layout are kept, layouts {} could not be read",
+      LOG.warn("| -- Windows {} found in no readable layout are kept, layouts {} could not be read",
                remaining,
-               contentId,
                unreadLayouts);
     }
-    if (!failed.isEmpty()) {
-      // Thrown so that the upgrade is not recorded as done and runs again at
-      // the next startup; the windows already removed are not found then
-      throw new IllegalStateException("Windows " + failed + " of " + contentId + " not removed from their layout");
-    }
-    return windowIds.size() - failed.size();
   }
 
   @SneakyThrows
-  private void removeFromPages(Set<Long> remaining, Set<Long> failed, Set<String> unreadLayouts) {
+  private void removeFromPages(Set<Long> remaining, Set<Long> removed, Set<Long> failed, Set<String> unreadLayouts) {
     ListAccess<PageKey> pageKeys = pageDAO.findByQuery(null, null, null, 0, 0);
     for (PageKey pageKey : pageKeys.load(0, -1)) {
       if (remaining.isEmpty()) {
@@ -237,6 +256,7 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
       }
       PageEntity pageEntity = pageDAO.findByKey(pageKey);
       Set<Long> windowIds = pageEntity == null ? Set.of() : getWindowIds(pageEntity.getPageBody(), remaining);
+      detach(pageEntity);
       if (windowIds == null) {
         unreadLayouts.add(pageKey.format());
       } else if (!windowIds.isEmpty()) {
@@ -246,6 +266,7 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
           if (!removedIds.isEmpty()) {
             layoutService.save(page);
             removedIds.forEach(this::deleteWindowPermissions);
+            removed.addAll(removedIds);
             LOG.info("| -- Page {}: {} windows removed", pageKey.format(), removedIds.size());
           }
           keepWindowsNotRemoved(pageKey.format(), windowIds, removedIds);
@@ -259,7 +280,7 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
     }
   }
 
-  private void removeFromSites(Set<Long> remaining, Set<Long> failed, Set<String> unreadLayouts) {
+  private void removeFromSites(Set<Long> remaining, Set<Long> removed, Set<Long> failed, Set<String> unreadLayouts) {
     for (SiteType siteType : SiteType.values()) {
       for (SiteKey siteKey : siteDAO.findSiteKey(siteType)) {
         if (remaining.isEmpty()) {
@@ -267,6 +288,7 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
         }
         SiteEntity siteEntity = siteDAO.findByKey(siteKey);
         Set<Long> windowIds = siteEntity == null ? Set.of() : getWindowIds(siteEntity.getSiteBody(), remaining);
+        detach(siteEntity);
         if (windowIds == null) {
           unreadLayouts.add(siteKey.toString());
         } else if (!windowIds.isEmpty()) {
@@ -277,6 +299,7 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
             if (!removedIds.isEmpty()) {
               layoutService.save(site);
               removedIds.forEach(this::deleteWindowPermissions);
+              removed.addAll(removedIds);
               LOG.info("| -- Site {}: {} windows removed", siteKey, removedIds.size());
             }
             keepWindowsNotRemoved(siteKey.toString(), windowIds, removedIds);
@@ -329,8 +352,8 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
     Set<Long> result = new HashSet<>();
     if (StringUtils.isNotBlank(body)) {
       try {
-        collectWindowIds(OBJECT_MAPPER.readTree(body), windowIds, result);
-      } catch (Exception e) {
+        collectWindowIds(new JSONArray(body), windowIds, result);
+      } catch (JSONException | ClassCastException e) {
         LOG.warn("| -- Layout body not readable, its windows are not checked: {}", body, e);
         return null; // NOSONAR
       }
@@ -338,18 +361,32 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
     return result;
   }
 
-  private void collectWindowIds(JsonNode components, Set<Long> windowIds, Set<Long> result) {
-    if (components == null || !components.isArray()) {
+  private void collectWindowIds(JSONArray components, Set<Long> windowIds, Set<Long> result) {
+    if (components == null) {
       return;
     }
-    for (JsonNode component : components) {
-      if (WINDOW_TYPE.equals(component.path(TYPE_PROP).asText())) {
-        Long windowId = parseId(component.path(ID_PROP).asText());
+    for (int i = 0; i < components.length(); i++) {
+      JSONObject component = components.getJSONObject(i);
+      if (WINDOW_TYPE.equals(component.optString(TYPE_PROP))) {
+        Long windowId = parseId(component.optString(ID_PROP));
         if (windowId != null && windowIds.contains(windowId)) {
           result.add(windowId);
         }
       }
-      collectWindowIds(component.get(CHILDREN_PROP), windowIds, result);
+      collectWindowIds(component.optJSONArray(CHILDREN_PROP), windowIds, result);
+    }
+  }
+
+  /**
+   * Releases a layout entity read only for its body, so that a scan of every
+   * layout does not keep them all in the persistence context
+   */
+  private void detach(Object entity) {
+    if (entity != null && entityManagerService != null) {
+      EntityManager entityManager = entityManagerService.getEntityManager();
+      if (entityManager != null && entityManager.contains(entity)) {
+        entityManager.detach(entity);
+      }
     }
   }
 

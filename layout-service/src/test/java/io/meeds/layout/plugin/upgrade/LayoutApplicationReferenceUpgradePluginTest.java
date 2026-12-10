@@ -38,6 +38,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.exoplatform.commons.api.settings.SettingService;
+import org.exoplatform.commons.persistence.impl.EntityManagerService;
 import org.exoplatform.container.xml.InitParams;
 import org.exoplatform.commons.utils.ListAccess;
 import org.exoplatform.portal.config.model.Application;
@@ -64,6 +65,7 @@ import io.meeds.layout.model.ApplicationReferenceUpgrade;
 import io.meeds.layout.model.PortletInstance;
 import io.meeds.layout.service.PortletInstanceService;
 
+import jakarta.persistence.EntityManager;
 import lombok.SneakyThrows;
 
 @ExtendWith(MockitoExtension.class)
@@ -92,6 +94,12 @@ public class LayoutApplicationReferenceUpgradePluginTest {
 
   @Mock
   private SiteDAO                        siteDAO;
+
+  @Mock
+  private EntityManagerService           entityManagerService;
+
+  @Mock
+  private EntityManager                  entityManager;
 
   @Mock
   private InitParams                     initParams;
@@ -135,6 +143,7 @@ public class LayoutApplicationReferenceUpgradePluginTest {
                                                                                                                           layoutStorage,
                                                                                                                           pageDAO,
                                                                                                                           siteDAO,
+                                                                                                                          entityManagerService,
                                                                                                                           initParams);
     assertTrue(applicationReferenceUpgradePlugin.shouldProceedToUpgrade(null, null));
 
@@ -167,6 +176,7 @@ public class LayoutApplicationReferenceUpgradePluginTest {
                                                                                                                           layoutStorage,
                                                                                                                           pageDAO,
                                                                                                                           siteDAO,
+                                                                                                                          entityManagerService,
                                                                                                                           initParams);
     assertTrue(applicationReferenceUpgradePlugin.shouldProceedToUpgrade(null, null));
 
@@ -196,6 +206,7 @@ public class LayoutApplicationReferenceUpgradePluginTest {
                                                                                                                           layoutStorage,
                                                                                                                           pageDAO,
                                                                                                                           siteDAO,
+                                                                                                                          entityManagerService,
                                                                                                                           initParams);
     assertTrue(applicationReferenceUpgradePlugin.shouldProceedToUpgrade(null, null));
 
@@ -224,6 +235,7 @@ public class LayoutApplicationReferenceUpgradePluginTest {
                                                                                                                           layoutStorage,
                                                                                                                           pageDAO,
                                                                                                                           siteDAO,
+                                                                                                                          entityManagerService,
                                                                                                                           initParams);
     assertTrue(applicationReferenceUpgradePlugin.shouldProceedToUpgrade(null, null));
     applicationReferenceUpgradePlugin.processUpgrade(null, null);
@@ -275,6 +287,8 @@ public class LayoutApplicationReferenceUpgradePluginTest {
     Container siteLayout = container(new Application("9"), new Application("11"));
     site.setPortalLayout(siteLayout);
     when(layoutService.getPortalConfig(siteKey)).thenReturn(site);
+    when(entityManagerService.getEntityManager()).thenReturn(entityManager);
+    when(entityManager.contains(any())).thenReturn(true);
 
     LayoutApplicationReferenceUpgradePlugin applicationReferenceUpgradePlugin =
                                                                               new LayoutApplicationReferenceUpgradePlugin(cacheService,
@@ -285,11 +299,13 @@ public class LayoutApplicationReferenceUpgradePluginTest {
                                                                                                                           layoutStorage,
                                                                                                                           pageDAO,
                                                                                                                           siteDAO,
+                                                                                                                          entityManagerService,
                                                                                                                           initParams);
     applicationReferenceUpgradePlugin.processUpgrade(null, null);
 
     verify(layoutService).save(page);
     assertEquals(List.of("7"), storageIds(pageContainer));
+    verify(entityManager, times(3)).detach(any());
     verify(layoutService, never()).getPage(pageWithoutWindow);
 
     ArgumentCaptor<PortalConfig> savedSite = ArgumentCaptor.forClass(PortalConfig.class);
@@ -337,6 +353,7 @@ public class LayoutApplicationReferenceUpgradePluginTest {
                                                                                                                           layoutStorage,
                                                                                                                           pageDAO,
                                                                                                                           siteDAO,
+                                                                                                                          entityManagerService,
                                                                                                                           initParams);
     assertThrows(IllegalStateException.class, () -> applicationReferenceUpgradePlugin.processUpgrade(null, null));
 
@@ -384,6 +401,45 @@ public class LayoutApplicationReferenceUpgradePluginTest {
     verify(layoutStorage, never()).deletePermissions(anyString(), anyLong());
   }
 
+  /**
+   * A removal whose layout cannot be saved does not stop the next removals:
+   * every entry is processed, its catalog instance included, and the upgrade
+   * fails once at the end so that it runs again.
+   */
+  @Test
+  @SneakyThrows
+  public void processUpgradeWithRemovalProcessesEveryEntryBeforeFailing() {
+    ApplicationReferenceUpgrade failingRemoval = removal(oldContentId);
+    String otherContentId = "otherApp/otherContentId";
+    ApplicationReferenceUpgrade otherRemoval = removal(otherContentId);
+    when(initParams.getObjectParamValues(ApplicationReferenceUpgrade.class)).thenReturn(List.of(failingRemoval, otherRemoval));
+    PortletInstance otherInstance = new PortletInstance();
+    otherInstance.setId(5L);
+    otherInstance.setContentId(otherContentId);
+    when(portletInstanceService.getPortletInstances()).thenReturn(List.of(otherInstance));
+    when(windowDAO.findIdsByContentIds(List.of(oldContentId), 0, 0)).thenReturn(List.of(10L));
+    when(windowDAO.findIdsByContentIds(List.of(otherContentId), 0, 0)).thenReturn(List.of(20L));
+    PageKey pageKey = PageKey.parse("portal::global::withWindow");
+    when(pageDAO.findByQuery(null, null, null, 0, 0)).thenReturn(listAccess(pageKey));
+    when(pageDAO.findByKey(pageKey)).thenReturn(pageEntity("""
+        [{"id":10,"type":"WINDOW"}]
+        """));
+    when(layoutService.getPage(pageKey)).thenThrow(new IllegalStateException("not readable"));
+
+    assertThrows(IllegalStateException.class, () -> newPlugin().processUpgrade(null, null));
+
+    verify(windowDAO).deleteById(20L);
+    verify(windowDAO, never()).deleteById(10L);
+    verify(portletInstanceService).deletePortletInstance(5L);
+  }
+
+  private ApplicationReferenceUpgrade removal(String contentId) {
+    ApplicationReferenceUpgrade removal = new ApplicationReferenceUpgrade();
+    removal.setModificationType(ApplicationReferenceUpgrade.ApplicationReferenceModificationType.REMOVE.name());
+    removal.setOldContentId(contentId);
+    return removal;
+  }
+
   private void mockRemoval(List<Long> windowIds, PageKey... pageKeys) {
     when(initParams.getObjectParamValues(ApplicationReferenceUpgrade.class)).thenReturn(Collections.singletonList(applicationModification));
     when(portletInstanceService.getPortletInstances()).thenReturn(Collections.emptyList());
@@ -403,6 +459,7 @@ public class LayoutApplicationReferenceUpgradePluginTest {
                                                        layoutStorage,
                                                        pageDAO,
                                                        siteDAO,
+                                                       entityManagerService,
                                                        initParams);
   }
 

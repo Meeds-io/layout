@@ -61,7 +61,7 @@ public class SpaceBannerHomePageUpgradePlugin extends LayoutApplicationReference
                                           LayoutService layoutService,
                                           LayoutStorage layoutStorage,
                                           SiteDAO siteDAO) {
-    super(cacheService, settingService, portletInstanceService, windowDAO, layoutService, layoutStorage, pageDAO, siteDAO, initParams);
+    super(cacheService, settingService, portletInstanceService, windowDAO, layoutService, layoutStorage, pageDAO, siteDAO, entityManagerService, initParams);
     this.entityManagerService = entityManagerService;
     this.pageDAO = pageDAO;
     this.windowDAO = windowDAO;
