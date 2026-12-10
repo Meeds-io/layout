@@ -20,10 +20,16 @@ package io.meeds.layout.plugin.upgrade;
 
 import static org.mockito.Mockito.verify;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 import java.io.Serializable;
 import java.util.Collections;
+import java.util.List;
+
+import org.mockito.ArgumentCaptor;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,7 +39,23 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.container.xml.InitParams;
+import org.exoplatform.commons.utils.ListAccess;
+import org.exoplatform.portal.config.model.Application;
+import org.exoplatform.portal.config.model.Container;
+import org.exoplatform.portal.config.model.ModelObject;
+import org.exoplatform.portal.config.model.Page;
+import org.exoplatform.portal.config.model.PortalConfig;
+import org.exoplatform.portal.jdbc.entity.PageEntity;
+import org.exoplatform.portal.jdbc.entity.SiteEntity;
+import org.exoplatform.portal.jdbc.entity.WindowEntity;
+import org.exoplatform.portal.mop.SiteKey;
+import org.exoplatform.portal.mop.SiteType;
+import org.exoplatform.portal.mop.dao.PageDAO;
+import org.exoplatform.portal.mop.dao.SiteDAO;
 import org.exoplatform.portal.mop.dao.WindowDAO;
+import org.exoplatform.portal.mop.page.PageKey;
+import org.exoplatform.portal.mop.service.LayoutService;
+import org.exoplatform.portal.mop.storage.LayoutStorage;
 import org.exoplatform.portal.mop.storage.cache.CacheLayoutStorage;
 import org.exoplatform.services.cache.CacheService;
 import org.exoplatform.services.cache.ExoCache;
@@ -58,6 +80,18 @@ public class LayoutApplicationReferenceUpgradePluginTest {
 
   @Mock
   private WindowDAO                      windowDAO;
+
+  @Mock
+  private LayoutService                  layoutService;
+
+  @Mock
+  private LayoutStorage                  layoutStorage;
+
+  @Mock
+  private PageDAO                        pageDAO;
+
+  @Mock
+  private SiteDAO                        siteDAO;
 
   @Mock
   private InitParams                     initParams;
@@ -97,6 +131,10 @@ public class LayoutApplicationReferenceUpgradePluginTest {
                                                                                                                           settingService,
                                                                                                                           portletInstanceService,
                                                                                                                           windowDAO,
+                                                                                                                          layoutService,
+                                                                                                                          layoutStorage,
+                                                                                                                          pageDAO,
+                                                                                                                          siteDAO,
                                                                                                                           initParams);
     assertTrue(applicationReferenceUpgradePlugin.shouldProceedToUpgrade(null, null));
 
@@ -125,12 +163,17 @@ public class LayoutApplicationReferenceUpgradePluginTest {
                                                                                                                           settingService,
                                                                                                                           portletInstanceService,
                                                                                                                           windowDAO,
+                                                                                                                          layoutService,
+                                                                                                                          layoutStorage,
+                                                                                                                          pageDAO,
+                                                                                                                          siteDAO,
                                                                                                                           initParams);
     assertTrue(applicationReferenceUpgradePlugin.shouldProceedToUpgrade(null, null));
 
     applicationReferenceUpgradePlugin.processUpgrade(null, null);
 
-    verify(windowDAO).deleteByContentId(oldContentId);
+    verify(windowDAO).findIdsByContentIds(List.of(oldContentId), 0, 0);
+    verify(windowDAO, never()).deleteByContentId(anyString());
     verify(portletInstanceService).deletePortletInstance(2l);
     verify(portletPreferencesCache).clearCache();
   }
@@ -149,6 +192,10 @@ public class LayoutApplicationReferenceUpgradePluginTest {
                                                                                                                           settingService,
                                                                                                                           portletInstanceService,
                                                                                                                           windowDAO,
+                                                                                                                          layoutService,
+                                                                                                                          layoutStorage,
+                                                                                                                          pageDAO,
+                                                                                                                          siteDAO,
                                                                                                                           initParams);
     assertTrue(applicationReferenceUpgradePlugin.shouldProceedToUpgrade(null, null));
 
@@ -173,13 +220,159 @@ public class LayoutApplicationReferenceUpgradePluginTest {
                                                                                                                           settingService,
                                                                                                                           portletInstanceService,
                                                                                                                           windowDAO,
+                                                                                                                          layoutService,
+                                                                                                                          layoutStorage,
+                                                                                                                          pageDAO,
+                                                                                                                          siteDAO,
                                                                                                                           initParams);
     assertTrue(applicationReferenceUpgradePlugin.shouldProceedToUpgrade(null, null));
     applicationReferenceUpgradePlugin.processUpgrade(null, null);
 
     verify(windowDAO, never()).deleteByContentId(oldContentId);
+    verify(windowDAO, never()).findIdsByContentIds(anyList(), anyInt(), anyInt());
     verify(portletInstanceService, never()).deletePortletInstance(2l);
     verify(portletPreferencesCache).clearCache();
+  }
+
+  /**
+   * A removed window leaves the layout that holds it, nested in a container of
+   * a page or in a site layout, through a save of that layout, so that no
+   * layout keeps its id; its permissions are deleted too, and a window no
+   * layout holds is deleted with its permissions.
+   */
+  @Test
+  @SneakyThrows
+  public void processUpgradeWithRemovalCleansLayoutsAndPermissions() {
+    when(initParams.getObjectParamValues(ApplicationReferenceUpgrade.class)).thenReturn(Collections.singletonList(applicationModification));
+    when(portletInstanceService.getPortletInstances()).thenReturn(Collections.emptyList());
+    when(applicationModification.isRemoval()).thenReturn(true);
+    when(applicationModification.getOldContentId()).thenReturn(oldContentId);
+    when(applicationModification.isUpgradePages()).thenReturn(true);
+    when(windowDAO.findIdsByContentIds(List.of(oldContentId), 0, 0)).thenReturn(List.of(10L, 11L, 12L));
+
+    PageKey pageWithWindow = PageKey.parse("portal::global::withWindow");
+    PageKey pageWithoutWindow = PageKey.parse("portal::global::withoutWindow");
+    when(pageDAO.findByQuery(null, null, null, 0, 0)).thenReturn(listAccess(pageWithWindow, pageWithoutWindow));
+    when(pageDAO.findByKey(pageWithWindow)).thenReturn(pageEntity("""
+        [{"id":5,"type":"CONTAINER","children":[{"id":10,"type":"WINDOW"},{"id":7,"type":"WINDOW"}]}]
+        """));
+    when(pageDAO.findByKey(pageWithoutWindow)).thenReturn(pageEntity("""
+        [{"id":6,"type":"CONTAINER","children":[{"id":8,"type":"WINDOW"}]},{"id":12,"type":"CONTAINER"}]
+        """));
+    Page page = new Page();
+    Container pageContainer = container(new Application("10"), new Application("7"));
+    page.setChildren(new java.util.ArrayList<>(List.of(pageContainer)));
+    when(layoutService.getPage(pageWithWindow)).thenReturn(page);
+
+    SiteKey siteKey = SiteKey.portal("global");
+    when(siteDAO.findSiteKey(SiteType.PORTAL)).thenReturn(List.of(siteKey));
+    SiteEntity siteEntity = new SiteEntity();
+    siteEntity.setSiteBody("""
+        [{"id":3,"type":"CONTAINER","children":[{"id":9,"type":"WINDOW"}]},{"id":11,"type":"WINDOW"}]
+        """);
+    when(siteDAO.findByKey(siteKey)).thenReturn(siteEntity);
+    PortalConfig site = new PortalConfig();
+    Container siteLayout = container(new Application("9"), new Application("11"));
+    site.setPortalLayout(siteLayout);
+    when(layoutService.getPortalConfig(siteKey)).thenReturn(site);
+
+    LayoutApplicationReferenceUpgradePlugin applicationReferenceUpgradePlugin =
+                                                                              new LayoutApplicationReferenceUpgradePlugin(cacheService,
+                                                                                                                          settingService,
+                                                                                                                          portletInstanceService,
+                                                                                                                          windowDAO,
+                                                                                                                          layoutService,
+                                                                                                                          layoutStorage,
+                                                                                                                          pageDAO,
+                                                                                                                          siteDAO,
+                                                                                                                          initParams);
+    applicationReferenceUpgradePlugin.processUpgrade(null, null);
+
+    verify(layoutService).save(page);
+    assertEquals(List.of("7"), storageIds(pageContainer));
+    verify(layoutService, never()).getPage(pageWithoutWindow);
+
+    ArgumentCaptor<PortalConfig> savedSite = ArgumentCaptor.forClass(PortalConfig.class);
+    verify(layoutService).save(savedSite.capture());
+    assertSame(site, savedSite.getValue());
+    assertEquals(List.of("9"), storageIds(site.getPortalLayout()));
+
+    String windowType = WindowEntity.class.getName();
+    verify(layoutStorage).deletePermissions(windowType, 10L);
+    verify(layoutStorage).deletePermissions(windowType, 11L);
+    verify(layoutStorage).deletePermissions(windowType, 12L);
+    verify(layoutStorage, times(3)).deletePermissions(anyString(), anyLong());
+    verify(windowDAO).deleteById(12L);
+    verify(windowDAO, times(1)).deleteById(anyLong());
+    verify(windowDAO, never()).deleteByContentId(anyString());
+    verify(portletPreferencesCache).clearCache();
+  }
+
+  /**
+   * A layout that cannot be saved keeps its window: the window is not deleted
+   * as one no layout holds, and the upgrade fails so that it runs again.
+   */
+  @Test
+  @SneakyThrows
+  public void processUpgradeWithRemovalKeepsWindowOfLayoutNotSaved() {
+    when(initParams.getObjectParamValues(ApplicationReferenceUpgrade.class)).thenReturn(Collections.singletonList(applicationModification));
+    when(portletInstanceService.getPortletInstances()).thenReturn(Collections.emptyList());
+    when(applicationModification.isRemoval()).thenReturn(true);
+    when(applicationModification.getOldContentId()).thenReturn(oldContentId);
+    when(applicationModification.isUpgradePages()).thenReturn(true);
+    when(windowDAO.findIdsByContentIds(List.of(oldContentId), 0, 0)).thenReturn(List.of(10L));
+    PageKey pageKey = PageKey.parse("portal::global::withWindow");
+    when(pageDAO.findByQuery(null, null, null, 0, 0)).thenReturn(listAccess(pageKey));
+    when(pageDAO.findByKey(pageKey)).thenReturn(pageEntity("""
+        [{"id":10,"type":"WINDOW"}]
+        """));
+    when(layoutService.getPage(pageKey)).thenThrow(new IllegalStateException("not readable"));
+
+    LayoutApplicationReferenceUpgradePlugin applicationReferenceUpgradePlugin =
+                                                                              new LayoutApplicationReferenceUpgradePlugin(cacheService,
+                                                                                                                          settingService,
+                                                                                                                          portletInstanceService,
+                                                                                                                          windowDAO,
+                                                                                                                          layoutService,
+                                                                                                                          layoutStorage,
+                                                                                                                          pageDAO,
+                                                                                                                          siteDAO,
+                                                                                                                          initParams);
+    assertThrows(IllegalStateException.class, () -> applicationReferenceUpgradePlugin.processUpgrade(null, null));
+
+    verify(windowDAO, never()).deleteById(anyLong());
+    verify(layoutStorage, never()).deletePermissions(anyString(), anyLong());
+    verify(portletPreferencesCache).clearCache();
+  }
+
+  private Container container(ModelObject... children) {
+    Container container = new Container();
+    container.setChildren(new java.util.ArrayList<>(List.of(children)));
+    return container;
+  }
+
+  private List<String> storageIds(Container container) {
+    return container.getChildren().stream().map(ModelObject::getStorageId).toList();
+  }
+
+  private PageEntity pageEntity(String body) {
+    PageEntity pageEntity = new PageEntity();
+    pageEntity.setPageBody(body);
+    return pageEntity;
+  }
+
+  private ListAccess<PageKey> listAccess(PageKey... pageKeys) {
+    return new ListAccess<>() {
+      @Override
+      public PageKey[] load(int offset, int limit) {
+        return pageKeys;
+      }
+
+      @Override
+      public int getSize() {
+        return pageKeys.length;
+      }
+    };
   }
 
 }
