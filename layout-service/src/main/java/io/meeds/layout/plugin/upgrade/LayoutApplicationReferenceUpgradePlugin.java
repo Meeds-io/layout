@@ -18,7 +18,6 @@
  */
 package io.meeds.layout.plugin.upgrade;
 
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -74,7 +73,11 @@ import lombok.SneakyThrows;
  * {@link LayoutService}, so that no layout keeps the id of a deleted window,
  * and deletes the permissions of the window. A window that no page or site
  * layout holds is deleted with its permissions, once every layout could be
- * read; a window a layout body holds and its model does not is kept.
+ * read; a window a layout body holds and its model does not is kept. A window
+ * held by no layout is read again just before its deletion, and deleted only
+ * if it still exists with the removed content id. What remains is a layout written,
+ * between its read and that deletion, to hold a window it did not hold: it
+ * would keep the id of the deleted window, which its next read skips.
  */
 public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugin {
 
@@ -166,7 +169,7 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
     }
     Set<Long> removed = new HashSet<>();
     Set<Long> failed = new HashSet<>();
-    removeWindows(removedWindowIds.values().stream().flatMap(List::stream).toList(), removed, failed);
+    removeWindows(removedWindowIds, removed, failed);
 
     for (ApplicationReferenceUpgrade applicationModification : upgrades) {
       String oldContentId = applicationModification.getOldContentId();
@@ -220,23 +223,27 @@ public class LayoutApplicationReferenceUpgradePlugin extends UpgradeProductPlugi
    * Removes the given windows from the layouts that hold them, with their
    * permissions.
    *
-   * @param windowIds the windows to remove
+   * @param windowIdsByContentId the windows to remove, by content id
    * @param removed receives the windows removed
    * @param failed receives the windows of a layout that could not be saved
    */
-  void removeWindows(Collection<Long> windowIds, Set<Long> removed, Set<Long> failed) {
-    if (CollectionUtils.isEmpty(windowIds)) {
+  void removeWindows(Map<String, List<Long>> windowIdsByContentId, Set<Long> removed, Set<Long> failed) {
+    Set<Long> remaining = new HashSet<>();
+    windowIdsByContentId.values().forEach(remaining::addAll);
+    if (remaining.isEmpty()) {
       return;
     }
-    Set<Long> remaining = new HashSet<>(windowIds);
     Set<String> unreadLayouts = new HashSet<>();
     removeFromPages(remaining, removed, failed, unreadLayouts);
     removeFromSites(remaining, removed, failed, unreadLayouts);
     if (unreadLayouts.isEmpty()) {
       for (Long windowId : remaining) {
-        // Held by no page or site layout
-        deleteWindow(windowId);
-        removed.add(windowId);
+        // Held by no page or site layout when read: read again at its turn
+        WindowEntity window = windowDAO.find(windowId);
+        if (window != null && windowIdsByContentId.containsKey(window.getContentId())) {
+          deleteWindow(windowId);
+          removed.add(windowId);
+        }
       }
     } else if (!remaining.isEmpty()) {
       // One of the unread layouts may hold them: deleting them would leave
