@@ -261,6 +261,7 @@ public class LayoutApplicationReferenceUpgradePluginTest {
     when(applicationModification.getOldContentId()).thenReturn(oldContentId);
     when(applicationModification.isUpgradePages()).thenReturn(true);
     when(windowDAO.findIdsByContentIds(List.of(oldContentId), 0, 0)).thenReturn(List.of(10L, 11L, 12L));
+    when(windowDAO.find(12L)).thenReturn(window(oldContentId));
 
     PageKey pageWithWindow = PageKey.parse("portal::global::withWindow");
     PageKey pageWithoutWindow = PageKey.parse("portal::global::withoutWindow");
@@ -419,6 +420,7 @@ public class LayoutApplicationReferenceUpgradePluginTest {
     when(portletInstanceService.getPortletInstances()).thenReturn(List.of(otherInstance));
     when(windowDAO.findIdsByContentIds(List.of(oldContentId), 0, 0)).thenReturn(List.of(10L));
     when(windowDAO.findIdsByContentIds(List.of(otherContentId), 0, 0)).thenReturn(List.of(20L));
+    when(windowDAO.find(20L)).thenReturn(window(otherContentId));
     PageKey pageKey = PageKey.parse("portal::global::withWindow");
     when(pageDAO.findByQuery(null, null, null, 0, 0)).thenReturn(listAccess(pageKey));
     when(pageDAO.findByKey(pageKey)).thenReturn(pageEntity("""
@@ -431,6 +433,29 @@ public class LayoutApplicationReferenceUpgradePluginTest {
     verify(windowDAO).deleteById(20L);
     verify(windowDAO, never()).deleteById(10L);
     verify(portletInstanceService).deletePortletInstance(5L);
+  }
+
+  /**
+   * A window held by no layout when the layouts were read is read again at its
+   * turn: one deleted or moved to another content id meanwhile is left alone.
+   */
+  @Test
+  @SneakyThrows
+  public void processUpgradeWithRemovalRereadsWindowHeldByNoLayout() {
+    mockRemoval(List.of(12L, 13L));
+    when(windowDAO.find(12L)).thenReturn(null);
+    when(windowDAO.find(13L)).thenReturn(window("movedApp/movedContentId"));
+
+    newPlugin().processUpgrade(null, null);
+
+    verify(windowDAO, never()).deleteById(anyLong());
+    verify(layoutStorage, never()).deletePermissions(anyString(), anyLong());
+  }
+
+  private WindowEntity window(String contentId) {
+    WindowEntity window = new WindowEntity();
+    window.setContentId(contentId);
+    return window;
   }
 
   private ApplicationReferenceUpgrade removal(String contentId) {
