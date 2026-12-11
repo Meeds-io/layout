@@ -744,9 +744,11 @@ public class LayoutDescriptionService {
    * for a user who edits the site's navigation, the writer of the item: the
    * hidden items are included, and the item itself is not filtered by the
    * view right on its page, which the permissions just written may have
-   * taken from them; its labels are, as the navigation drawer's own label
-   * read is, so they are omitted then; its children are listed as
-   * describeNavigation lists them.
+   * taken from them. Whenever the user may not view the page, whatever the
+   * cause, the item's labels are omitted, as the navigation drawer's own
+   * label read omits them, and so are the page's link address and
+   * permissions, the item then reading as one whose page does not exist;
+   * its children are listed as describeNavigation lists them.
    *
    * @param  siteKey                 the site the item belongs to
    * @param  nodeId                  the item
@@ -769,7 +771,8 @@ public class LayoutDescriptionService {
     if (visibility == Visibility.DRAFT) {
       return null;
     }
-    return toNavigationItem(node, state, visibility, siteKey, true, username);
+    boolean pageViewable = state.getPageRef() == null || aclService.canViewPage(state.getPageRef(), username);
+    return toNavigationItem(node, state, visibility, siteKey, true, pageViewable, username);
   }
 
   /**
@@ -1146,7 +1149,7 @@ public class LayoutDescriptionService {
           || !aclService.canViewNavigation(siteKey, state.getPageRef(), username)) {
         continue;
       }
-      items.add(toNavigationItem(node, state, visibility, siteKey, withHidden, username));
+      items.add(toNavigationItem(node, state, visibility, siteKey, withHidden, true, username));
     }
     return items;
   }
@@ -1156,13 +1159,16 @@ public class LayoutDescriptionService {
                                                      Visibility visibility,
                                                      SiteKey siteKey,
                                                      boolean withHidden,
+                                                     boolean pageViewable,
                                                      String username) {
     long nodeId = Long.parseLong(node.getId());
     Map<String, String> labels = readLabels(nodeId, username);
     String name = labels.isEmpty() ? state.getLabel() : labels.values().iterator().next();
     PageKey pageRef = state.getPageRef();
     PageState pageState = null;
-    if (pageRef != null) {
+    // A page the user may not view reads as a page that does not exist: no
+    // link address, no permissions
+    if (pageRef != null && pageViewable) {
       PageContext pageContext = layoutService.getPageContext(pageRef);
       pageState = pageContext == null ? null : pageContext.getState();
     }

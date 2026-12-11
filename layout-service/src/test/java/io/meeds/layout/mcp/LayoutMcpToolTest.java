@@ -2534,8 +2534,8 @@ public class LayoutMcpToolTest {
     assertEquals(LayoutMcpTool.PAGE_NOT_FOUND,
                  refusal(ObjectNotFoundException.class, () -> tool.createPage(SITE_ID, null, "Docs", null, "docs", "existing_page", null, PAGE_KEY.format(), null, null, null, null, null, null, null)));
     when(layoutService.getPageContext(PAGE_KEY)).thenReturn(new PageContext(PAGE_KEY, null));
-    assertEquals(LayoutMcpTool.PAGE_NOT_ALLOWED,
-                 refusal(IllegalAccessException.class, () -> tool.createPage(SITE_ID, null, "Docs", null, "docs", "existing_page", null, PAGE_KEY.format(), null, null, null, null, null, null, null)));
+    assertEquals(LayoutMcpTool.PAGE_NOT_FOUND,
+                 refusal(ObjectNotFoundException.class, () -> tool.createPage(SITE_ID, null, "Docs", null, "docs", "existing_page", null, PAGE_KEY.format(), null, null, null, null, null, null, null)));
     assertEquals(LayoutMcpTool.URL_NOT_ACCEPTED,
                  refusal(() -> tool.createPage(SITE_ID, null, "Docs", null, "docs", "page", 2L, null, "https://meeds.io", null, null, null, null, null, null)));
     assertEquals(LayoutMcpTool.PAGE_REF_NOT_ACCEPTED,
@@ -2563,6 +2563,31 @@ public class LayoutMcpToolTest {
     assertEquals(LayoutMcpTool.NAVIGATION_NOT_ALLOWED, refusal(IllegalAccessException.class, () -> tool.createPage(SITE_ID, 23L, "Docs", null, "docs", "group", null, null, null, null, null, null, null, null, null)));
     when(navigationLayoutService.getDefaultParentNodeId(SITE_KEY)).thenReturn(null);
     assertEquals(LayoutMcpTool.PARENT_NODE_NOT_FOUND, refusal(ObjectNotFoundException.class, () -> createGroup(SITE_ID, "Docs", "docs")));
+    verify(navigationLayoutService, never()).createNodeWithPage(any(), any(), any());
+  }
+
+  /**
+   * A page the caller may not view is refused as a page that does not exist:
+   * the answer does not tell whether a page key exists
+   */
+  @Test
+  public void createPageRefusesAnExistingPageTheCallerMayNotViewAsAPageThatDoesNotExist() throws Exception {
+    languages();
+    PortalConfig site = site("portal", "test", "Test");
+    when(siteLayoutService.getSite(SITE_ID, USER)).thenReturn(site);
+    when(aclService.canEditNavigation(SITE_KEY, USER)).thenReturn(true);
+    when(navigationLayoutService.getDefaultParentNodeId(SITE_KEY)).thenReturn(LIVE_NODE);
+    PageKey hiddenKey = PageKey.parse("portal::test::hidden");
+    PageKey absentKey = PageKey.parse("portal::test::absent");
+    page(hiddenKey, "PAGE", null);
+    when(aclService.canViewPage(hiddenKey, USER)).thenReturn(false);
+
+    String missing = refusal(ObjectNotFoundException.class,
+                             () -> tool.createPage(SITE_ID, null, "Docs", null, "docs", "existing_page", null, absentKey.format(), null, null, null, null, null, null, null));
+    String hidden = refusal(ObjectNotFoundException.class,
+                            () -> tool.createPage(SITE_ID, null, "Docs", null, "docs", "existing_page", null, hiddenKey.format(), null, null, null, null, null, null, null));
+    assertEquals(LayoutMcpTool.PAGE_NOT_FOUND, missing);
+    assertEquals(missing, hidden);
     verify(navigationLayoutService, never()).createNodeWithPage(any(), any(), any());
   }
 
@@ -2670,6 +2695,34 @@ public class LayoutMcpToolTest {
     assertEquals(List.of("Everyone"), updates.getValue().getAccessPermissions());
     assertEquals("*:/platform/users", updates.getValue().getEditPermission());
     assertNull(updates.getValue().getNewPage());
+  }
+
+  /**
+   * A page the caller may not view is refused as a page that does not exist,
+   * with a type given or not: the answer does not tell whether a page key
+   * exists
+   */
+  @Test
+  public void updatePageRefusesAnExistingPageTheCallerMayNotViewAsAPageThatDoesNotExist() throws Exception {
+    languages();
+    NodeData node = editableNode(NODE_ID, "team", PAGE_KEY, Visibility.DISPLAYED);
+    describedItem(node);
+    page(PAGE_KEY, "PAGE", null);
+    PageKey hiddenKey = PageKey.parse("portal::test::hidden");
+    PageKey absentKey = PageKey.parse("portal::test::absent");
+    page(hiddenKey, "PAGE", null);
+    when(aclService.canViewPage(hiddenKey, USER)).thenReturn(false);
+
+    String missing = refusal(ObjectNotFoundException.class,
+                             () -> tool.updatePage(NODE_ID, null, null, null, "existing_page", null, absentKey.format(), null, null, null, null, null, null, null));
+    String hidden = refusal(ObjectNotFoundException.class,
+                            () -> tool.updatePage(NODE_ID, null, null, null, "existing_page", null, hiddenKey.format(), null, null, null, null, null, null, null));
+    String hiddenWithoutType = refusal(ObjectNotFoundException.class,
+                                       () -> tool.updatePage(NODE_ID, null, null, null, null, null, hiddenKey.format(), null, null, null, null, null, null, null));
+    assertEquals(LayoutMcpTool.PAGE_NOT_FOUND, missing);
+    assertEquals(missing, hidden);
+    assertEquals(missing, hiddenWithoutType);
+    verify(navigationLayoutService, never()).updateNodeAndPagePermissions(anyLong(), any(), any());
   }
 
   @Test

@@ -1179,8 +1179,9 @@ public class LayoutMcpTool implements McpToolPlugin {
    * checked before anything is written: the page first, then
    * the item, a page left behind by an item failure being removed. Applies at
    * once; not a draft. Returns the item as list_site_pages describes it, its
-   * labels omitted when the permissions written leave the caller no view
-   * right on the page, as the navigation drawer cannot read them then either.
+   * labels, and the page's link address and permissions, omitted whenever the
+   * caller may not view the page, which the permissions written may have
+   * caused, as the navigation drawer cannot read them then either.
    */
   public NavigationItemDescription createPage(Long siteId, // NOSONAR
                                               Long parentNodeId,
@@ -1294,9 +1295,10 @@ public class LayoutMcpTool implements McpToolPlugin {
    * permissions go on the item's page, never in the call that points it at
    * another page. The page steps come first, then the item, and what was
    * written is put back when a later step fails. Applies at once; not a
-   * draft. Returns the item as list_site_pages describes it, its labels
-   * omitted when the permissions written leave the caller no view right on
-   * the page, as the navigation drawer cannot read them then either.
+   * draft. Returns the item as list_site_pages describes it, its labels, and
+   * the page's link address and permissions, omitted whenever the caller may
+   * not view the page, which the permissions written may have caused, as the
+   * navigation drawer cannot read them then either.
    */
   public NavigationItemDescription updatePage(Long nodeId, // NOSONAR
                                               String label,
@@ -2003,14 +2005,16 @@ public class LayoutMcpTool implements McpToolPlugin {
   }
 
   /**
-   * @return the key of an existing page the user may view, never a draft
+   * @return the key of an existing page the user may view, never a draft; a
+   *         page the user may not view is refused as a page that does not
+   *         exist, so that the answer does not tell whether it exists
    */
-  private PageKey requireExistingPage(String pageRef, String username) throws ObjectNotFoundException, IllegalAccessException {
+  private PageKey requireExistingPage(String pageRef, String username) throws ObjectNotFoundException {
     PageKey pageKey = parsePageKey(pageRef);
-    if (layoutDraftService.isDraftNode(pageKey.getName()) || layoutService.getPageContext(pageKey) == null) {
+    if (layoutDraftService.isDraftNode(pageKey.getName())
+        || layoutService.getPageContext(pageKey) == null
+        || !aclService.canViewPage(pageKey, username)) {
       throw new ObjectNotFoundException(PAGE_NOT_FOUND);
-    } else if (!aclService.canViewPage(pageKey, username)) {
-      throw new IllegalAccessException(PAGE_NOT_ALLOWED);
     }
     return pageKey;
   }
