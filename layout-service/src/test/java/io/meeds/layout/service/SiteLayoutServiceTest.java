@@ -1084,19 +1084,33 @@ public class SiteLayoutServiceTest {
 
   @Test
   @SneakyThrows
-  public void publishingASiteLayoutBroadcastsThePublishedEventAndADraftSaveDoesNot() {
+  public void savingASiteLayoutBroadcastsPublishedOnAPublicationUpdatedOnASaveOfALiveSiteAndNothingOnADraft() {
     PortalConfig site = mock(PortalConfig.class);
     when(site.getPortalLayout()).thenReturn(new SiteLayout());
     when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(portalConfig);
     when(aclService.canEditSite(SITE_KEY, TEST_USER)).thenReturn(true);
+    when(layoutService.getPortalConfig(DRAFT_SITE_KEY)).thenReturn(portalConfig);
+    when(aclService.canEditSite(DRAFT_SITE_KEY, TEST_USER)).thenReturn(true);
 
-    siteLayoutService.updateSiteLayout(SITE_KEY, site, false, TEST_USER);
+    siteLayoutService.updateSiteLayout(DRAFT_SITE_KEY, site, false, TEST_USER);
     verify(portalConfig).checkStorage();
     verify(listenerService, never()).broadcast(any(String.class), any(), any());
+
+    siteLayoutService.updateSiteLayout(SITE_KEY, site, false, TEST_USER);
+    verify(listenerService).broadcast(SiteLayoutService.SITE_UPDATED_EVENT, TEST_USER, SITE_KEY);
+    verify(listenerService, never()).broadcast(eq(SiteLayoutService.SITE_PUBLISHED_EVENT), any(), any());
 
     siteLayoutService.updateSiteLayout(SITE_KEY, site, true, TEST_USER);
     verify(portalConfig).resetStorage();
     verify(listenerService).broadcast(SiteLayoutService.SITE_PUBLISHED_EVENT, TEST_USER, SITE_KEY);
+    verify(listenerService, times(1)).broadcast(eq(SiteLayoutService.SITE_UPDATED_EVENT), any(), any());
+
+    // A site template is saved the same way by its editor, and tells it the same way
+    SiteKey templateKey = new SiteKey(SiteType.PORTAL_TEMPLATE, "template");
+    when(layoutService.getPortalConfig(templateKey)).thenReturn(portalConfig);
+    when(aclService.canEditSite(templateKey, TEST_USER)).thenReturn(true);
+    siteLayoutService.updateSiteLayout(templateKey, site, false, TEST_USER);
+    verify(listenerService).broadcast(SiteLayoutService.SITE_UPDATED_EVENT, TEST_USER, templateKey);
   }
 
   @Test

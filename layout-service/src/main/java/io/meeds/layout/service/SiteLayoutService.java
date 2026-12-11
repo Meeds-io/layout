@@ -80,6 +80,16 @@ public class SiteLayoutService {
    */
   public static final String      SITE_PUBLISHED_EVENT   = "layout.site.published";
 
+  /**
+   * Broadcast after the layout of a site that isn't a draft was saved without
+   * a publication, with the username as source and the {@link SiteKey} as
+   * data: the windows the site holds may have changed as a publication
+   * changes them. It fires for a site of any other type, a site template
+   * included, which the site template editor saves this way: a listener that
+   * acts on the sites users navigate reads the type of the key
+   */
+  public static final String      SITE_UPDATED_EVENT     = "layout.site.updated";
+
   /** Property of a draft site: the id of the site it is a draft of. */
   public static final String      DRAFT_OF_PROPERTY      = "draftOf";
 
@@ -407,7 +417,9 @@ public class SiteLayoutService {
    * Replaces a site's layout with the given one: a draft save checks that
    * every window the tree names still exists, a publication recreates every
    * window with the preferences it carries and broadcasts the site
-   * publication event, as the site layout editor's publish does. Both refuse,
+   * publication event, as the site layout editor's publish does; a save
+   * without publication of a site that isn't a draft broadcasts the site
+   * update event. Both refuse,
    * before writing, a window or container the site does not hold by storage
    * id, a publication accepting too those of the user's own draft of the site.
    */
@@ -448,14 +460,16 @@ public class SiteLayoutService {
     layoutService.save(portalConfig);
     if (publish) {
       listenerService.broadcast(SITE_PUBLISHED_EVENT, username, siteKey);
+    } else if (siteKey.getType() != SiteType.DRAFT) {
+      listenerService.broadcast(SITE_UPDATED_EVENT, username, siteKey);
     }
   }
 
   /**
    * Sets preferences of a window of a site's layout, as the page method does
    * for a page window: the given values replace the window's preferences, or
-   * are set over them when keepExisting is true. Like a site layout save that
-   * is not a publication, it broadcasts nothing.
+   * are set over them when keepExisting is true. Unlike a site layout save, it
+   * broadcasts nothing.
    */
   public void updateSiteApplicationPreferences(SiteKey siteKey,
                                                long applicationId,
