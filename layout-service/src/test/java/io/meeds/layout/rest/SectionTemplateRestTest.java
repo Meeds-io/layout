@@ -201,22 +201,61 @@ public class SectionTemplateRestTest {
   
   @Test
   void generateSectionTemplateNodeIdWithUser() throws Exception {
-    ResultActions response = mockMvc.perform(get(REST_PATH + "/1/nodeId").with(testSimpleUser()));
+    ResultActions response = mockMvc.perform(post(REST_PATH + "/1/nodeId").with(testSimpleUser())
+                                                                          .contentType(MediaType.APPLICATION_JSON));
     response.andExpect(status().isOk());
     verify(sectionTemplateService).generateSectionTemplateNodeId(1l, SIMPLE_USER);
   }
-  
+
+  @Test
+  void generateSectionTemplateNodeIdAnonymously() throws Exception {
+    ResultActions response = mockMvc.perform(post(REST_PATH + "/1/nodeId").contentType(MediaType.APPLICATION_JSON));
+    response.andExpect(status().isForbidden());
+    verifyNoInteractions(sectionTemplateService);
+  }
+
+  @Test
+  void generateSectionTemplateNodeIdRefusesGet() throws Exception {
+    ResultActions response = mockMvc.perform(get(REST_PATH + "/1/nodeId").with(testSimpleUser()));
+    response.andExpect(status().isMethodNotAllowed());
+    verifyNoInteractions(sectionTemplateService);
+  }
+
+  @Test
+  void generateSectionTemplateNodeIdRefusesWhatACrossSiteFormCanSend() throws Exception {
+    ResultActions response = mockMvc.perform(post(REST_PATH + "/1/nodeId").with(testSimpleUser())
+                                                                          .contentType(MediaType.APPLICATION_FORM_URLENCODED));
+    response.andExpect(status().isUnsupportedMediaType());
+    verifyNoInteractions(sectionTemplateService);
+
+    response = mockMvc.perform(post(REST_PATH + "/1/nodeId").with(testSimpleUser())
+                                                            .contentType(MediaType.MULTIPART_FORM_DATA));
+    response.andExpect(status().isUnsupportedMediaType());
+    verifyNoInteractions(sectionTemplateService);
+
+    response = mockMvc.perform(post(REST_PATH + "/1/nodeId").with(testSimpleUser())
+                                                            .contentType(MediaType.TEXT_PLAIN));
+    response.andExpect(status().isUnsupportedMediaType());
+    verifyNoInteractions(sectionTemplateService);
+
+    response = mockMvc.perform(post(REST_PATH + "/1/nodeId").with(testSimpleUser()));
+    response.andExpect(status().isUnsupportedMediaType());
+    verifyNoInteractions(sectionTemplateService);
+  }
+
   @Test
   void generateSectionTemplateNodeIdWithUserForbidden() throws Exception {
     when(sectionTemplateService.generateSectionTemplateNodeId(2l, SIMPLE_USER)).thenThrow(IllegalAccessException.class);
-    ResultActions response = mockMvc.perform(get(REST_PATH + "/2/nodeId").with(testSimpleUser()));
+    ResultActions response = mockMvc.perform(post(REST_PATH + "/2/nodeId").with(testSimpleUser())
+                                                                          .contentType(MediaType.APPLICATION_JSON));
     response.andExpect(status().isForbidden());
   }
-  
+
   @Test
   void generateSectionTemplateNodeIdWithUserNotFound() throws Exception {
     when(sectionTemplateService.generateSectionTemplateNodeId(3l, SIMPLE_USER)).thenThrow(ObjectNotFoundException.class);
-    ResultActions response = mockMvc.perform(get(REST_PATH + "/3/nodeId").with(testSimpleUser()));
+    ResultActions response = mockMvc.perform(post(REST_PATH + "/3/nodeId").with(testSimpleUser())
+                                                                          .contentType(MediaType.APPLICATION_JSON));
     response.andExpect(status().isNotFound());
   }
 
