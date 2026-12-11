@@ -248,7 +248,7 @@ export default {
       selectedPage: null,
       pageToEdit: false,
       link: '',
-      linkRules: [url => !!(url?.match(/^((https?:\/\/)?(www\.)?[a-zA-Z0-9:._\\/+=-]+\.[^\s]{2,})|(javascript:)|(\/portal)/))
+      linkRules: [url => !!(url?.match(/^(((https?:\/\/)?(www\.)?[a-zA-Z0-9:._\\/+=-]+\.[^\s]{2,})|(\/portal))/))
           || ( !url?.length && this.$t('siteNavigation.required.error.message') || this.$t('siteNavigation.label.invalidLink'))],
       nodeLabelRules: {
         required: value => value == null || !!(value?.length) || this.$t('siteNavigation.required.error.message'),
@@ -277,6 +277,12 @@ export default {
     },
     disabled() {
       return !(this.isValidInputs && this.nodeId && this.nodeLabel) || this.isLinkElement && !this.link;
+    },
+    // the address saved: as typed when it starts with a scheme (http(s), mailto:, tel:... the server refuses the others) or is a path
+    // of the site, else (www.meeds.io, www.meeds.io:8080/x) with the scheme of this page
+    linkAddress() {
+      const link = this.link?.trim?.();
+      return !link || /^\/|^((mailto|tel):|[a-z][a-z0-9+.-]*:(?!\d))/i.test(link) ? link : `${window.location.protocol}//${link}`;
     },
     disableNextBtn() {
       return !(this.elementType === 'PAGE' && this.nodeLabel?.length);
@@ -429,7 +435,7 @@ export default {
               this.valuesPerLanguage['en'] || this.nodeLabel,
               this.navigationNode.siteKey.name,
               this.navigationNode.siteKey.type,
-              this.elementType, this.elementType === 'LINK' && this.link || null,
+              this.elementType, this.elementType === 'LINK' && this.linkAddress || null,
             ).then((createdPage) => {
               const pageRef = createdPage?.key?.ref || `${createdPage?.key.site.typeName}::${createdPage?.key.site.name}::${createdPage?.pageContext?.key.name}`;
               pageData = {
@@ -441,8 +447,8 @@ export default {
               this.updateNode(pageData,pageRef, startScheduleDate, endScheduleDate, nodeLabels);
             }).then(page => {
               this.$root.$emit('page-layout-created', page, this.pageTemplate);
-            }).catch(() => {
-              this.$root.$emit('alert-message', this.$t('siteNavigation.label.pageCreation.error'), 'error');
+            }).catch(e => {
+              this.$root.$emit('alert-message', this.errorMessage(e, 'siteNavigation.label.pageCreation.error'), 'error');
             });
           }
         } else {
@@ -463,7 +469,7 @@ export default {
             this.valuesPerLanguage['en'] || this.nodeLabel,
             this.navigationNode.siteKey.name,
             this.navigationNode.siteKey.type,
-            this.elementType, this.elementType === 'LINK' && this.link || null,
+            this.elementType, this.elementType === 'LINK' && this.linkAddress || null,
           ).then((createdPage) => {
             const pageRef = createdPage?.key?.ref || `${createdPage?.key.site.typeName}::${createdPage?.key.site.name}::${createdPage?.pageContext?.key.name}`;
             pageData = {
@@ -475,8 +481,8 @@ export default {
             this.createNode(previousNodeId, pageData, startScheduleDate, endScheduleDate, nodeLabels);
           }).then(page => {
             this.$root.$emit('page-layout-created', page, this.pageTemplate);
-          }).catch(() => {
-            this.$root.$emit('alert-message', this.$t('siteNavigation.label.pageCreation.error'), 'error');
+          }).catch(e => {
+            this.$root.$emit('alert-message', this.errorMessage(e, 'siteNavigation.label.pageCreation.error'), 'error');
           });
         } else {
           this.createNode(previousNodeId, pageData, startScheduleDate, endScheduleDate, nodeLabels);
@@ -506,7 +512,7 @@ export default {
     },
     updatePageLink(startScheduleDate, endScheduleDate, nodeLabels) {
       const pageRef = this.pageToEdit?.key?.ref || `${this.pageToEdit?.key.site.typeName}::${this.pageToEdit?.key.site.name}::${this.pageToEdit?.key.name}`;
-      this.$pageLayoutService.updatePageLink(pageRef, this.link)
+      this.$pageLayoutService.updatePageLink(pageRef, this.linkAddress)
         .then(() => {
           const pageData = {
             'pageRef': pageRef,
@@ -514,9 +520,13 @@ export default {
             'pageType': this.elementType
           };
           this.updateNode(pageData, pageRef, startScheduleDate, endScheduleDate, nodeLabels);
-        }).catch(() => {
-          this.$root.$emit('alert-message', this.$t('siteNavigation.label.pageUpdate.error'), 'error');
+        }).catch(e => {
+          this.$root.$emit('alert-message', this.errorMessage(e, 'siteNavigation.label.pageUpdate.error'), 'error');
         });
+    },
+    // the server's refusal of the address says what is wrong, where the generic error does not
+    errorMessage(error, defaultLabelKey) {
+      return this.$t(error?.message === 'page.link.notAccepted' ? 'siteNavigation.label.linkNotAccepted' : defaultLabelKey);
     },
     openAddElementDrawer() {
       this.$root.$emit('open-add-element-drawer', this.nodeId, this.valuesPerLanguage['en'] || this.nodeLabel,  this.navigationNode, this.navigationNode?.pageKey && this.editMode || false);
@@ -568,8 +578,9 @@ export default {
         }
       }
     },
+    // a stored address is a path of the platform or starts with its scheme, the only forms the server accepts
     urlVerify(url) {
-      if (!url.match(/^(https?:\/\/|javascript:|\/portal)/)) {
+      if (!url.match(/^(https?:\/\/|mailto:|tel:|\/(?![/\\]))/i)) {
         url = `//${url}`;
       }
       return url ;
