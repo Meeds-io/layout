@@ -125,7 +125,10 @@ public class SpaceBannerHomePageUpgradePluginTest {
                                                                                                              pageDAO,
                                                                                                              windowDAO,
                                                                                                              cacheService,
-                                                                                                             portletInstanceService);
+                                                                                                             portletInstanceService,
+                                                                                                             null,
+                                                                                                             null,
+                                                                                                             null);
     spaceBannerHomePageUpgradePlugin.processUpgrade(null, null);
     verify(query, times(2)).executeUpdate();
   }

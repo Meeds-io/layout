@@ -29,7 +29,10 @@ import org.exoplatform.container.xml.InitParams;
 import org.exoplatform.portal.jdbc.entity.PageEntity;
 import org.exoplatform.portal.jdbc.entity.WindowEntity;
 import org.exoplatform.portal.mop.dao.PageDAO;
+import org.exoplatform.portal.mop.dao.SiteDAO;
 import org.exoplatform.portal.mop.dao.WindowDAO;
+import org.exoplatform.portal.mop.service.LayoutService;
+import org.exoplatform.portal.mop.storage.LayoutStorage;
 import org.exoplatform.services.cache.CacheService;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
@@ -54,8 +57,11 @@ public class SpaceBannerHomePageUpgradePlugin extends LayoutApplicationReference
                                           InitParams initParams,
                                           EntityManagerService entityManagerService,
                                           PageDAO pageDAO,
-                                          WindowDAO windowDAO, CacheService cacheService, PortletInstanceService portletInstanceService) {
-    super(cacheService, settingService,portletInstanceService,windowDAO, initParams);
+                                          WindowDAO windowDAO, CacheService cacheService, PortletInstanceService portletInstanceService,
+                                          LayoutService layoutService,
+                                          LayoutStorage layoutStorage,
+                                          SiteDAO siteDAO) {
+    super(cacheService, settingService, portletInstanceService, windowDAO, layoutService, layoutStorage, pageDAO, siteDAO, entityManagerService, initParams);
     this.entityManagerService = entityManagerService;
     this.pageDAO = pageDAO;
     this.windowDAO = windowDAO;
