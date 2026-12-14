@@ -50,6 +50,9 @@ import io.meeds.layout.model.ElementDisplay;
 import io.meeds.layout.model.ElementStyling;
 import io.meeds.layout.model.PageDescription;
 import io.meeds.layout.model.SectionDescription;
+import io.meeds.layout.model.BrandingImagesDescription;
+import io.meeds.layout.model.ThemeDescription;
+import io.meeds.layout.model.ThemesDescription;
 import io.meeds.layout.model.SidebarDisplayOptions;
 import io.meeds.layout.model.SiteColumnDescription;
 import io.meeds.layout.model.SiteContainerDescription;
@@ -74,8 +77,20 @@ public class LayoutMcpToolDefinitionsTest {
        "sidebar": {"allow_user_custom_home": true, "allowed_modes": ["icon", "sticky"], "default_mode": "icon"}}
       """;
 
+  private static final String              UPDATE_THEME_SAMPLE       = """
+      {"theme_id": 2, "part": "colors", "version": "dark", "options": {"primaryColor": "#123456"}, "reset": ["secondaryColor"],
+       "name": "Night", "set_in_use": true}
+      """;
+
+  private static final String              UPDATE_BRANDING_SAMPLE    = """
+      {"logo_upload_id": "u1", "dark_logo_upload_id": "u2", "favicon_upload_id": "u3", "dark_favicon_upload_id": "u4",
+       "remove": ["dark_favicon"]}
+      """;
+
   private static final Set<String>         WRITE_TOOLS               = Set.of("upload_layout_image",
+                                                                               "create_theme",
                                                                                "update_theme",
+                                                                               "update_branding",
                                                                                "update_navigation_display",
                                                                                "create_site",
                                                                                "update_site",
@@ -93,7 +108,9 @@ public class LayoutMcpToolDefinitionsTest {
                                                                                "move_layout_application",
                                                                                "remove_layout_application");
 
-  private static final Set<String>         APPROVAL_TOOLS            = Set.of("update_theme",
+  private static final Set<String>         APPROVAL_TOOLS            = Set.of("create_theme",
+                                                                               "update_theme",
+                                                                               "update_branding",
                                                                                "update_navigation_display",
                                                                                "delete_site",
                                                                                "publish_layout",
@@ -188,8 +205,12 @@ public class LayoutMcpToolDefinitionsTest {
                                                                                                "{\"page_ref\": \"portal::mysite::home\", \"version\": \"draft\"}"),
                                                                                      Map.entry("list_layout_applications",
                                                                                                "{\"category_id\": 2, \"keyword\": \"news\"}"),
-                                                                                     Map.entry("update_theme",
-                                                                                               "{\"part\": \"colors\", \"options\": {\"primaryColor\": \"#123456\"}, \"reset\": [\"secondaryColor\"]}"),
+                                                                                     Map.entry("list_themes", "{}"),
+                                                                                     Map.entry("get_theme", "{\"theme_id\": 2}"),
+                                                                                     Map.entry("create_theme",
+                                                                                               "{\"name\": \"Night\", \"start_from_theme_id\": 1, \"set_in_use\": true}"),
+                                                                                     Map.entry("update_theme", UPDATE_THEME_SAMPLE),
+                                                                                     Map.entry("update_branding", UPDATE_BRANDING_SAMPLE),
                                                                                      Map.entry("update_navigation_display",
                                                                                                NAVIGATION_DISPLAY_SAMPLE),
                                                                                      Map.entry("upload_layout_image",
@@ -495,6 +516,17 @@ public class LayoutMcpToolDefinitionsTest {
     assertTrue(siteJson.contains("\"column_id\":\"14\""), siteJson);
     assertTrue(siteJson.contains("\"width\":200"), siteJson);
     assertTrue(!siteJson.contains("\"applications\":null"), siteJson);
+
+    String themeJson = JSON_HELPER.toJson(new ThemeDescription(2, "Night", false, true, true, Map.of(), Map.of(), Map.of(),
+                                                               List.of("topBarTextColor"), List.of(), List.of("primaryColor")));
+    for (String field : List.of("default_theme", "in_use", "light_auto", "dark_auto", "dark_automatic")) {
+      assertTrue(themeJson.contains("\"" + field + "\""), themeJson);
+    }
+    String themesJson = JSON_HELPER.toJson(new ThemesDescription(List.of(), "light_and_dark"));
+    assertTrue(themesJson.contains("\"modes_offered\":\"light_and_dark\""), themesJson);
+    String imagesJson = JSON_HELPER.toJson(new BrandingImagesDescription(List.of("logo"), List.of(), true, false));
+    assertTrue(imagesJson.contains("\"dark_logo\":true"), imagesJson);
+    assertTrue(imagesJson.contains("\"dark_favicon\":false"), imagesJson);
   }
 
   private Map<String, Method> toolMethods() {

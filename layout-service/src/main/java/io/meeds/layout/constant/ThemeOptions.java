@@ -26,14 +26,13 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * The option names each drawer of the Branding page writes: the theme
- * variables of the platform's branding configuration, grouped as the page
- * groups them, and the page fields of the branding. A variable the
- * configuration declares but no drawer writes is not an option: the Topbar
- * drawer offers no gradient, so the topbar has no background image option.
- * A background image option takes none or one gradient: the image file
- * itself is uploaded in the drawer, and the branding service drops a url
- * layer a caller sends and stores any other extra layer.
+ * The option names each drawer of the Theme Edition writes: the theme
+ * variables of the platform's branding configuration and the page settings
+ * of a theme, grouped as the page groups them. A variable the configuration
+ * declares but no drawer writes is not an option: the Topbar drawer offers no
+ * gradient, so the topbar has no background image option. A background image
+ * option takes none or one gradient: the image file itself is uploaded in the
+ * drawer. The Tertiary color is no longer a theme option.
  */
 public final class ThemeOptions {
 
@@ -43,7 +42,7 @@ public final class ThemeOptions {
 
   public static final String      PAGE_BACKGROUND_COLOR      = "pageBackgroundColor";
 
-  public static final String      PAGE_BACKGROUND_EFFECT     = "pageBackgroundEffect";
+  public static final String      PAGE_BACKGROUND_IMAGE      = "pageBackgroundImage";
 
   public static final String      PAGE_BACKGROUND_SIZE       = "pageBackgroundSize";
 
@@ -53,7 +52,7 @@ public final class ThemeOptions {
 
   public static final String      PAGE_BACKGROUND_ATTACHMENT = "pageBackgroundAttachment";
 
-  public static final Set<String> COLORS                     = Set.of("primaryColor", "secondaryColor", "tertiaryColor");
+  public static final Set<String> COLORS                     = Set.of("primaryColor", "secondaryColor");
 
   public static final Set<String> FONT                       = Set.of("fontFamily");
 
@@ -79,15 +78,16 @@ public final class ThemeOptions {
                                                                      text("drawerTextHeader"),
                                                                      Set.of("drawerIconColor"));
 
-  public static final Set<String> PAGE_FIELDS                = Set.of(PAGE_WIDTH,
+  public static final Set<String> PAGE_OPTIONS               = Set.of(PAGE_WIDTH,
                                                                       PAGE_BACKGROUND_COLOR,
-                                                                      PAGE_BACKGROUND_EFFECT,
+                                                                      PAGE_BACKGROUND_IMAGE,
                                                                       PAGE_BACKGROUND_SIZE,
                                                                       PAGE_BACKGROUND_REPEAT,
                                                                       PAGE_BACKGROUND_POSITION,
                                                                       PAGE_BACKGROUND_ATTACHMENT);
 
-  public static final Set<String> PAGE_AND_APPS              = union(sides("pageMargin"),
+  public static final Set<String> PAGE_AND_APPS              = union(PAGE_OPTIONS,
+                                                                     sides("pageMargin"),
                                                                      sides("appMargin"),
                                                                      Set.of("appBorderColor", "appBorderSize", "appBoxShadow", "borderRadius"),
                                                                      corners("appBorderRadius"),
