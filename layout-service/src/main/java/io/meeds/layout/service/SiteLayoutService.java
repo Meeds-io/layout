@@ -80,6 +80,17 @@ public class SiteLayoutService {
    */
   public static final String      SITE_PUBLISHED_EVENT   = "layout.site.published";
 
+  /**
+   * Broadcast after the layout of a site that isn't a draft was saved without
+   * a publication, or restored with its configuration, with the username as
+   * source and the {@link SiteKey} as data: the windows the site holds may
+   * have changed as a publication changes them. It fires for a site of any
+   * other type, a site template included, which the site template editor
+   * saves this way: a listener that acts on the sites users navigate reads
+   * the type of the key
+   */
+  public static final String      SITE_UPDATED_EVENT     = "layout.site.updated";
+
   /** Property of a draft site: the id of the site it is a draft of. */
   public static final String      DRAFT_OF_PROPERTY      = "draftOf";
 
@@ -365,6 +376,11 @@ public class SiteLayoutService {
                                     restoreSiteConfig,
                                     restorePages,
                                     restoreNavigationTree);
+    if (restoreSiteConfig) {
+      // A restore that asked for the site's configuration may have put the packaged layout back, whatever the
+      // import mode did: what a listener computes from the live layout is computed again
+      listenerService.broadcast(SITE_UPDATED_EVENT, username, siteKey);
+    }
     if (previouslyReachablePages != null) {
       try {
         broadcastRestoredPages(siteKey, previouslyReachablePages, restorePages, username);
@@ -407,12 +423,14 @@ public class SiteLayoutService {
   }
 
   /**
-   * Replaces a site's layout with the given one: a draft save checks that
-   * every window the tree names still exists, a publication recreates every
-   * window with the preferences it carries and broadcasts the site
-   * publication event, as the site layout editor's publish does. Both refuse,
-   * before writing, a window or container the site does not hold by storage
-   * id, a publication accepting too those of the user's own draft of the site.
+   * Replaces a site's layout with the given one: a save without publication
+   * checks that every window the tree names still exists and, on a site that
+   * isn't a draft site, broadcasts the site update event; a publication
+   * recreates every window with the preferences it carries and broadcasts the
+   * site publication event, as the site layout editor's publish does. Both
+   * refuse, before writing, a window or container the site does not hold by
+   * storage id, a publication accepting too those of the user's own draft of
+   * the site.
    */
   public void updateSiteLayout(SiteKey siteKey,
                                PortalConfig site,
@@ -454,6 +472,8 @@ public class SiteLayoutService {
     layoutService.save(portalConfig);
     if (publish) {
       listenerService.broadcast(SITE_PUBLISHED_EVENT, username, siteKey);
+    } else if (siteKey.getType() != SiteType.DRAFT) {
+      listenerService.broadcast(SITE_UPDATED_EVENT, username, siteKey);
     }
   }
 
@@ -462,7 +482,7 @@ public class SiteLayoutService {
    * for a page window: the given values replace the window's preferences, or
    * are set over them when keepExisting is true, but for its protected
    * preferences, which only the portlet writes: a posted one is refused, a
-   * stored one is kept. Like a site layout save that is not a publication, it
+   * stored one is kept. Unlike a layout save of a site that isn't a draft, it
    * broadcasts nothing.
    */
   public void updateSiteApplicationPreferences(SiteKey siteKey,
