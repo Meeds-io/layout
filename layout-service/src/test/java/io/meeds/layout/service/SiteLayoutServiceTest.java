@@ -796,6 +796,12 @@ public class SiteLayoutServiceTest {
                                             true,
                                             false,
                                             true);
+    // The restored layout holds other windows: it is told as a layout save is
+    verify(listenerService).broadcast(SiteLayoutService.SITE_UPDATED_EVENT, TEST_USER, SITE_KEY);
+
+    // A restore that leaves the site's configuration as it is tells nothing of its layout
+    siteLayoutService.restoreSite(SITE_KEY, ImportMode.OVERWRITE, false, false, true, TEST_USER);
+    verify(listenerService, times(1)).broadcast(eq(SiteLayoutService.SITE_UPDATED_EVENT), any(), any());
   }
 
   @Test
@@ -816,7 +822,10 @@ public class SiteLayoutServiceTest {
 
     siteLayoutService.restoreSite(SITE_KEY, ImportMode.OVERWRITE, true, false, false, TEST_USER);
     verify(navigationLayoutService, never()).getReachablePages(SITE_KEY);
-    verify(listenerService, never()).broadcast(any(String.class), any(), any());
+    // Its layout is told as restored, and no page of it as changed
+    verify(listenerService).broadcast(SiteLayoutService.SITE_UPDATED_EVENT, TEST_USER, SITE_KEY);
+    verify(listenerService, never()).broadcast(eq(PageLayoutService.PAGE_UPDATED_EVENT), any(), any());
+    verify(listenerService, never()).broadcast(eq(NavigationLayoutService.PAGE_UNREACHABLE_EVENT), any(), any());
 
     // The restore removes the last node of a page of the site
     when(navigationLayoutService.getReachablePages(SITE_KEY)).thenReturn(Set.of(reachablePageKey, unreachablePageKey),
