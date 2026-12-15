@@ -66,6 +66,9 @@ public class PortletInstanceEntity implements Serializable {
   @Column(name = "IS_DISABLED")
   private boolean           disabled;
 
+  @Column(name = "NEWSLETTER")
+  private boolean           newsletter;
+
   @Column(name = "FOOTPRINT")
   private long              footprint;
 

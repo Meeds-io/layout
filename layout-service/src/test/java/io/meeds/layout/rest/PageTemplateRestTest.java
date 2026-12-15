@@ -107,7 +107,14 @@ public class PageTemplateRestTest {
   void getPageTemplatesWithUser() throws Exception {
     ResultActions response = mockMvc.perform(get(REST_PATH).with(testSimpleUser()));
     response.andExpect(status().isOk());
-    verify(pageTemplateService).getPageTemplates(any(), anyBoolean(), anyBoolean());
+    verify(pageTemplateService).getPageTemplates(any(), anyBoolean(), anyBoolean(), eq(false));
+  }
+
+  @Test
+  void getPageTemplatesOfferedForNewslettersWithUser() throws Exception {
+    ResultActions response = mockMvc.perform(get(REST_PATH).param("newsletter", "true").with(testSimpleUser()));
+    response.andExpect(status().isOk());
+    verify(pageTemplateService).getPageTemplates(any(), anyBoolean(), anyBoolean(), eq(true));
   }
 
   @Test

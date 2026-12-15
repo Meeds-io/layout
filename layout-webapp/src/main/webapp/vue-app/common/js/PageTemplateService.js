@@ -17,8 +17,8 @@
  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
-export function getPageTemplates(expandContent) {
-  return fetch(`/layout/rest/page/templates?expandContent=${expandContent || false}`, {
+export function getPageTemplates(expandContent, newsletter) {
+  return fetch(`/layout/rest/page/templates?expandContent=${expandContent || false}${newsletter && '&newsletter=true' || ''}`, {
     method: 'GET',
     credentials: 'include',
   }).then(resp => {
@@ -43,7 +43,7 @@ export function getPageTemplate(id, expandContent) {
   });
 }
 
-export function createPageTemplate(pageContent, disabled) {
+export function createPageTemplate(pageContent, disabled, newsletter) {
   return fetch('/layout/rest/page/templates', {
     credentials: 'include',
     method: 'POST',
@@ -53,6 +53,7 @@ export function createPageTemplate(pageContent, disabled) {
     body: JSON.stringify({
       content: pageContent,
       disabled: disabled || false,
+      newsletter: newsletter || false,
     }),
   }).then((resp) => {
     if (resp?.ok) {
