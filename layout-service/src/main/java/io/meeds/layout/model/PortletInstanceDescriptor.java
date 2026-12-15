@@ -48,4 +48,10 @@ public class PortletInstanceDescriptor {
 
   private String                          illustrationPath;
 
+  /**
+   * Offers the instance in newsletters, applied once per instance: an
+   * administrator's later choice is kept.
+   */
+  private boolean                         newsletter;
+
 }
