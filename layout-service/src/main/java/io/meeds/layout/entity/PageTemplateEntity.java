@@ -51,4 +51,7 @@ public class PageTemplateEntity {
   @Column(name = "CONTENT")
   private String  content;
 
+  @Column(name = "NEWSLETTER")
+  private boolean newsletter;
+
 }

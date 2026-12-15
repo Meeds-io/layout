@@ -17,8 +17,16 @@
  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
-export function getPortletInstances(categoryId) {
-  return fetch(`/layout/rest/portlet/instances${categoryId && `?categoryId=${categoryId}` || ''}`, {
+export function getPortletInstances(categoryId, newsletter) {
+  const params = new URLSearchParams();
+  if (categoryId) {
+    params.append('categoryId', categoryId);
+  }
+  if (newsletter) {
+    params.append('newsletter', 'true');
+  }
+  const query = params.toString();
+  return fetch(`/layout/rest/portlet/instances${query && `?${query}` || ''}`, {
     method: 'GET',
     credentials: 'include',
   }).then(resp => {

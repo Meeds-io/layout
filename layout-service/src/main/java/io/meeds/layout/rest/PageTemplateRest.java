@@ -64,8 +64,11 @@ public class PageTemplateRest {
   public List<PageTemplate> getPageTemplates(HttpServletRequest request,
                                              @Parameter(description = "Whether to retrieve page template content or not", required = false)
                                              @RequestParam(name = "expandContent", required = false, defaultValue = "false")
-                                             boolean expandContent) {
-    return pageTemplateService.getPageTemplates(request.getLocale(), true, expandContent);
+                                             boolean expandContent,
+                                             @Parameter(description = "When true, only the templates offered when creating a newsletter", required = false)
+                                             @RequestParam(name = "newsletter", required = false, defaultValue = "false")
+                                             boolean newsletter) {
+    return pageTemplateService.getPageTemplates(request.getLocale(), true, expandContent, newsletter);
   }
 
   @GetMapping("{id}")

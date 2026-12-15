@@ -78,7 +78,22 @@ public class PageTemplateService {
   }
 
   public List<PageTemplate> getPageTemplates(Locale locale, boolean expand, boolean retrieveContent) {
+    return getPageTemplates(locale, expand, retrieveContent, false);
+  }
+
+  /**
+   * @param  locale          the language of the computed labels
+   * @param  expand          whether to compute the labels and illustration
+   * @param  retrieveContent whether to keep the templates' layout content
+   * @param  newsletterOnly  when true, only the templates offered when
+   *                           creating a newsletter
+   * @return                 the page templates
+   */
+  public List<PageTemplate> getPageTemplates(Locale locale, boolean expand, boolean retrieveContent, boolean newsletterOnly) {
     List<PageTemplate> pageTemplates = pageTemplateStorage.getPageTemplates();
+    if (newsletterOnly) {
+      pageTemplates = pageTemplates.stream().filter(pageTemplate -> Boolean.TRUE.equals(pageTemplate.getNewsletter())).toList();
+    }
     if (expand) {
       pageTemplates.forEach(pageTemplate -> computePageTemplateAttributes(locale, pageTemplate, retrieveContent));
     }
@@ -149,6 +164,12 @@ public class PageTemplateService {
   }
 
   public PageTemplate updatePageTemplate(PageTemplate pageTemplate) throws ObjectNotFoundException {
+    if (pageTemplate.getNewsletter() == null) {
+      // Not stated: keep the stored value, a caller building the template
+      // from scratch does not reset it
+      PageTemplate storedPageTemplate = pageTemplateStorage.getPageTemplate(pageTemplate.getId());
+      pageTemplate.setNewsletter(storedPageTemplate != null && Boolean.TRUE.equals(storedPageTemplate.getNewsletter()));
+    }
     return pageTemplateStorage.updatePageTemplate(pageTemplate);
   }
 

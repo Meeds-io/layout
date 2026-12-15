@@ -32,6 +32,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -129,6 +130,50 @@ public class PageTemplateStorageTest {
     when(pageTemplateDAO.existsById(2l)).thenReturn(true);
     pageTemplateStorage.deletePageTemplate(2l);
     verify(pageTemplateDAO, times(1)).deleteById(2l);
+  }
+
+  @Test
+  public void newsletterFlagIsStoredAndReadBack() throws Exception {
+    when(pageTemplateDAO.save(any(PageTemplateEntity.class))).thenAnswer(invocation -> {
+      PageTemplateEntity entity = invocation.getArgument(0);
+      entity.setId(2l);
+      return entity;
+    });
+    PageTemplate offered = new PageTemplate(0l, false, false, "category", LAYOUT_CONTENT);
+    offered.setNewsletter(true);
+
+    PageTemplate created = pageTemplateStorage.createPageTemplate(offered);
+
+    ArgumentCaptor<PageTemplateEntity> saved = ArgumentCaptor.forClass(PageTemplateEntity.class);
+    verify(pageTemplateDAO).save(saved.capture());
+    assertEquals(true, saved.getValue().isNewsletter());
+    assertEquals(Boolean.TRUE, created.getNewsletter());
+
+    when(pageTemplateDAO.existsById(2l)).thenReturn(true);
+    created.setNewsletter(false);
+    assertEquals(Boolean.FALSE, pageTemplateStorage.updatePageTemplate(created).getNewsletter());
+  }
+
+  @Test
+  public void newsletterFlagNotStatedIsStoredOff() throws Exception {
+    when(pageTemplateDAO.save(any(PageTemplateEntity.class))).thenAnswer(invocation -> {
+      PageTemplateEntity entity = invocation.getArgument(0);
+      entity.setId(2l);
+      return entity;
+    });
+    PageTemplate notStated = new PageTemplate(0l, false, false, "category", LAYOUT_CONTENT);
+
+    PageTemplate created = pageTemplateStorage.createPageTemplate(notStated);
+    assertEquals(Boolean.FALSE, created.getNewsletter());
+
+    when(pageTemplateDAO.existsById(2l)).thenReturn(true);
+    created.setNewsletter(null);
+    PageTemplate updated = pageTemplateStorage.updatePageTemplate(created);
+
+    ArgumentCaptor<PageTemplateEntity> saved = ArgumentCaptor.forClass(PageTemplateEntity.class);
+    verify(pageTemplateDAO, times(2)).save(saved.capture());
+    assertEquals(List.of(false, false), saved.getAllValues().stream().map(PageTemplateEntity::isNewsletter).toList());
+    assertEquals(Boolean.FALSE, updated.getNewsletter());
   }
 
 }
