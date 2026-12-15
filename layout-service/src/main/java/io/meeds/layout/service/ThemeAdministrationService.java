@@ -81,7 +81,8 @@ import io.meeds.portal.theme.util.ThemeValueResolver;
  * again from the values it depends on. Every method is for platform
  * administrators, checked before any read. The theme service's refusals
  * are answered with the fixed texts the agent reads; any other failure of
- * a write as the theme not saved, its own text staying in the server log.
+ * a write as the theme or the branding not saved, its own text staying in
+ * the server log.
  */
 @Service
 public class ThemeAdministrationService {

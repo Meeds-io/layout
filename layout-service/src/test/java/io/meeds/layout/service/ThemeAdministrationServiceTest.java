@@ -644,6 +644,28 @@ public class ThemeAdministrationServiceTest {
   }
 
   @Test
+  public void theBuiltInPageBackgroundIsStoredInTheDarkVersionWhereAnotherIsConfiguredThere() throws Exception {
+    night.setSettings(new ThemeSettings(new HashMap<>(),
+                                        new HashMap<>(),
+                                        new HashMap<>(Map.of("pageBackgroundColor", "#222222"))));
+    // the dark version's configured page background is another color; the platform's is the built-in one
+    when(themeService.getConfiguredSettings(night)).thenReturn(new ThemeSettings(new HashMap<>(),
+                                                                                 new HashMap<>(),
+                                                                                 new HashMap<>(Map.of("pageBackgroundColor",
+                                                                                                      "#333333"))));
+    Map<String, String> defaultStyle = DECLARED.stream().collect(Collectors.toMap(Function.identity(), key -> ""));
+    defaultStyle.put("pageBackgroundColor", "#F0F0F0");
+    when(brandingService.getDefaultThemeStyle()).thenReturn(defaultStyle);
+
+    BrandingPublication publication = update(ThemePart.PAGE_AND_APPS,
+                                             ThemeVersion.DARK,
+                                             Map.of("pageBackgroundColor", "#F0F0F0"),
+                                             null);
+
+    assertEquals(Map.of("pageBackgroundColor", "#F0F0F0"), publication.getThemes().get(0).getDark());
+  }
+
+  @Test
   public void aRenameAndTheThemeInUseNeedNoArea() throws Exception {
     BrandingPublication publication = update(null, ThemeVersion.LIGHT, null, null, "Midnight", true);
 
