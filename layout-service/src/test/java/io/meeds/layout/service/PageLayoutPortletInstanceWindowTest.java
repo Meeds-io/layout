@@ -232,6 +232,7 @@ public class PageLayoutPortletInstanceWindowTest {
                                                           List.of("edit"),
                                                           true,
                                                           false,
+                                                          false,
                                                           false);
     when(portletInstanceStorage.getPortletInstance(2)).thenReturn(portletInstance);
     when(portletInstanceLayoutStorage.getApplicationPortletInstanceId(Long.parseLong(OWNED_WINDOW))).thenReturn(2l);

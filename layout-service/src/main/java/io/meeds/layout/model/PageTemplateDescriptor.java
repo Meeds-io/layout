@@ -45,4 +45,10 @@ public class PageTemplateDescriptor {
 
   private String              layoutPath;
 
+  /**
+   * Offers the template when creating a newsletter, applied once per template:
+   * an administrator's later choice is kept.
+   */
+  private boolean             newsletter;
+
 }

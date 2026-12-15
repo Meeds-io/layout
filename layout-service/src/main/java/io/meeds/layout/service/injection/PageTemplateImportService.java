@@ -76,6 +76,13 @@ public class PageTemplateImportService {
 
   private static final Scope             PAGE_TEMPLATE_IMPORT_SCOPE   = Scope.APPLICATION.id("PAGE_TEMPLATE_IMPORT");
 
+  /**
+   * Per descriptor, the id of the template its "newsletter" flag was applied
+   * to: applied once per template, so an administrator's later choice stays
+   */
+  private static final Scope             PAGE_TEMPLATE_NEWSLETTER_IMPORT_SCOPE =
+                                                                               Scope.APPLICATION.id("PAGE_TEMPLATE_NEWSLETTER_IMPORT");
+
   private static final Context           PAGE_TEMPLATE_CONTEXT        = Context.GLOBAL.id("PAGE_TEMPLATE");
 
   private static final String            PAGE_TEMPLATE_VERSION        = "version";
@@ -198,6 +205,38 @@ public class PageTemplateImportService {
     } else {
       LOG.debug("Ignore re-importing Page Template {}", descriptorId);
     }
+    importNewsletter(descriptor);
+  }
+
+  /**
+   * Offers the descriptor's template when creating a newsletter once: whatever
+   * the import version, a template the flag was never applied to gets it, and
+   * the template id is recorded, so an administrator who switches it off later
+   * keeps it off. A template created anew gets it again, as on a fresh
+   * platform.
+   */
+  protected void importNewsletter(PageTemplateDescriptor descriptor) {
+    if (!descriptor.isNewsletter()) {
+      return;
+    }
+    String descriptorId = descriptor.getId();
+    long pageTemplateId = getSettingValue(descriptorId);
+    if (pageTemplateId == 0 || getNewsletterSettingValue(descriptorId) == pageTemplateId) {
+      return;
+    }
+    try {
+      PageTemplate pageTemplate = pageTemplateService.getPageTemplate(pageTemplateId);
+      if (pageTemplate == null) {
+        return;
+      }
+      if (!Boolean.TRUE.equals(pageTemplate.getNewsletter())) {
+        pageTemplate.setNewsletter(true);
+        pageTemplateService.updatePageTemplate(pageTemplate);
+      }
+      setNewsletterSettingValue(descriptorId, pageTemplateId);
+    } catch (Exception e) {
+      LOG.warn("An error occurred while offering page template {} for newsletters", descriptorId, e);
+    }
   }
 
   protected void importPageTemplate(PageTemplateDescriptor d, long oldTemplateId, boolean override) {
@@ -245,6 +284,8 @@ public class PageTemplateImportService {
     boolean isNew = pageTemplate == null;
     if (isNew) {
       pageTemplate = new PageTemplate();
+      // An existing template keeps its own: applied once, by importNewsletter
+      pageTemplate.setNewsletter(d.isNewsletter());
     }
     pageTemplate.setCategory(d.getCategory());
     pageTemplate.setSystem(d.isSystem());
@@ -300,15 +341,31 @@ public class PageTemplateImportService {
   }
 
   protected void setSettingValue(String name, long id) {
+    setSettingValue(PAGE_TEMPLATE_IMPORT_SCOPE, name, id);
+  }
+
+  protected long getSettingValue(String name) {
+    return getSettingValue(PAGE_TEMPLATE_IMPORT_SCOPE, name);
+  }
+
+  protected void setNewsletterSettingValue(String name, long id) {
+    setSettingValue(PAGE_TEMPLATE_NEWSLETTER_IMPORT_SCOPE, name, id);
+  }
+
+  protected long getNewsletterSettingValue(String name) {
+    return getSettingValue(PAGE_TEMPLATE_NEWSLETTER_IMPORT_SCOPE, name);
+  }
+
+  private void setSettingValue(Scope scope, String name, long id) {
     settingService.set(PAGE_TEMPLATE_CONTEXT,
-                       PAGE_TEMPLATE_IMPORT_SCOPE,
+                       scope,
                        name,
                        SettingValue.create(String.valueOf(id)));
   }
 
-  protected long getSettingValue(String name) {
+  private long getSettingValue(Scope scope, String name) {
     try {
-      SettingValue<?> settingValue = settingService.get(PAGE_TEMPLATE_CONTEXT, PAGE_TEMPLATE_IMPORT_SCOPE, name);
+      SettingValue<?> settingValue = settingService.get(PAGE_TEMPLATE_CONTEXT, scope, name);
       return settingValue == null || settingValue.getValue() == null ? 0l : Long.parseLong(settingValue.getValue().toString());
     } catch (NumberFormatException e) {
       return 0l;

@@ -84,6 +84,19 @@
               disable-suggester />
           </translation-text-field>
         </div>
+        <div class="d-flex align-center mt-4">
+          <div class="flex-grow-1">
+            <div>{{ $t('layout.newsletterTemplate') }}</div>
+            <div id="pageTemplateNewsletterDescription" class="text-subtitle">{{ $t('layout.newsletterTemplate.description') }}</div>
+          </div>
+          <v-switch
+            id="pageTemplateNewsletterSwitch"
+            ref="newsletterSwitch"
+            v-model="newsletter"
+            :aria-label="$t('layout.newsletterTemplate')"
+            aria-describedby="pageTemplateNewsletterDescription"
+            class="ms-auto my-auto me-n2" />
+        </div>
         <layout-editor-page-template-preview
           ref="pagePreview"
           v-model="illustrationUploadId"
@@ -132,6 +145,7 @@ export default {
     pageLayoutContent: null,
     editLayoutProperties: false,
     noticePageRef: null,
+    newsletter: false,
     lang: eXo.env.portal.defaultLanguage,
   }),
   watch: {
@@ -142,6 +156,16 @@ export default {
       if (this.$refs.pageTemplateDescriptionEditor?.editor && this.description !== this.$refs.pageTemplateDescriptionEditor.inputVal) {
         this.$refs.pageTemplateDescriptionEditor.editor.setData(this.description);
       }
+    },
+    newsletter() {
+      // Vuetify's switch leaves its input's native checked state stale after a
+      // click, and a screen reader announces that one: set it once the click is over
+      window.setTimeout(() => {
+        const input = this.$refs.newsletterSwitch?.$el?.querySelector?.('input');
+        if (input) {
+          input.checked = this.newsletter;
+        }
+      });
     },
   },
   computed: {
@@ -178,9 +202,12 @@ export default {
       this.illustrationUploadId = null;
       this.editLayoutProperties = editLayoutProperties;
       this.pageLayoutContent = template.content;
+      this.newsletter = false;
       if (this.templateId) {
         const pageTemplate = await this.$pageTemplateService.getPageTemplate(this.templateId, true);
         this.description = pageTemplate?.description || '';
+        // A duplicate starts from its source's choice
+        this.newsletter = !!pageTemplate?.newsletter;
         this.duplicate = duplicate;
         if (this.duplicate) {
           this.pageLayoutContent = pageTemplate.content;
@@ -229,6 +256,7 @@ export default {
               if (!this.editLayoutProperties) {
                 pageTemplate.content = this.pageLayoutContent;
               }
+              pageTemplate.newsletter = this.newsletter;
               return this.$pageTemplateService.updatePageTemplate(pageTemplate)
                 .then(() => {
                   if (newTemplate) {
@@ -238,7 +266,7 @@ export default {
                   }
                 });
             })
-          : this.$pageTemplateService.createPageTemplate(this.pageLayoutContent)
+          : this.$pageTemplateService.createPageTemplate(this.pageLayoutContent, false, this.newsletter)
             .then(pageTemplate => {
               this.$root.$emit('page-templates-created', pageTemplate, this.$root.pageRef);
               return pageTemplate;
