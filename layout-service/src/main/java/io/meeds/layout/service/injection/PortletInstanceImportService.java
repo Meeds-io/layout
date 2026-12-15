@@ -81,6 +81,13 @@ public class PortletInstanceImportService {
   private static final Scope             PORTLET_INSTANCE_CATEGORY_IMPORT_SCOPE =
                                                                                 Scope.APPLICATION.id("PORTLET_INSTANCE_CATEGORY_IMPORT");
 
+  /**
+   * Per descriptor, the id of the instance its "newsletter" flag was applied
+   * to: applied once per instance, so an administrator's later choice stays
+   */
+  private static final Scope             PORTLET_INSTANCE_NEWSLETTER_IMPORT_SCOPE =
+                                                                                  Scope.APPLICATION.id("PORTLET_INSTANCE_NEWSLETTER_IMPORT");
+
   private static final Context           PORTLET_INSTANCE_CONTEXT               = Context.GLOBAL.id("PORTLET_INSTANCE");
 
   private static final String            PORTLET_INSTANCE_VERSION               = "version";
@@ -196,6 +203,38 @@ public class PortletInstanceImportService {
     } else {
       LOG.debug("Ignore re-importing Portlet instance {}", descriptorId);
     }
+    importNewsletter(descriptor);
+  }
+
+  /**
+   * Offers the descriptor's instance in newsletters once: whatever the import
+   * version, an instance the flag was never applied to gets it, and the
+   * instance id is recorded, so an administrator who switches it off later
+   * keeps it off. An instance created anew, on a forced re-import, gets it
+   * again, as on a fresh platform.
+   */
+  protected void importNewsletter(PortletInstanceDescriptor descriptor) {
+    if (!descriptor.isNewsletter()) {
+      return;
+    }
+    String descriptorId = descriptor.getNameId();
+    long portletInstanceId = getSettingValue(descriptorId);
+    if (portletInstanceId == 0 || getNewsletterSettingValue(descriptorId) == portletInstanceId) {
+      return;
+    }
+    try {
+      PortletInstance portletInstance = portletInstanceService.getPortletInstance(portletInstanceId);
+      if (portletInstance == null) {
+        return;
+      }
+      if (!Boolean.TRUE.equals(portletInstance.getNewsletter())) {
+        portletInstance.setNewsletter(true);
+        portletInstanceService.updatePortletInstance(portletInstance);
+      }
+      setNewsletterSettingValue(descriptorId, portletInstanceId);
+    } catch (Exception e) {
+      LOG.warn("An error occurred while offering portlet instance {} in newsletters", descriptorId, e);
+    }
   }
 
   protected void importPortletInstanceCategory(PortletInstanceCategoryDescriptor d, long oldId) {
@@ -301,6 +340,8 @@ public class PortletInstanceImportService {
     boolean isNew = portletInstance == null;
     if (isNew) {
       portletInstance = new PortletInstance();
+      // An existing instance keeps its own: applied once, by importNewsletter
+      portletInstance.setNewsletter(d.isNewsletter());
     }
     portletInstance.setContentId(portlet.getContentId());
     portletInstance.setCategoryId(getCategorySettingValue(d.getCategoryNameId()));
@@ -364,15 +405,31 @@ public class PortletInstanceImportService {
   }
 
   protected void setSettingValue(String name, long value) {
+    setSettingValue(PORTLET_INSTANCE_IMPORT_SCOPE, name, value);
+  }
+
+  protected long getSettingValue(String name) {
+    return getSettingValue(PORTLET_INSTANCE_IMPORT_SCOPE, name);
+  }
+
+  protected void setNewsletterSettingValue(String name, long value) {
+    setSettingValue(PORTLET_INSTANCE_NEWSLETTER_IMPORT_SCOPE, name, value);
+  }
+
+  protected long getNewsletterSettingValue(String name) {
+    return getSettingValue(PORTLET_INSTANCE_NEWSLETTER_IMPORT_SCOPE, name);
+  }
+
+  private void setSettingValue(Scope scope, String name, long value) {
     settingService.set(PORTLET_INSTANCE_CONTEXT,
-                       PORTLET_INSTANCE_IMPORT_SCOPE,
+                       scope,
                        name,
                        SettingValue.create(String.valueOf(value)));
   }
 
-  protected long getSettingValue(String name) {
+  private long getSettingValue(Scope scope, String name) {
     try {
-      SettingValue<?> settingValue = settingService.get(PORTLET_INSTANCE_CONTEXT, PORTLET_INSTANCE_IMPORT_SCOPE, name);
+      SettingValue<?> settingValue = settingService.get(PORTLET_INSTANCE_CONTEXT, scope, name);
       return settingValue == null || settingValue.getValue() == null ? 0l : Long.parseLong(settingValue.getValue().toString());
     } catch (NumberFormatException e) {
       return 0l;

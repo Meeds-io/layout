@@ -116,6 +116,16 @@
             :aria-label="$t('portlets.spaceHost')"
             class="ma-0 pa-0" />
         </div>
+        <v-divider class="my-4" />
+        <div class="d-flex align-center">
+          <div class="flex-grow-1 text-start">{{ $t('portlets.useForNewsletter') }}</div>
+          <v-switch
+            id="portletInstanceNewsletterSwitch"
+            ref="newsletterSwitch"
+            v-model="newsletter"
+            :aria-label="$t('portlets.useForNewsletter')"
+            class="ms-auto my-auto me-n2" />
+        </div>
         <portlets-instance-preview
           ref="portletInstancePreview"
           v-model="illustrationUploadId"
@@ -164,6 +174,7 @@ export default {
     aclSpaceHost: false,
     aclContributors: false,
     aclAdministrators: true,
+    newsletter: false,
   }),
   computed: {
     disabled() {
@@ -180,6 +191,16 @@ export default {
       if (this.aclSpaceHost && !this.aclContributors) {
         this.aclContributors = true;
       }
+    },
+    newsletter() {
+      // Vuetify's switch leaves its input's native checked state stale after a
+      // click, and a screen reader announces that one: set it once the click is over
+      window.setTimeout(() => {
+        const input = this.$refs.newsletterSwitch?.$el?.querySelector?.('input');
+        if (input) {
+          input.checked = this.newsletter;
+        }
+      });
     },
     description() {
       if (this.$refs.descriptionTranslation) {
@@ -215,6 +236,7 @@ export default {
         this.aclSpaceHost = true;
         this.aclContributors = true;
       }
+      this.newsletter = !!instance?.newsletter;
       this.contentId = instance?.contentId || contentId;
       this.title = instance?.name || null;
       this.titleTranslations = {};
@@ -236,6 +258,7 @@ export default {
             .then(instance => {
               instance.categoryId = this.categoryId;
               instance.permissions = this.getPermissions();
+              instance.newsletter = this.newsletter;
               return this.$portletInstanceService.updatePortletInstance(instance)
                 .then(() => {
                   message = this.$t('layout.portletInstanceUpdatedSuccessfully');
@@ -247,6 +270,7 @@ export default {
             categoryId: this.categoryId,
             contentId: this.contentId,
             permissions: this.getPermissions(),
+            newsletter: this.newsletter,
           })
             .then(instance => {
               message = this.$t('layout.portletInstanceCreatedSuccessfully');
