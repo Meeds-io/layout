@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -296,6 +297,50 @@ public class PageTemplateServiceTest {
     when(layoutAclService.isAdministrator(testuser)).thenReturn(true);
     pageTemplateService.updatePageTemplate(pageTemplate, testuser);
     verify(pageTemplateStorage, times(1)).updatePageTemplate(pageTemplate);
+  }
+
+  @Test
+  public void getPageTemplatesOfferedForNewslettersOnly() {
+    PageTemplate offered = newPageTemplate(2l, true);
+    PageTemplate notOffered = newPageTemplate(3l, false);
+    PageTemplate notStated = newPageTemplate(4l, null);
+    when(pageTemplateStorage.getPageTemplates()).thenReturn(List.of(offered, notOffered, notStated));
+
+    assertEquals(List.of(offered), pageTemplateService.getPageTemplates(null, false, false, true));
+    assertEquals(List.of(offered, notOffered, notStated), pageTemplateService.getPageTemplates(null, false, false, false));
+  }
+
+  @Test
+  public void updatePageTemplateNotStatingNewsletterKeepsTheStoredValue() throws ObjectNotFoundException, IllegalAccessException {
+    when(pageTemplateStorage.getPageTemplate(2l)).thenReturn(newPageTemplate(2l, true));
+    when(pageTemplateStorage.updatePageTemplate(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+    PageTemplate request = newPageTemplate(2l, null);
+    pageTemplateService.updatePageTemplate(request);
+    assertEquals(Boolean.TRUE, request.getNewsletter());
+
+    when(layoutAclService.isAdministrator(testuser)).thenReturn(true);
+    PageTemplate restRequest = newPageTemplate(2l, null);
+    pageTemplateService.updatePageTemplate(restRequest, testuser);
+    assertEquals(Boolean.TRUE, restRequest.getNewsletter());
+    verify(pageTemplateStorage, times(2)).updatePageTemplate(any());
+  }
+
+  @Test
+  public void updatePageTemplateStatingNewsletterOffClearsIt() throws ObjectNotFoundException {
+    when(pageTemplateStorage.updatePageTemplate(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+    PageTemplate request = newPageTemplate(2l, false);
+    pageTemplateService.updatePageTemplate(request);
+
+    assertEquals(Boolean.FALSE, request.getNewsletter());
+    verify(pageTemplateStorage, never()).getPageTemplate(anyLong());
+  }
+
+  private PageTemplate newPageTemplate(long id, Boolean newsletter) {
+    PageTemplate template = new PageTemplate(id, false, false, LAYOUT_CATEGORY, LAYOUT_CONTENT);
+    template.setNewsletter(newsletter);
+    return template;
   }
 
 }

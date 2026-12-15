@@ -104,7 +104,14 @@ public class PortletInstanceRestTest {
   void getPortletInstancesWithUser() throws Exception {
     ResultActions response = mockMvc.perform(get(REST_PATH).with(testSimpleUser()));
     response.andExpect(status().isOk());
-    verify(portletInstanceService).getPortletInstances(anyLong(), any(), any(), anyBoolean());
+    verify(portletInstanceService).getPortletInstances(anyLong(), eq(false), any(), any(), anyBoolean());
+  }
+
+  @Test
+  void getPortletInstancesOfferedInNewslettersWithUser() throws Exception {
+    ResultActions response = mockMvc.perform(get(REST_PATH).param("newsletter", "true").with(testSimpleUser()));
+    response.andExpect(status().isOk());
+    verify(portletInstanceService).getPortletInstances(anyLong(), eq(true), any(), any(), anyBoolean());
   }
 
   @Test

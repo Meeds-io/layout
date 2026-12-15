@@ -43,6 +43,12 @@ public class PageTemplate {
 
   private long    illustrationId;
 
+  /**
+   * Whether the template is offered when creating a newsletter. Null on a
+   * request means not stated: an update then keeps the stored value.
+   */
+  private Boolean newsletter;
+
   public PageTemplate(long id,
                       boolean disabled,
                       boolean system,

@@ -910,6 +910,63 @@ public class PortletInstanceServiceTest {
     return newPortletInstance(Collections.singletonList(permission));
   }
 
+  @Test
+  public void getPortletInstancesOfferedInNewslettersOnly() {
+    PortletInstance offered = newPortletInstance(2l, true, Collections.emptyList());
+    PortletInstance notOffered = newPortletInstance(3l, false, Collections.emptyList());
+    PortletInstance notStated = newPortletInstance(4l, null, Collections.emptyList());
+    when(portletInstanceStorage.getPortletInstances()).thenReturn(List.of(offered, notOffered, notStated));
+
+    assertEquals(List.of(offered), portletInstanceService.getPortletInstances(0, true, USERNAME, null, false));
+    assertEquals(List.of(offered, notOffered, notStated), portletInstanceService.getPortletInstances(0, false, USERNAME, null, false));
+  }
+
+  @Test
+  public void getPortletInstancesOfferedInNewslettersKeepsThePermissionFilter() {
+    PortletInstance offered = newPortletInstance(2l, true, List.of(INST_PERM));
+    when(portletInstanceStorage.getPortletInstances()).thenReturn(List.of(offered));
+
+    assertEquals(List.of(), portletInstanceService.getPortletInstances(0, true, USERNAME, null, false));
+
+    when(layoutAclService.hasPermission(USERNAME, INST_PERM)).thenReturn(true);
+    assertEquals(List.of(offered), portletInstanceService.getPortletInstances(0, true, USERNAME, null, false));
+  }
+
+  @Test
+  public void updatePortletInstanceNotStatingNewsletterKeepsTheStoredValue() throws ObjectNotFoundException,
+                                                                             IllegalAccessException {
+    when(portletInstanceStorage.getPortletInstance(2l)).thenReturn(newPortletInstance(2l, true, Collections.emptyList()));
+    when(portletInstanceStorage.updatePortletInstance(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+    PortletInstance request = newPortletInstance(2l, null, Collections.emptyList());
+    portletInstanceService.updatePortletInstance(request);
+    assertEquals(Boolean.TRUE, request.getNewsletter());
+
+    when(layoutAclService.isAdministrator(testuser)).thenReturn(true);
+    PortletInstance restRequest = newPortletInstance(2l, null, Collections.emptyList());
+    portletInstanceService.updatePortletInstance(restRequest, testuser);
+    assertEquals(Boolean.TRUE, restRequest.getNewsletter());
+    verify(portletInstanceStorage, times(2)).updatePortletInstance(any());
+  }
+
+  @Test
+  public void updatePortletInstanceStatingNewsletterOffClearsIt() throws ObjectNotFoundException {
+    when(portletInstanceStorage.updatePortletInstance(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+    PortletInstance request = newPortletInstance(2l, false, Collections.emptyList());
+    portletInstanceService.updatePortletInstance(request);
+
+    assertEquals(Boolean.FALSE, request.getNewsletter());
+    verify(portletInstanceStorage, never()).getPortletInstance(anyLong());
+  }
+
+  private PortletInstance newPortletInstance(long id, Boolean newsletter, List<String> permissions) {
+    PortletInstance instance = newPortletInstance(permissions);
+    instance.setId(id);
+    instance.setNewsletter(newsletter);
+    return instance;
+  }
+
   private PortletInstance newPortletInstance(List<String> permissions) {
     return new PortletInstance(2l,
                                "name",
@@ -922,6 +979,7 @@ public class PortletInstanceServiceTest {
                                permissions,
                                Collections.singletonList("edit"),
                                true,
+                               false,
                                false,
                                false);
   }

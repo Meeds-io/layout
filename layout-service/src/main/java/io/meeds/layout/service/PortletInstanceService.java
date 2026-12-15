@@ -141,9 +141,30 @@ public class PortletInstanceService {
   }
 
   public List<PortletInstance> getPortletInstances(long categoryId, String username, Locale locale, boolean expand) {
+    return getPortletInstances(categoryId, false, username, locale, expand);
+  }
+
+  /**
+   * @param  categoryId     the category of the instances, all of them when
+   *                          less than 1
+   * @param  newsletterOnly when true, only the instances offered in
+   *                          newsletters
+   * @param  username       the user whose permissions filter the instances
+   * @param  locale         the language of the computed labels
+   * @param  expand         whether to compute the labels and illustration
+   * @return                the instances the user may add to a page
+   */
+  public List<PortletInstance> getPortletInstances(long categoryId,
+                                                   boolean newsletterOnly,
+                                                   String username,
+                                                   Locale locale,
+                                                   boolean expand) {
     List<PortletInstance> portletInstances = categoryId < 1 ? portletInstanceStorage.getPortletInstances() :
                                                             portletInstanceStorage.getPortletInstances(categoryId);
-    portletInstances = portletInstances.stream().filter(p -> this.hasPermission(p, username)).toList();
+    portletInstances = portletInstances.stream()
+                                       .filter(p -> !newsletterOnly || Boolean.TRUE.equals(p.getNewsletter()))
+                                       .filter(p -> this.hasPermission(p, username))
+                                       .toList();
     if (expand) {
       portletInstances.stream().forEach(portletInstance -> computePortletInstanceAttributes(locale, portletInstance));
     }
@@ -292,12 +313,14 @@ public class PortletInstanceService {
     if (!layoutAclService.isAdministrator(username)) {
       throw new IllegalAccessException("User isn't authorized to update a Portlet instance");
     }
+    resolveNewsletter(portletInstance);
     PortletInstance updatedPortletInstance = portletInstanceStorage.updatePortletInstance(portletInstance);
     listenerService.broadcast(INSTANCE_UPDATED_EVENT, username, updatedPortletInstance);
     return updatedPortletInstance;
   }
 
   public PortletInstance updatePortletInstance(PortletInstance portletInstance) throws ObjectNotFoundException {
+    resolveNewsletter(portletInstance);
     PortletInstance updatedPortletInstance = portletInstanceStorage.updatePortletInstance(portletInstance);
     listenerService.broadcast(INSTANCE_UPDATED_EVENT, null, updatedPortletInstance);
     return updatedPortletInstance;
@@ -457,6 +480,18 @@ public class PortletInstanceService {
                                                                                                       false)));
     TransientApplicationState applicationState = new TransientApplicationState(portletContentId, new Portlet(preferencesMap));
     application.setState(applicationState);
+  }
+
+  /**
+   * An update that does not state whether the instance is offered in
+   * newsletters keeps the stored value: a caller that builds the instance from
+   * scratch does not reset it.
+   */
+  private void resolveNewsletter(PortletInstance portletInstance) {
+    if (portletInstance.getNewsletter() == null) {
+      PortletInstance storedPortletInstance = portletInstanceStorage.getPortletInstance(portletInstance.getId());
+      portletInstance.setNewsletter(storedPortletInstance != null && Boolean.TRUE.equals(storedPortletInstance.getNewsletter()));
+    }
   }
 
   /**

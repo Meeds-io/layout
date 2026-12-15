@@ -299,7 +299,8 @@ public class EntityMapper {
                                portlet == null ? null : portlet.getSupportedModes(),
                                entity.isSystem(),
                                entity.isDisabled(),
-                               false);
+                               false,
+                               entity.isNewsletter());
   }
 
   public static PortletInstanceCategoryEntity toEntity(PortletInstanceCategory instance) {
@@ -317,6 +318,7 @@ public class EntityMapper {
                                      getPreferencesString(instance),
                                      instance.isSystem(),
                                      instance.isDisabled(),
+                                     Boolean.TRUE.equals(instance.getNewsletter()),
                                      Objects.hash(instance.getCategoryId(),
                                                   getPreferencesString(instance),
                                                   instance.getContentId()));
