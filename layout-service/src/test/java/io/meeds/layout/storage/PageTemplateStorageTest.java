@@ -154,4 +154,26 @@ public class PageTemplateStorageTest {
     assertEquals(Boolean.FALSE, pageTemplateStorage.updatePageTemplate(created).getNewsletter());
   }
 
+  @Test
+  public void newsletterFlagNotStatedIsStoredOff() throws Exception {
+    when(pageTemplateDAO.save(any(PageTemplateEntity.class))).thenAnswer(invocation -> {
+      PageTemplateEntity entity = invocation.getArgument(0);
+      entity.setId(2l);
+      return entity;
+    });
+    PageTemplate notStated = new PageTemplate(0l, false, false, "category", LAYOUT_CONTENT);
+
+    PageTemplate created = pageTemplateStorage.createPageTemplate(notStated);
+    assertEquals(Boolean.FALSE, created.getNewsletter());
+
+    when(pageTemplateDAO.existsById(2l)).thenReturn(true);
+    created.setNewsletter(null);
+    PageTemplate updated = pageTemplateStorage.updatePageTemplate(created);
+
+    ArgumentCaptor<PageTemplateEntity> saved = ArgumentCaptor.forClass(PageTemplateEntity.class);
+    verify(pageTemplateDAO, times(2)).save(saved.capture());
+    assertEquals(List.of(false, false), saved.getAllValues().stream().map(PageTemplateEntity::isNewsletter).toList());
+    assertEquals(Boolean.FALSE, updated.getNewsletter());
+  }
+
 }

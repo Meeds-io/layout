@@ -166,4 +166,27 @@ public class PortletInstanceStorageTest {
     assertEquals(Boolean.FALSE, portletInstanceStorage.updatePortletInstance(created).getNewsletter());
   }
 
+  @Test
+  public void newsletterFlagNotStatedIsStoredOff() throws Exception {
+    when(portletInstanceDAO.save(any(PortletInstanceEntity.class))).thenAnswer(invocation -> {
+      PortletInstanceEntity entity = invocation.getArgument(0);
+      entity.setId(2l);
+      return entity;
+    });
+    PortletInstance notStated = new PortletInstance();
+    notStated.setContentId(CONTENT_ID);
+
+    PortletInstance created = portletInstanceStorage.createPortletInstance(notStated);
+    assertEquals(Boolean.FALSE, created.getNewsletter());
+
+    when(portletInstanceDAO.existsById(2l)).thenReturn(true);
+    created.setNewsletter(null);
+    PortletInstance updated = portletInstanceStorage.updatePortletInstance(created);
+
+    ArgumentCaptor<PortletInstanceEntity> saved = ArgumentCaptor.forClass(PortletInstanceEntity.class);
+    verify(portletInstanceDAO, times(2)).save(saved.capture());
+    assertEquals(List.of(false, false), saved.getAllValues().stream().map(PortletInstanceEntity::isNewsletter).toList());
+    assertEquals(Boolean.FALSE, updated.getNewsletter());
+  }
+
 }

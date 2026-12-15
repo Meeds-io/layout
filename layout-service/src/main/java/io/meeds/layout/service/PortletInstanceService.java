@@ -483,6 +483,18 @@ public class PortletInstanceService {
   }
 
   /**
+   * An update that does not state whether the instance is offered in
+   * newsletters keeps the stored value: a caller that builds the instance from
+   * scratch does not reset it.
+   */
+  private void resolveNewsletter(PortletInstance portletInstance) {
+    if (portletInstance.getNewsletter() == null) {
+      PortletInstance storedPortletInstance = portletInstanceStorage.getPortletInstance(portletInstance.getId());
+      portletInstance.setNewsletter(storedPortletInstance != null && Boolean.TRUE.equals(storedPortletInstance.getNewsletter()));
+    }
+  }
+
+  /**
    * Retrieves the portlet instance owning a window, refusing a user whom its
    * permissions don't admit, as
    * {@link #getPortletInstance(long, String, Locale, boolean)} does when the
@@ -499,18 +511,6 @@ public class PortletInstanceService {
    * @throws ObjectNotFoundException when the portlet instance no longer
    *                                   exists
    */
-  /**
-   * An update that does not state whether the instance is offered in
-   * newsletters keeps the stored value: a caller that builds the instance from
-   * scratch does not reset it.
-   */
-  private void resolveNewsletter(PortletInstance portletInstance) {
-    if (portletInstance.getNewsletter() == null) {
-      PortletInstance storedPortletInstance = portletInstanceStorage.getPortletInstance(portletInstance.getId());
-      portletInstance.setNewsletter(storedPortletInstance != null && Boolean.TRUE.equals(storedPortletInstance.getNewsletter()));
-    }
-  }
-
   private PortletInstance getApplicationPortletInstance(long applicationStorageId,
                                                         String username) throws IllegalAccessException, ObjectNotFoundException {
     long portletInstanceId = getApplicationPortletInstanceId(applicationStorageId);

@@ -34,6 +34,7 @@ import static org.mockito.Mockito.when;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +45,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.commons.api.settings.SettingValue;
@@ -195,6 +197,25 @@ class PageTemplateNewsletterImportTest {
     verify(pageTemplateService).createPageTemplate(created.capture());
     assertEquals(Boolean.TRUE, created.getValue().getNewsletter());
     assertEquals("9", settings.get(NEWSLETTER_SCOPE + DESCRIPTOR_ID));
+  }
+
+  @Test
+  void testRestoringATemplateKeepsItsChoice() throws Exception {
+    settings.put(IMPORT_SCOPE + DESCRIPTOR_ID, "5");
+    settings.put(NEWSLETTER_SCOPE + DESCRIPTOR_ID, "5");
+    ReflectionTestUtils.setField(pageTemplateImportService, "pageTemplateDescriptors", List.of(descriptor(true)));
+    when(configurationManager.getInputStream(LAYOUT_PATH)).thenReturn(new ByteArrayInputStream("<container />".getBytes(StandardCharsets.UTF_8)));
+    doReturn(new Container()).when(pageTemplateImportService).fromXML(anyString());
+    when(layoutAclService.isAdministrator("admin")).thenReturn(true);
+    when(pageTemplateService.getPageTemplate(5)).thenReturn(pageTemplate(5, false));
+    when(pageTemplateService.updatePageTemplate(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+    pageTemplateImportService.restorePageTemplate(5, "admin");
+
+    ArgumentCaptor<PageTemplate> updated = ArgumentCaptor.forClass(PageTemplate.class);
+    verify(pageTemplateService, times(1)).updatePageTemplate(updated.capture());
+    assertEquals(Boolean.FALSE, updated.getValue().getNewsletter());
+    verify(pageTemplateService, never()).createPageTemplate(any());
   }
 
   @Test
