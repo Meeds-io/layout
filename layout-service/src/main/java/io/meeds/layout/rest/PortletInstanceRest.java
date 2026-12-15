@@ -66,8 +66,15 @@ public class PortletInstanceRest {
                                                    HttpServletRequest request,
                                                    @Parameter(description = "Portlet instance category identifier")
                                                    @RequestParam(name = "categoryId", required = false, defaultValue = "0")
-                                                   long categoryId) {
-    return portletInstanceService.getPortletInstances(categoryId, request.getRemoteUser(), request.getLocale(), true);
+                                                   long categoryId,
+                                                   @Parameter(description = "When true, only the instances offered in newsletters")
+                                                   @RequestParam(name = "newsletter", required = false, defaultValue = "false")
+                                                   boolean newsletter) {
+    return portletInstanceService.getPortletInstances(categoryId,
+                                                      newsletter,
+                                                      request.getRemoteUser(),
+                                                      request.getLocale(),
+                                                      true);
   }
 
   @GetMapping("{id}")

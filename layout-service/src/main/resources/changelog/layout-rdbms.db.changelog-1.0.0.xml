@@ -593,4 +593,28 @@
     <createSequence sequenceName="SEQ_SECTION_TEMPLATE_ID" startValue="1"/>
   </changeSet>
 
+  <!-- eXIP 8.0.0.64 Newsletters: an application instance offered in newsletters -->
+  <changeSet author="layout" id="1.0.0-exip-8.0.0.64-01" dbms="mysql,postgresql,hsqldb">
+    <addColumn tableName="PORTAL_APPLICATIONS">
+      <column name="NEWSLETTER" type="BOOLEAN" defaultValueBoolean="false">
+        <constraints nullable="false" />
+      </column>
+    </addColumn>
+    <rollback>
+      <dropColumn tableName="PORTAL_APPLICATIONS" columnName="NEWSLETTER" />
+    </rollback>
+  </changeSet>
+
+  <!-- eXIP 8.0.0.64 Newsletters: a page template offered when creating a newsletter -->
+  <changeSet author="layout" id="1.0.0-exip-8.0.0.64-02" dbms="mysql,postgresql,hsqldb">
+    <addColumn tableName="LAYOUT_PAGE_TEMPLATES">
+      <column name="NEWSLETTER" type="BOOLEAN" defaultValueBoolean="false">
+        <constraints nullable="false" />
+      </column>
+    </addColumn>
+    <rollback>
+      <dropColumn tableName="LAYOUT_PAGE_TEMPLATES" columnName="NEWSLETTER" />
+    </rollback>
+  </changeSet>
+
 </databaseChangeLog>

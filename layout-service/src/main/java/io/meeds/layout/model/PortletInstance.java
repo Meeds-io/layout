@@ -55,4 +55,10 @@ public class PortletInstance {
 
   private boolean                         editable;
 
+  /**
+   * Whether the instance is offered in newsletters. Null on a request means
+   * not stated: an update then keeps the stored value.
+   */
+  private Boolean                         newsletter;
+
 }
