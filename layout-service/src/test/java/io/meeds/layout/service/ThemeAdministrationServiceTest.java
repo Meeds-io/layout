@@ -572,6 +572,78 @@ public class ThemeAdministrationServiceTest {
   }
 
   @Test
+  public void aBlankNameKeepsTheNameAndTheChangeIsPublished() throws Exception {
+    BrandingPublication publication = update(ThemePart.COLORS, ThemeVersion.LIGHT, Map.of("primaryColor", "#123456"), null, " ", false);
+
+    assertNull(publication.getThemes().get(0).getName());
+    assertEquals("#123456", publication.getThemes().get(0).getLight().get("primaryColor"));
+    assertEquals(ThemeAdministrationService.NOTHING_TO_CHANGE,
+                 assertThrows(IllegalArgumentException.class,
+                              () -> service.updateTheme(2L, null, null, null, null, "", false, USER)).getMessage());
+  }
+
+  @Test
+  public void noneAndInitialAreNotStoredAsInTheDrawer() throws Exception {
+    night.setSettings(new ThemeSettings(new HashMap<>(Map.of("fontFamily", "Lato")),
+                                        new HashMap<>(Map.of("primaryColor",
+                                                             "#111111",
+                                                             "sideBarBackgroundImage",
+                                                             "linear-gradient(90deg, #ffffff, #000000)",
+                                                             "sideBarIconColor",
+                                                             "#123456")),
+                                        new HashMap<>(Map.of("sideBarBackgroundImage",
+                                                             "linear-gradient(90deg, #000000, #ffffff)",
+                                                             "sideBarIconColor",
+                                                             "#654321"))));
+
+    BrandingPublication publication = update(ThemePart.SIDEBARS,
+                                             ThemeVersion.BOTH,
+                                             Map.of("sideBarBackgroundImage", "none", "sideBarIconColor", "Initial"),
+                                             null);
+
+    assertEquals(Map.of("primaryColor", "#111111"), publication.getThemes().get(0).getLight());
+    assertEquals(Map.of(), publication.getThemes().get(0).getDark());
+  }
+
+  @Test
+  public void theBuiltInPageBackgroundIsNotStoredWhileNoOtherIsConfigured() throws Exception {
+    night.setSettings(new ThemeSettings(new HashMap<>(),
+                                        new HashMap<>(Map.of("pageBackgroundColor", "#FFFFFF")),
+                                        new HashMap<>(Map.of("pageBackgroundColor", "#222222"))));
+
+    BrandingPublication publication = update(ThemePart.PAGE_AND_APPS,
+                                             ThemeVersion.BOTH,
+                                             Map.of("pageBackgroundColor", "#f0f0f0ff"),
+                                             null);
+
+    assertEquals(Map.of(), publication.getThemes().get(0).getLight());
+    assertEquals(Map.of(), publication.getThemes().get(0).getDark());
+  }
+
+  @Test
+  public void theBuiltInPageBackgroundIsStoredInTheVersionWhereAnotherIsConfigured() throws Exception {
+    night.setSettings(new ThemeSettings(new HashMap<>(),
+                                        new HashMap<>(Map.of("pageBackgroundColor", "#FFFFFF")),
+                                        new HashMap<>(Map.of("pageBackgroundColor", "#222222"))));
+    // the light version's configured page background is another color; the dark one's is the platform's, the built-in one
+    when(themeService.getConfiguredSettings(night)).thenReturn(new ThemeSettings(new HashMap<>(),
+                                                                                 new HashMap<>(Map.of("pageBackgroundColor",
+                                                                                                      "#FFFFFF")),
+                                                                                 new HashMap<>()));
+    Map<String, String> defaultStyle = DECLARED.stream().collect(Collectors.toMap(Function.identity(), key -> ""));
+    defaultStyle.put("pageBackgroundColor", "#F0F0F0");
+    when(brandingService.getDefaultThemeStyle()).thenReturn(defaultStyle);
+
+    BrandingPublication publication = update(ThemePart.PAGE_AND_APPS,
+                                             ThemeVersion.BOTH,
+                                             Map.of("pageBackgroundColor", "#F0F0F0"),
+                                             null);
+
+    assertEquals(Map.of("pageBackgroundColor", "#F0F0F0"), publication.getThemes().get(0).getLight());
+    assertEquals(Map.of(), publication.getThemes().get(0).getDark());
+  }
+
+  @Test
   public void aRenameAndTheThemeInUseNeedNoArea() throws Exception {
     BrandingPublication publication = update(null, ThemeVersion.LIGHT, null, null, "Midnight", true);
 
@@ -703,8 +775,8 @@ public class ThemeAdministrationServiceTest {
 
   @Test
   public void updateBrandingPublishesTheUploadsAndTheRemovals() throws Exception {
-    stageUpload("u1", null, UploadResource.UPLOADED_STATUS);
-    stageUpload("u2", USER, UploadResource.UPLOADED_STATUS);
+    stageUpload("u1", null, UploadResource.UPLOADED_STATUS, "image/png");
+    stageUpload("u2", USER, UploadResource.UPLOADED_STATUS, "image/svg+xml");
     doReturn(VERSION + 1).when(themeService).publish(any(), eq(USER));
 
     BrandingImagesDescription images = service.updateBranding("u1", null, " u2 ", null, List.of("dark_logo"), USER);
@@ -731,6 +803,19 @@ public class ThemeAdministrationServiceTest {
       assertEquals(String.format(ThemeAdministrationService.UPLOAD_NOT_ACCEPTED, "dark_favicon_upload_id"),
                    assertThrows(IllegalArgumentException.class,
                                 () -> service.updateBranding(null, null, null, uploadId, null, USER)).getMessage());
+    }
+    verify(themeService, never()).publish(any(), any());
+  }
+
+  @Test
+  public void anOwnerlessUploadIsTakenOnlyAsAnImageUploadLayoutImageStages() throws Exception {
+    stageUpload("pdf", null, UploadResource.UPLOADED_STATUS, "application/pdf");
+    stageUpload("svg", null, UploadResource.UPLOADED_STATUS, "image/svg+xml");
+    stageUpload("untyped", null, UploadResource.UPLOADED_STATUS, null);
+    for (String uploadId : List.of("pdf", "svg", "untyped")) {
+      assertEquals(String.format(ThemeAdministrationService.UPLOAD_NOT_ACCEPTED, "logo_upload_id"),
+                   assertThrows(IllegalArgumentException.class,
+                                () -> service.updateBranding(uploadId, null, null, null, null, USER)).getMessage());
     }
     verify(themeService, never()).publish(any(), any());
   }
@@ -763,6 +848,35 @@ public class ThemeAdministrationServiceTest {
                  assertThrows(IllegalStateException.class,
                               () -> service.updateBranding(null, null, "u1", null, null, USER)).getMessage());
     verify(themeService, times(2)).publish(any(), eq(USER));
+  }
+
+  @Test
+  public void aBrandingWriteWithNoUploadIsPublishedOnceMoreOnAConflict() throws Exception {
+    doThrow(new IllegalStateException(ThemeService.PUBLISH_CONFLICT_MESSAGE)).doReturn(VERSION + 1)
+                                                                             .when(themeService)
+                                                                             .publish(any(), eq(USER));
+
+    BrandingImagesDescription images = service.updateBranding(null, null, null, null, List.of("dark_logo"), USER);
+
+    assertEquals(List.of("dark_logo"), images.removed());
+    verify(themeService, times(2)).publish(any(), eq(USER));
+  }
+
+  @Test
+  public void aBrandingWriteFailureIsAnsweredAsTheBrandings() throws Exception {
+    doThrow(new IllegalStateException(ThemeService.PUBLISH_CONFLICT_MESSAGE)).when(themeService).publish(any(), eq(USER));
+    assertEquals(ThemeAdministrationService.BRANDING_CHANGED,
+                 assertThrows(IllegalStateException.class,
+                              () -> service.updateBranding(null, null, null, null, List.of("logo"), USER)).getMessage());
+    verify(themeService, times(2)).publish(any(), eq(USER));
+
+    for (RuntimeException failure : List.of(new IllegalStateException("storage failed"),
+                                            new IllegalArgumentException("unexpected refusal"))) {
+      doThrow(failure).when(themeService).publish(any(), eq(USER));
+      assertEquals(ThemeAdministrationService.BRANDING_NOT_SAVED,
+                   assertThrows(IllegalStateException.class,
+                                () -> service.updateBranding(null, null, null, null, List.of("logo"), USER)).getMessage());
+    }
   }
 
   /**
@@ -828,9 +942,14 @@ public class ThemeAdministrationServiceTest {
   }
 
   private void stageUpload(String uploadId, String owner, int status) {
+    stageUpload(uploadId, owner, status, "image/png");
+  }
+
+  private void stageUpload(String uploadId, String owner, int status, String mimeType) {
     UploadResource resource = mock(UploadResource.class);
     lenient().when(resource.getOwner()).thenReturn(owner);
     lenient().when(resource.getStatus()).thenReturn(status);
+    lenient().when(resource.getMimeType()).thenReturn(mimeType);
     lenient().when(uploadService.getUploadResource(uploadId)).thenReturn(resource);
   }
 

@@ -23,11 +23,15 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
+import java.lang.reflect.RecordComponent;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -60,6 +64,7 @@ import io.meeds.layout.model.TopbarApplicationOption;
 import io.meeds.layout.model.TopbarDisplayOptions;
 import io.meeds.mcp.server.model.SimpleToolDefinition;
 import io.meeds.mcp.server.util.McpToolUtils;
+import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
 
 /**
  * The MCP server exposes a public method only when ai-tool-definitions.json
@@ -271,6 +276,30 @@ public class LayoutMcpToolDefinitionsTest {
       assertEquals(!write, definition.getAnnotations().readOnlyHint(), definition.getName());
       assertEquals(approval, definition.getAnnotations().destructiveHint(), definition.getName());
       assertEquals(approval, definition.isRequireApproval(), definition.getName());
+    });
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  public void everyAnnotationKeyIsOneTheSdkReads() throws Exception {
+    Set<String> known = Arrays.stream(ToolAnnotations.class.getRecordComponents())
+                              .map(RecordComponent::getName)
+                              .collect(Collectors.toSet());
+    URL url = getClass().getClassLoader().getResource("ai-tool-definitions.json");
+    assertNotNull(url);
+    String json;
+    try (InputStream stream = url.openStream()) {
+      json = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+    }
+    List<Map<String, Object>> tools = (List<Map<String, Object>>) JSON_HELPER.fromJsonToMap(json).get("tools");
+    assertTrue(tools.size() > 1);
+    tools.forEach(tool -> {
+      Map<String, Object> annotations = (Map<String, Object>) tool.get("annotations");
+      if (annotations != null) {
+        Set<String> unknown = new HashSet<>(annotations.keySet());
+        unknown.removeAll(known);
+        assertTrue(unknown.isEmpty(), tool.get("name") + " has annotations the SDK does not read: " + unknown);
+      }
     });
   }
 

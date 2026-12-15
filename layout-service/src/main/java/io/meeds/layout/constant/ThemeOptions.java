@@ -32,7 +32,7 @@ import java.util.stream.Stream;
  * declares but no drawer writes is not an option: the Topbar drawer offers no
  * gradient, so the topbar has no background image option. A background image
  * option takes none or one gradient: the image file itself is uploaded in the
- * drawer. The Tertiary color is no longer a theme option.
+ * drawer.
  */
 public final class ThemeOptions {
 
