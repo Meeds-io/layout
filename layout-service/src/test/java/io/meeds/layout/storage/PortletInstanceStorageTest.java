@@ -32,6 +32,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -140,6 +141,52 @@ public class PortletInstanceStorageTest {
     when(portletInstanceDAO.existsById(2l)).thenReturn(true);
     portletInstanceStorage.deletePortletInstance(2l);
     verify(portletInstanceDAO, times(1)).deleteById(2l);
+  }
+
+  @Test
+  public void newsletterFlagIsStoredAndReadBack() throws Exception {
+    when(portletInstanceDAO.save(any(PortletInstanceEntity.class))).thenAnswer(invocation -> {
+      PortletInstanceEntity entity = invocation.getArgument(0);
+      entity.setId(2l);
+      return entity;
+    });
+    PortletInstance offered = new PortletInstance();
+    offered.setContentId(CONTENT_ID);
+    offered.setNewsletter(true);
+
+    PortletInstance created = portletInstanceStorage.createPortletInstance(offered);
+
+    ArgumentCaptor<PortletInstanceEntity> saved = ArgumentCaptor.forClass(PortletInstanceEntity.class);
+    verify(portletInstanceDAO).save(saved.capture());
+    assertEquals(true, saved.getValue().isNewsletter());
+    assertEquals(Boolean.TRUE, created.getNewsletter());
+
+    when(portletInstanceDAO.existsById(2l)).thenReturn(true);
+    created.setNewsletter(false);
+    assertEquals(Boolean.FALSE, portletInstanceStorage.updatePortletInstance(created).getNewsletter());
+  }
+
+  @Test
+  public void newsletterFlagNotStatedIsStoredOff() throws Exception {
+    when(portletInstanceDAO.save(any(PortletInstanceEntity.class))).thenAnswer(invocation -> {
+      PortletInstanceEntity entity = invocation.getArgument(0);
+      entity.setId(2l);
+      return entity;
+    });
+    PortletInstance notStated = new PortletInstance();
+    notStated.setContentId(CONTENT_ID);
+
+    PortletInstance created = portletInstanceStorage.createPortletInstance(notStated);
+    assertEquals(Boolean.FALSE, created.getNewsletter());
+
+    when(portletInstanceDAO.existsById(2l)).thenReturn(true);
+    created.setNewsletter(null);
+    PortletInstance updated = portletInstanceStorage.updatePortletInstance(created);
+
+    ArgumentCaptor<PortletInstanceEntity> saved = ArgumentCaptor.forClass(PortletInstanceEntity.class);
+    verify(portletInstanceDAO, times(2)).save(saved.capture());
+    assertEquals(List.of(false, false), saved.getAllValues().stream().map(PortletInstanceEntity::isNewsletter).toList());
+    assertEquals(Boolean.FALSE, updated.getNewsletter());
   }
 
 }

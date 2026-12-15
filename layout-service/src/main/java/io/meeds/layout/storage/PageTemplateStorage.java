@@ -38,53 +38,29 @@ public class PageTemplateStorage {
   public List<PageTemplate> getPageTemplates() {
     List<PageTemplateEntity> entities = pageTemplateDAO.findAll();
     return entities.stream()
-                   .map(e -> new PageTemplate(e.getId(),
-                                              e.isDisabled(),
-                                              e.isSystem(),
-                                              e.getCategory(),
-                                              e.getContent()))
+                   .map(this::toModel)
                    .toList();
   }
 
   public PageTemplate getPageTemplate(long id) {
     return pageTemplateDAO.findById(id)
-                          .map(e -> new PageTemplate(e.getId(),
-                                                     e.isDisabled(),
-                                                     e.isSystem(),
-                                                     e.getCategory(),
-                                                     e.getContent()))
+                          .map(this::toModel)
                           .orElse(null);
   }
 
   public PageTemplate createPageTemplate(PageTemplate pageTemplate) {
-    PageTemplateEntity entity = new PageTemplateEntity(null,
-                                                       pageTemplate.isDisabled(),
-                                                       pageTemplate.isSystem(),
-                                                       pageTemplate.getCategory(),
-                                                       pageTemplate.getContent());
+    PageTemplateEntity entity = toEntity(null, pageTemplate);
     entity = pageTemplateDAO.save(entity);
-    return new PageTemplate(entity.getId(),
-                            entity.isDisabled(),
-                            entity.isSystem(),
-                            entity.getCategory(),
-                            entity.getContent());
+    return toModel(entity);
   }
 
   public PageTemplate updatePageTemplate(PageTemplate pageTemplate) throws ObjectNotFoundException {
     if (!pageTemplateDAO.existsById(pageTemplate.getId())) {
       throw new ObjectNotFoundException("Page template doesn't exist");
     }
-    PageTemplateEntity entity = new PageTemplateEntity(pageTemplate.getId(),
-                                                       pageTemplate.isDisabled(),
-                                                       pageTemplate.isSystem(),
-                                                       pageTemplate.getCategory(),
-                                                       pageTemplate.getContent());
+    PageTemplateEntity entity = toEntity(pageTemplate.getId(), pageTemplate);
     entity = pageTemplateDAO.save(entity);
-    return new PageTemplate(entity.getId(),
-                            entity.isDisabled(),
-                            entity.isSystem(),
-                            entity.getCategory(),
-                            entity.getContent());
+    return toModel(entity);
   }
 
   public void deletePageTemplate(long templateId) throws ObjectNotFoundException {
@@ -92,6 +68,25 @@ public class PageTemplateStorage {
       throw new ObjectNotFoundException(String.format("Page template with id %s doesn't exist", templateId));
     }
     pageTemplateDAO.deleteById(templateId);
+  }
+
+  private PageTemplate toModel(PageTemplateEntity entity) {
+    PageTemplate pageTemplate = new PageTemplate(entity.getId(),
+                                                 entity.isDisabled(),
+                                                 entity.isSystem(),
+                                                 entity.getCategory(),
+                                                 entity.getContent());
+    pageTemplate.setNewsletter(entity.isNewsletter());
+    return pageTemplate;
+  }
+
+  private PageTemplateEntity toEntity(Long id, PageTemplate pageTemplate) {
+    return new PageTemplateEntity(id,
+                                  pageTemplate.isDisabled(),
+                                  pageTemplate.isSystem(),
+                                  pageTemplate.getCategory(),
+                                  pageTemplate.getContent(),
+                                  Boolean.TRUE.equals(pageTemplate.getNewsletter()));
   }
 
 }
