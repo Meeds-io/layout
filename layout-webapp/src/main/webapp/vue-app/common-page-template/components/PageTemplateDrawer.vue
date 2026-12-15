@@ -84,9 +84,18 @@
               disable-suggester />
           </translation-text-field>
         </div>
-        <div class="d-flex align-center mt-4">
+        <layout-editor-page-template-preview
+          ref="pagePreview"
+          v-model="illustrationUploadId"
+          :duplicate="duplicate"
+          :template-id="templateId" />
+        <layout-template-notices
+          v-if="noticePageRef"
+          :page-ref="noticePageRef" />
+        <v-divider class="my-4" />
+        <div class="d-flex align-center">
           <div class="flex-grow-1">
-            <div>{{ $t('layout.newsletterTemplate') }}</div>
+            <div class="font-weight-bold">{{ $t('layout.newsletterTemplate') }}</div>
             <div id="pageTemplateNewsletterDescription" class="text-subtitle">{{ $t('layout.newsletterTemplate.description') }}</div>
           </div>
           <v-switch
@@ -97,14 +106,6 @@
             aria-describedby="pageTemplateNewsletterDescription"
             class="ms-auto my-auto me-n2" />
         </div>
-        <layout-editor-page-template-preview
-          ref="pagePreview"
-          v-model="illustrationUploadId"
-          :duplicate="duplicate"
-          :template-id="templateId" />
-        <layout-template-notices
-          v-if="noticePageRef"
-          :page-ref="noticePageRef" />
       </div>
     </template>
     <template #footer>

@@ -116,7 +116,8 @@
             :aria-label="$t('portlets.spaceHost')"
             class="ma-0 pa-0" />
         </div>
-        <div class="d-flex align-center mt-4">
+        <v-divider class="my-4" />
+        <div class="d-flex align-center">
           <div class="flex-grow-1">{{ $t('portlets.useForNewsletter') }}</div>
           <v-switch
             id="portletInstanceNewsletterSwitch"
