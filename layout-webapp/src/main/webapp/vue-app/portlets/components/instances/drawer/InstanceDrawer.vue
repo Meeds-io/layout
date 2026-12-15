@@ -118,7 +118,7 @@
         </div>
         <v-divider class="my-4" />
         <div class="d-flex align-center">
-          <div class="flex-grow-1">{{ $t('portlets.useForNewsletter') }}</div>
+          <div class="flex-grow-1 text-start">{{ $t('portlets.useForNewsletter') }}</div>
           <v-switch
             id="portletInstanceNewsletterSwitch"
             ref="newsletterSwitch"

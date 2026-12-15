@@ -94,7 +94,7 @@
           :page-ref="noticePageRef" />
         <v-divider class="my-4" />
         <div class="d-flex align-center">
-          <div class="flex-grow-1">
+          <div class="flex-grow-1 text-start">
             <div class="font-weight-bold">{{ $t('layout.newsletterTemplate') }}</div>
             <div id="pageTemplateNewsletterDescription" class="text-subtitle">{{ $t('layout.newsletterTemplate.description') }}</div>
           </div>
