@@ -19,9 +19,7 @@
 package io.meeds.layout.service.injection;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -125,7 +123,7 @@ class PageTemplateNewsletterImportTest {
 
     ArgumentCaptor<PageTemplate> updated = ArgumentCaptor.forClass(PageTemplate.class);
     verify(pageTemplateService).updatePageTemplate(updated.capture());
-    assertTrue(updated.getValue().getNewsletter());
+    assertEquals(Boolean.TRUE, updated.getValue().getNewsletter());
     assertEquals("5", settings.get(NEWSLETTER_SCOPE + DESCRIPTOR_ID));
     verify(pageTemplateService, never()).createPageTemplate(any());
   }
@@ -155,7 +153,7 @@ class PageTemplateNewsletterImportTest {
 
     ArgumentCaptor<PageTemplate> created = ArgumentCaptor.forClass(PageTemplate.class);
     verify(pageTemplateService).createPageTemplate(created.capture());
-    assertTrue(created.getValue().getNewsletter());
+    assertEquals(Boolean.TRUE, created.getValue().getNewsletter());
     assertEquals("7", settings.get(IMPORT_SCOPE + DESCRIPTOR_ID));
     assertEquals("7", settings.get(NEWSLETTER_SCOPE + DESCRIPTOR_ID));
     verify(pageTemplateService, never()).updatePageTemplate(any());
@@ -173,8 +171,30 @@ class PageTemplateNewsletterImportTest {
 
     ArgumentCaptor<PageTemplate> updated = ArgumentCaptor.forClass(PageTemplate.class);
     verify(pageTemplateService, times(1)).updatePageTemplate(updated.capture());
-    assertFalse(updated.getValue().getNewsletter());
+    assertEquals(Boolean.FALSE, updated.getValue().getNewsletter());
     verify(pageTemplateService, never()).createPageTemplate(any());
+  }
+
+  @Test
+  void testATemplateCreatedAgainOnAForcedReimportIsOfferedAgain() throws Exception {
+    settings.put(IMPORT_SCOPE + DESCRIPTOR_ID, "5");
+    settings.put(NEWSLETTER_SCOPE + DESCRIPTOR_ID, "5");
+    readsLayout();
+    // An administrator deleted the template: its recorded id resolves to none
+    when(pageTemplateService.getPageTemplate(5)).thenReturn(null);
+    when(pageTemplateService.createPageTemplate(any())).thenAnswer(invocation -> {
+      PageTemplate created = invocation.getArgument(0);
+      created.setId(9);
+      return created;
+    });
+    when(pageTemplateService.getPageTemplate(9)).thenReturn(pageTemplate(9, true));
+
+    pageTemplateImportService.importDescriptor(descriptor(true), true);
+
+    ArgumentCaptor<PageTemplate> created = ArgumentCaptor.forClass(PageTemplate.class);
+    verify(pageTemplateService).createPageTemplate(created.capture());
+    assertEquals(Boolean.TRUE, created.getValue().getNewsletter());
+    assertEquals("9", settings.get(NEWSLETTER_SCOPE + DESCRIPTOR_ID));
   }
 
   @Test

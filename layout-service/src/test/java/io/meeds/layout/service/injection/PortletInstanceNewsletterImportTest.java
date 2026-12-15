@@ -19,9 +19,7 @@
 package io.meeds.layout.service.injection;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -124,7 +122,7 @@ class PortletInstanceNewsletterImportTest {
 
     ArgumentCaptor<PortletInstance> updated = ArgumentCaptor.forClass(PortletInstance.class);
     verify(portletInstanceService).updatePortletInstance(updated.capture());
-    assertTrue(updated.getValue().getNewsletter());
+    assertEquals(Boolean.TRUE, updated.getValue().getNewsletter());
     assertEquals("5", settings.get(NEWSLETTER_SCOPE + DESCRIPTOR_ID));
     verify(portletInstanceService, never()).createPortletInstance(any());
   }
@@ -154,7 +152,7 @@ class PortletInstanceNewsletterImportTest {
 
     ArgumentCaptor<PortletInstance> created = ArgumentCaptor.forClass(PortletInstance.class);
     verify(portletInstanceService).createPortletInstance(created.capture());
-    assertTrue(created.getValue().getNewsletter());
+    assertEquals(Boolean.TRUE, created.getValue().getNewsletter());
     assertEquals("7", settings.get(IMPORT_SCOPE + DESCRIPTOR_ID));
     assertEquals("7", settings.get(NEWSLETTER_SCOPE + DESCRIPTOR_ID));
     verify(portletInstanceService, never()).updatePortletInstance(any());
@@ -173,7 +171,7 @@ class PortletInstanceNewsletterImportTest {
 
     ArgumentCaptor<PortletInstance> updated = ArgumentCaptor.forClass(PortletInstance.class);
     verify(portletInstanceService, times(1)).updatePortletInstance(updated.capture());
-    assertFalse(updated.getValue().getNewsletter());
+    assertEquals(Boolean.FALSE, updated.getValue().getNewsletter());
     verify(portletInstanceService, never()).createPortletInstance(any());
   }
 
@@ -196,7 +194,7 @@ class PortletInstanceNewsletterImportTest {
 
     ArgumentCaptor<PortletInstance> created = ArgumentCaptor.forClass(PortletInstance.class);
     verify(portletInstanceService).createPortletInstance(created.capture());
-    assertTrue(created.getValue().getNewsletter());
+    assertEquals(Boolean.TRUE, created.getValue().getNewsletter());
     assertEquals("9", settings.get(NEWSLETTER_SCOPE + DESCRIPTOR_ID));
   }
 
