@@ -1,0 +1,102 @@
+/**
+ * This file is part of the Meeds project (https://meeds.io/).
+ *
+ * Copyright (C) 2026 Meeds Association contact@meeds.io
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+ */
+package io.meeds.layout.plugin;
+
+import org.exoplatform.commons.exception.ObjectNotFoundException;
+
+import io.meeds.layout.model.EmailRendererSettingContext;
+
+/**
+ * What the newsletter module asks of an application placed on a newsletter's
+ * page. Each application contributes one, a non-final {@code @Service} of its
+ * own add-on that layout collects through the bridge
+ * ({@link io.meeds.layout.service.EmailRendererService}); the module reaches an
+ * application's content only through it, and transfers each call to the
+ * application's owning Service.
+ */
+public interface EmailRendererPlugin {
+
+  /**
+   * @return the application's content id, {@code <application>/<portlet>}
+   */
+  String getApplicationKey();
+
+  /**
+   * @return the CMS type a CMS-keyed application keys its settings by, unique
+   *         among the renderers; null for an application that keys none,
+   *         whose renderer implements none of the setting methods below and
+   *         is never asked for them
+   */
+  default String getSettingType() {
+    return null;
+  }
+
+  /**
+   * @return whether the application can be called now: the module calls
+   *         nothing else of a renderer that is not ready
+   */
+  default boolean isReady() {
+    return true;
+  }
+
+  /**
+   * A CMS-keyed application's
+   *
+   * @param  settingName a setting name a window carries
+   * @return             the page reference the setting is recorded under,
+   *                     null when no setting has that name
+   */
+  default String getSettingPageReference(String settingName) {
+    throw new UnsupportedOperationException(String.format("%s keys no setting", getApplicationKey()));
+  }
+
+  /**
+   * A CMS-keyed application's: creates a window's first setting, named the
+   * context's setting name, as the application's portlet does at its first
+   * render, the window's import preferences imported into it, recorded under
+   * the context's page reference
+   *
+   * @param  context                 the window, the new name and the acting
+   *                                   user
+   * @return                         the created setting's name
+   * @throws IllegalAccessException  when the owning Service refuses the user
+   * @throws ObjectNotFoundException when an object the import names is gone
+   */
+  default String createSetting(EmailRendererSettingContext context) throws IllegalAccessException, ObjectNotFoundException {
+    throw new UnsupportedOperationException(String.format("%s keys no setting", getApplicationKey()));
+  }
+
+  /**
+   * A CMS-keyed application's: copies a setting and its content onto a new
+   * setting, named the context's setting name, recorded under the context's
+   * page reference
+   *
+   * @param  sourceSettingName       the setting to copy
+   * @param  context                 the window the copy is for, the new name
+   *                                   and the acting user
+   * @return                         the copy's name
+   * @throws IllegalAccessException  when the user may not read the source
+   * @throws ObjectNotFoundException when the source does not exist
+   */
+  default String copySetting(String sourceSettingName,
+                             EmailRendererSettingContext context) throws IllegalAccessException, ObjectNotFoundException {
+    throw new UnsupportedOperationException(String.format("%s keys no setting", getApplicationKey()));
+  }
+
+}
