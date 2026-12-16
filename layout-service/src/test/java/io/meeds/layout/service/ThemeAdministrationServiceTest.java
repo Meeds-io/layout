@@ -307,30 +307,65 @@ public class ThemeAdministrationServiceTest {
   }
 
   @Test
-  public void aTextColorEqualToItsAutoDefaultIsStoredWhenAutoResolvesAnother() throws Exception {
+  public void aTextColorEqualToItsDefaultFollowsItWhateverAutoResolvesAsInTheDrawer() throws Exception {
     when(brandingService.getDefaultThemeStyle()).thenReturn(Map.of("topBarTextColor", "#20282C"));
-    ResolvedTheme resolved = new ResolvedTheme();
-    resolved.getLight().put("topBarTextColor", "#E6E9EB");
-    when(themeService.resolve(any(ThemePublication.class), any())).thenReturn(resolved);
 
     BrandingPublication publication = update(ThemePart.TOPBAR, ThemeVersion.BOTH, Map.of("topBarTextColor", "#20282c"), null);
 
     ThemePublication theme = publication.getThemes().get(0);
-    // Auto resolves another color than that default on this top bar: the color asked for is kept, in both versions
-    assertEquals(Map.of("primaryColor", "#111111", "topBarTextColor", "#20282c"), theme.getLight());
+    // the light value follows its default; the dark version, which stores the option, stores it
+    assertEquals(Map.of("primaryColor", "#111111"), theme.getLight());
     assertEquals("#20282c", theme.getDark().get("topBarTextColor"));
   }
 
   @Test
-  public void aTextColorEqualToItsAutoDefaultAndToTheResolvedColorStaysAuto() throws Exception {
-    when(brandingService.getDefaultThemeStyle()).thenReturn(Map.of("topBarTextColor", "#20282C"));
+  public void aLightTextColorEqualToItsCalculatedValueStaysAuto() throws Exception {
     ResolvedTheme resolved = new ResolvedTheme();
-    resolved.getLight().put("topBarTextColor", "#20282C");
+    resolved.getLight().put("topBarTextColor", "#E6E9EB");
     when(themeService.resolve(any(ThemePublication.class), any())).thenReturn(resolved);
 
-    BrandingPublication publication = update(ThemePart.TOPBAR, ThemeVersion.LIGHT, Map.of("topBarTextColor", "#20282c"), null);
+    BrandingPublication publication = update(ThemePart.TOPBAR, ThemeVersion.LIGHT, Map.of("topBarTextColor", "#e6e9eb"), null);
 
     assertEquals(Map.of("primaryColor", "#111111"), publication.getThemes().get(0).getLight());
+  }
+
+  @Test
+  public void aLightIconColorEqualToItsCalculatedValueIsStoredAsInTheDrawer() throws Exception {
+    // the light drawer shows its default for an icon color, not its calculated value
+    BrandingPublication publication = update(ThemePart.TOPBAR, ThemeVersion.LIGHT, Map.of("topBarIconColor", "#e6e9eb"), null);
+
+    assertEquals(Map.of("primaryColor", "#111111", "topBarIconColor", "#e6e9eb"), publication.getThemes().get(0).getLight());
+    verify(themeService, never()).resolve(any(ThemePublication.class), any());
+  }
+
+  @Test
+  public void aDarkValueEqualToTheLightOneFollowsItOutsideTheCalculatedColors() throws Exception {
+    BrandingPublication publication = update(ThemePart.PAGE_AND_APPS, ThemeVersion.BOTH, Map.of("appBackgroundColor", "#FAFAFA"), null);
+
+    ThemePublication theme = publication.getThemes().get(0);
+    assertEquals("#FAFAFA", theme.getLight().get("appBackgroundColor"));
+    assertFalse(theme.getDark().containsKey("appBackgroundColor"), theme.getDark().toString());
+  }
+
+  @Test
+  public void aDarkValueEqualToTheConfiguredDarkOneFollowsIt() throws Exception {
+    when(themeService.getConfiguredSettings(night)).thenReturn(new ThemeSettings(new HashMap<>(),
+                                                                                 new HashMap<>(Map.of("appBorderColor", "#DDDDDD")),
+                                                                                 new HashMap<>(Map.of("appBorderColor", "#333333"))));
+
+    BrandingPublication publication = update(ThemePart.PAGE_AND_APPS, ThemeVersion.DARK, Map.of("appBorderColor", "#333333"), null);
+
+    assertFalse(publication.getThemes().get(0).getDark().containsKey("appBorderColor"));
+  }
+
+  @Test
+  public void aNeutralValueOverNothingSetIsNotStored() throws Exception {
+    BrandingPublication publication = update(ThemePart.PAGE_AND_APPS,
+                                             ThemeVersion.LIGHT,
+                                             Map.of("pageBackgroundRepeat", "no-repeat", "appBackgroundRepeat", "repeat"),
+                                             null);
+
+    assertEquals(Map.of("primaryColor", "#111111", "appBackgroundRepeat", "repeat"), publication.getThemes().get(0).getLight());
   }
 
   @Test
@@ -374,14 +409,26 @@ public class ThemeAdministrationServiceTest {
   }
 
   @Test
-  public void aSharedValueSentBackAsReadIsNotStored() throws Exception {
+  public void aSharedValueWithNoDefaultIsStoredWhateverItResolvesToAsInTheDrawer() throws Exception {
     ResolvedTheme resolved = new ResolvedTheme();
     resolved.getLight().put("topBarTextFontSize", "16px");
-    when(themeService.resolve(any(ThemePublication.class), any())).thenReturn(resolved);
+    lenient().when(themeService.resolve(any(ThemePublication.class), any())).thenReturn(resolved);
 
     BrandingPublication publication = update(ThemePart.TOPBAR, ThemeVersion.LIGHT, Map.of("topBarTextFontSize", "16px"), null);
 
-    assertEquals(Map.of("fontFamily", "Lato"), publication.getThemes().get(0).getShared());
+    assertEquals(Map.of("fontFamily", "Lato", "topBarTextFontSize", "16px"), publication.getThemes().get(0).getShared());
+  }
+
+  @Test
+  public void theFirstConfiguredValueIsTheDefaultEvenBlank() throws Exception {
+    when(brandingService.getDefaultThemeStyle()).thenReturn(Map.of("topBarTextFontSize", "16px"));
+    when(themeService.getConfiguredSettings(night)).thenReturn(new ThemeSettings(new HashMap<>(Map.of("topBarTextFontSize", "")),
+                                                                                 new HashMap<>(),
+                                                                                 new HashMap<>()));
+
+    BrandingPublication publication = update(ThemePart.TOPBAR, ThemeVersion.LIGHT, Map.of("topBarTextFontSize", "16px"), null);
+
+    assertEquals("16px", publication.getThemes().get(0).getShared().get("topBarTextFontSize"));
   }
 
   @Test

@@ -34,6 +34,7 @@ import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -161,6 +162,35 @@ public class ThemeAdministrationService {
   /** The values the Theme Edition's drawer never stores, whatever the option. */
   private static final Set<String> NEVER_STORED         = Set.of("none", "initial");
 
+  /** The values a drawer writes for a setting nobody set. */
+  private static final Set<String> NEUTRAL_VALUES       = Set.of("unset", "no-repeat");
+
+  /** The colors a drawer shows with their calculated value. */
+  private static final Set<String> DISPLAYED_COLORS     = Set.of("primaryColor",
+                                                                 "secondaryColor",
+                                                                 "pageBackgroundColor",
+                                                                 "topBarBackgroundColor",
+                                                                 "topBarTextColor",
+                                                                 "topBarIconColor",
+                                                                 "sideBarBackgroundColor",
+                                                                 "sideBarTextColor",
+                                                                 "sideBarTextSubtitleColor",
+                                                                 "sideBarIconColor",
+                                                                 "drawerBackgroundColor",
+                                                                 "drawerTextTitleColor",
+                                                                 "drawerTextHeaderColor",
+                                                                 "drawerTextColor",
+                                                                 "drawerTextSubtitleColor",
+                                                                 "drawerIconColor",
+                                                                 "appTextTitleColor",
+                                                                 "appTextHeaderColor",
+                                                                 "appTextColor",
+                                                                 "appTextSubtitleColor",
+                                                                 "appIconColor");
+
+  /** The text colors among them, which the light version's drawer also shows calculated. */
+  private static final Pattern     TEXT_COLOR           = Pattern.compile("Text(Title|Header|Subtitle)?Color$");
+
   /** The brand colors whose dark version is calculated from the light one. */
   private static final Set<String> BRAND_COLORS         = Set.of("primaryColor", "secondaryColor");
 
@@ -274,14 +304,17 @@ public class ThemeAdministrationService {
    * (Automatic, Auto, the light value, a configured value or a default).
    * Every other value keeps what is stored: an Automatic or Auto one,
    * which is not stored, is resolved again from the values it depends on.
-   * A value set for an option the version does not store is left out when
-   * the theme, the rest of the call applied, resolves that option to it
-   * anyway: it keeps following what it is calculated from (Automatic, Auto,
-   * the light value, a configured value or a default). As in the drawer, a
-   * light or shared value equal to its default follows that default, and
-   * none, initial and the built-in page background while no other page
-   * background is configured are not stored; unlike the drawer, a text or
-   * icon color equal to a platform default that reads as Auto is no default.
+   * Each value is stored as the Theme Edition's drawer stores it: none and
+   * initial are not; for an option the version does not store, neither a
+   * value equal to the one the drawer starts from (for a color it shows
+   * calculated, the calculated value with the rest of the call applied;
+   * otherwise the configured or default value, and in the dark version the
+   * light one) nor a neutral unset or no-repeat over a value nobody set; nor
+   * the built-in page background while the default page background is unset
+   * or the same; and a light or shared value equal to its default follows
+   * that default. A value left out takes again what the theme resolves
+   * without it (Automatic, Auto, the light value, a configured value or a
+   * default).
    * The theme may also be renamed, the Default Theme excepted, and made the
    * theme in use.
    *
@@ -332,30 +365,40 @@ public class ThemeAdministrationService {
       Map<String, String> shared = new HashMap<>(stored.getShared());
       Map<String, String> light = new HashMap<>(stored.getLight());
       Map<String, String> dark = new HashMap<>(stored.getDark());
-      Map<String, String> defaults = defaultsOf(storedTheme);
-      String lightPageDefault = defaults.get(ThemeOptions.PAGE_BACKGROUND_COLOR);
-      String darkPageDefault = darkPageBackgroundDefault(storedTheme);
       resets.forEach(option -> remove(option, effectiveVersion, shared, light, dark));
-      Set<String> sharedUnstored = new HashSet<>();
-      Set<String> lightUnstored = new HashSet<>();
-      Set<String> darkUnstored = new HashSet<>();
       changes.forEach((option, value) -> {
         if (ThemeVariables.isShared(option)) {
-          setChange(shared, stored.getShared(), option, value, defaults.get(option), lightPageDefault, sharedUnstored);
+          shared.put(option, value);
         } else {
           if (effectiveVersion.isLight()) {
-            setChange(light, stored.getLight(), option, value, defaults.get(option), lightPageDefault, lightUnstored);
+            light.put(option, value);
           }
           if (effectiveVersion.isDark()) {
-            setChange(dark, stored.getDark(), option, value, null, darkPageDefault, darkUnstored);
+            dark.put(option, value);
           }
         }
       });
-      // a value the version did not store is left out when the theme, the rest of the call applied, resolves it the same
-      ThemeSettings edited = new ThemeSettings(shared, light, dark);
-      leaveOutResolved(id, stored, edited, shared, sharedUnstored, false, username);
-      leaveOutResolved(id, stored, edited, light, lightUnstored, false, username);
-      leaveOutResolved(id, stored, edited, dark, darkUnstored, true, username);
+      // each value is then kept only when the Theme Edition's drawer would store it, the rest of the call applied
+      DrawerInputs inputs = new DrawerInputs(id,
+                                             stored,
+                                             new ThemeSettings(shared, light, dark),
+                                             configuredOf(storedTheme),
+                                             new HashMap<>(brandingService.getDefaultThemeStyle()),
+                                             username);
+      ThemeVersion sharedVersion = effectiveVersion.isLight() ? ThemeVersion.LIGHT : ThemeVersion.DARK;
+      for (Map.Entry<String, String> change : changes.entrySet()) {
+        String option = change.getKey();
+        if (ThemeVariables.isShared(option)) {
+          keepAsTheDrawer(inputs, sharedVersion, true, option, change.getValue());
+        } else {
+          if (effectiveVersion.isLight()) {
+            keepAsTheDrawer(inputs, ThemeVersion.LIGHT, false, option, change.getValue());
+          }
+          if (effectiveVersion.isDark()) {
+            keepAsTheDrawer(inputs, ThemeVersion.DARK, false, option, change.getValue());
+          }
+        }
+      }
       ThemePublication theme = new ThemePublication(id, null, newName, shared, light, dark, null);
       return new BrandingPublication(stateVersion,
                                      null,
@@ -593,81 +636,118 @@ public class ThemeAdministrationService {
   }
 
   /**
-   * The defaults a light or shared value follows when it is not stored, as
-   * the Theme Edition's drawer reads them: the theme's configured shared
-   * values, then its configured light ones, then the platform's default
-   * style, a blank value being no default. Unlike the drawer, a platform
-   * default text or icon color that reads as Auto is no default here: Auto
-   * may resolve to another color than that default, so a value equal to it
-   * is kept, unless the version does not store the option and the theme,
-   * the rest of the call applied, resolves it to that color anyway.
+   * The theme's configured values, as the Theme Edition's drawer reads them:
+   * empty maps when none is configured, and no configuration name.
    */
-  private Map<String, String> defaultsOf(Theme theme) {
-    Map<String, String> defaults = new HashMap<>(brandingService.getDefaultThemeStyle());
-    defaults.entrySet()
-            .removeIf(entry -> StringUtils.isBlank(entry.getValue())
-                               || (ThemeValueResolver.isTextKey(entry.getKey()) && !isChosenDefault(entry.getValue())));
+  private ThemeSettings configuredOf(Theme theme) {
     ThemeSettings configured = themeService.getConfiguredSettings(theme);
-    if (configured != null) {
-      defaults.putAll(configured.getLight());
-      defaults.putAll(configured.getShared());
-      defaults.remove(ThemeService.CONFIG_NAME_KEY);
-      defaults.values().removeIf(StringUtils::isBlank);
-    }
-    return defaults;
+    Map<String, String> configuredShared = copyOf(configured == null ? null : configured.getShared());
+    configuredShared.remove(ThemeService.CONFIG_NAME_KEY);
+    return new ThemeSettings(configuredShared,
+                             copyOf(configured == null ? null : configured.getLight()),
+                             copyOf(configured == null ? null : configured.getDark()));
+  }
+
+  private static Map<String, String> copyOf(Map<String, String> values) {
+    return values == null ? new HashMap<>() : new HashMap<>(values);
   }
 
   /**
-   * Sets a value as the Theme Edition's drawer stores it: a value the drawer
-   * never stores, or a light or shared value equal to its default, is
-   * removed, so that it follows what the theme resolves without it; any
-   * other is put, and named among the unstored ones when the version did not
-   * store the option.
+   * Keeps a value the call put only when the Theme Edition's drawer would
+   * store it (social's ThemeSettingsMapper.js fromEditorResult): not none
+   * nor initial; not, when the map does not store the option, a value equal
+   * to the one the drawer starts from in a version, nor a neutral unset or
+   * no-repeat over a value nobody set; not the built-in page background while
+   * the default page background is unset or the same; and, in the shared map
+   * or the light version, not a value equal to its default.
    */
-  private static void setChange(Map<String, String> values, // NOSONAR the drawer's inputs
-                                Map<String, String> storedValues,
-                                String option,
-                                String value,
-                                String defaultValue,
-                                String pageBackgroundDefault,
-                                Set<String> unstored) {
-    if (isNeverStored(option, value, pageBackgroundDefault) || defaultValue != null && sameValue(value, defaultValue)) {
+  private void keepAsTheDrawer(DrawerInputs inputs,
+                               ThemeVersion version,
+                               boolean sharedMap,
+                               String option,
+                               String value) throws IllegalAccessException, ObjectNotFoundException {
+    Map<String, String> values = sharedMap ? inputs.edited().getShared() : mapOf(inputs.edited(), version);
+    Map<String, String> storedValues = sharedMap ? inputs.stored().getShared() : mapOf(inputs.stored(), version);
+    String normalized = value.trim().toLowerCase(Locale.ROOT);
+    String defaultValue = defaultOf(inputs, version, option);
+    boolean leftOut = NEVER_STORED.contains(normalized)
+                      || isBuiltInPageBackground(option, value, defaultValue)
+                      || (sharedMap || !version.isDark()) && sameValue(value, defaultValue);
+    if (!leftOut && !storedValues.containsKey(option)) {
+      String baseline = baseline(inputs, values, version, sharedMap, option);
+      leftOut = !sharedMap && sameValue(value, baseline) || isUnset(baseline) && NEUTRAL_VALUES.contains(normalized);
+    }
+    if (leftOut) {
       values.remove(option);
-    } else {
-      values.put(option, value);
-      if (!storedValues.containsKey(option)) {
-        unstored.add(option);
+    }
+  }
+
+  /**
+   * The value the drawer of a version starts from for an option the map does
+   * not store: the value the theme service calculates, the rest of the call
+   * applied, for a color the drawer shows calculated (in the dark version, and
+   * the text colors of the light one) when nothing is configured for it;
+   * otherwise the platform default, under the shared, the light and, for the
+   * dark version, the dark values, the last one set winning, as the drawer
+   * merges them.
+   */
+  private String baseline(DrawerInputs inputs,
+                          Map<String, String> values,
+                          ThemeVersion version,
+                          boolean sharedMap,
+                          String option) throws IllegalAccessException, ObjectNotFoundException {
+    boolean dark = version.isDark();
+    ThemeSettings configured = inputs.configured();
+    if (DISPLAYED_COLORS.contains(option) && !mapOf(configured, version).containsKey(option)
+        && (dark || TEXT_COLOR.matcher(option).find())) {
+      String resolved = resolvedWithout(inputs, values, option, dark);
+      if (StringUtils.isNotEmpty(resolved)) {
+        return resolved;
       }
     }
+    List<Map<String, String>> layers = new ArrayList<>();
+    layers.add(inputs.defaults());
+    layers.add(configured.getShared());
+    if (!sharedMap) {
+      layers.add(inputs.edited().getShared());
+    }
+    layers.add(configured.getLight());
+    if (dark) {
+      layers.add(inputs.edited().getLight());
+      layers.add(configured.getDark());
+    }
+    String baseline = null;
+    for (Map<String, String> layer : layers) {
+      if (layer.containsKey(option)) {
+        baseline = layer.get(option);
+      }
+    }
+    return baseline;
   }
 
   /**
-   * Leaves out each value the version did not store that the theme, the rest
-   * of the call applied, resolves the same without it, so that it keeps
-   * following what it is calculated from: a background, or the light value,
-   * the same call moves is taken into account.
+   * The value the theme service resolves for an option of a version with the
+   * rest of the call applied and that option left out of the map.
    */
-  private void leaveOutResolved(long id,
-                                ThemeSettings stored,
-                                ThemeSettings edited,
-                                Map<String, String> values,
-                                Set<String> unstored,
-                                boolean darkVersion,
-                                String username) throws IllegalAccessException, ObjectNotFoundException {
-    for (String option : unstored) {
-      String value = values.remove(option);
-      ThemePublication preview = new ThemePublication(id,
+  private String resolvedWithout(DrawerInputs inputs,
+                                 Map<String, String> values,
+                                 String option,
+                                 boolean dark) throws IllegalAccessException, ObjectNotFoundException {
+    String value = values.remove(option);
+    try {
+      ThemeSettings stored = inputs.stored();
+      ThemeSettings edited = inputs.edited();
+      ThemePublication preview = new ThemePublication(inputs.id(),
                                                       null,
                                                       null,
                                                       previewOf(edited.getShared(), stored.getShared()),
                                                       previewOf(edited.getLight(), stored.getLight()),
                                                       previewOf(edited.getDark(), stored.getDark()),
                                                       null);
-      ResolvedTheme resolved = themeService.resolve(preview, username);
-      String resolvedValue = (darkVersion ? resolved.getDark() : resolved.getLight()).get(option);
-      if (!sameValue(value, resolvedValue)) {
-        values.put(option, value);
-      }
+      ResolvedTheme resolved = themeService.resolve(preview, inputs.username());
+      return (dark ? resolved.getDark() : resolved.getLight()).get(option);
+    } finally {
+      values.put(option, value);
     }
   }
 
@@ -686,31 +766,33 @@ public class ThemeAdministrationService {
   }
 
   /**
-   * A value the Theme Edition's drawer never stores: none, initial, and the
-   * built-in page background while no other page background is configured
+   * The default the drawer compares a value with: the configured shared
+   * value, else the configured one of the version, else the platform's,
+   * the first one set, even blank.
    */
-  private static boolean isNeverStored(String option, String value, String pageBackgroundDefault) {
-    return NEVER_STORED.contains(value.trim().toLowerCase(Locale.ROOT))
-           || ThemeOptions.PAGE_BACKGROUND_COLOR.equals(option)
-              && ThemeColorCalculator.sameColor(value, ThemeColorCalculator.LIGHT_PAGE_BACKGROUND)
-              && (pageBackgroundDefault == null
-                  || ThemeColorCalculator.sameColor(pageBackgroundDefault, ThemeColorCalculator.LIGHT_PAGE_BACKGROUND));
+  private static String defaultOf(DrawerInputs inputs, ThemeVersion version, String option) {
+    ThemeSettings configured = inputs.configured();
+    return ObjectUtils.firstNonNull(configured.getShared().get(option),
+                                    mapOf(configured, version).get(option),
+                                    inputs.defaults().get(option));
   }
 
   /**
-   * @param  theme a theme
-   * @return       the page background its dark version defaults to, as the
-   *               drawer reads it: the configured one, else the platform's,
-   *               null when none is set
+   * The built-in page background, which the drawer never stores while the
+   * default page background is unset or the same.
    */
-  private String darkPageBackgroundDefault(Theme theme) {
-    ThemeSettings configured = themeService.getConfiguredSettings(theme);
-    String configuredDark = configured == null || configured.getDark() == null ? null
-                                                                                 : configured.getDark()
-                                                                                             .get(ThemeOptions.PAGE_BACKGROUND_COLOR);
-    return StringUtils.isNotBlank(configuredDark) ? configuredDark
-                                                  : StringUtils.trimToNull(brandingService.getDefaultThemeStyle()
-                                                                                          .get(ThemeOptions.PAGE_BACKGROUND_COLOR));
+  private static boolean isBuiltInPageBackground(String option, String value, String defaultValue) {
+    return ThemeOptions.PAGE_BACKGROUND_COLOR.equals(option)
+           && ThemeColorCalculator.sameColor(value, ThemeColorCalculator.LIGHT_PAGE_BACKGROUND)
+           && (defaultValue == null || ThemeColorCalculator.sameColor(defaultValue, ThemeColorCalculator.LIGHT_PAGE_BACKGROUND));
+  }
+
+  private static boolean isUnset(String value) {
+    return value == null || value.isEmpty() || "initial".equals(value);
+  }
+
+  private static Map<String, String> mapOf(ThemeSettings settings, ThemeVersion version) {
+    return version.isDark() ? settings.getDark() : settings.getLight();
   }
 
   private static boolean sameValue(String value, String other) {
@@ -772,6 +854,15 @@ public class ThemeAdministrationService {
    * What a publication writes: whether it is published once more on a
    * conflict, and what its failures are answered
    */
+  /** What the Theme Edition's drawer decides a value of a call with. */
+  private record DrawerInputs(long id,
+                              ThemeSettings stored,
+                              ThemeSettings edited,
+                              ThemeSettings configured,
+                              Map<String, String> defaults,
+                              String username) {
+  }
+
   private enum Write {
     /** A theme write. */
     THEME(true, THEME_NOT_SAVED, THEMES_CHANGED),
