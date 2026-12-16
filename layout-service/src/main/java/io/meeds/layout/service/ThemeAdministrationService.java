@@ -312,7 +312,8 @@ public class ThemeAdministrationService {
    * value equal to the one the drawer starts from (for a color it shows
    * calculated, the calculated value with the rest of the call applied;
    * otherwise the configured or default value, and in the dark version the
-   * configured dark value, else the light one) nor a neutral unset or no-repeat over a value nobody set; nor
+   * configured dark value, else the light one) nor a neutral unset or
+   * no-repeat over a value nobody set; nor
    * the built-in page background while the default page background is unset
    * or the same; and a light or shared value equal to its default follows
    * that default. A value left out takes again what the theme resolves
@@ -320,8 +321,12 @@ public class ThemeAdministrationService {
    * default). The calculated values compared are those of the call's result,
    * the values the others depend on decided first, where the drawer keeps the
    * ones it opened with; none, initial, unset and no-repeat are recognised
-   * whatever their case and surrounding spaces, where the drawer matches them
-   * exactly.
+   * whatever their case and surrounding spaces where the option's own check
+   * accepts them, where the drawer matches them exactly. With both, the app
+   * background, border, title and header background colours and a gradient
+   * background image set the light version, which the dark one follows unless it stores the option or configures
+   * another value; and an option the drawer saves only with its group is
+   * stored alone.
    * The theme may also be renamed, the Default Theme excepted, and made the
    * theme in use.
    *

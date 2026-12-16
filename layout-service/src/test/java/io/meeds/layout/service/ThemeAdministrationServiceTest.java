@@ -379,6 +379,28 @@ public class ThemeAdministrationServiceTest {
   }
 
   @Test
+  public void anUnsetValueOverNothingSetIsNotStored() throws Exception {
+    BrandingPublication publication = update(ThemePart.TOPBAR,
+                                             ThemeVersion.LIGHT,
+                                             Map.of("topBarBackgroundRepeat", "unset"),
+                                             null);
+
+    assertEquals(Map.of("primaryColor", "#111111"), publication.getThemes().get(0).getLight());
+  }
+
+  @Test
+  public void aNeutralValueOverAnInitialStartingValueIsNotStored() throws Exception {
+    when(brandingService.getDefaultThemeStyle()).thenReturn(Map.of("topBarBackgroundRepeat", "initial"));
+
+    BrandingPublication publication = update(ThemePart.TOPBAR,
+                                             ThemeVersion.DARK,
+                                             Map.of("topBarBackgroundRepeat", "no-repeat"),
+                                             null);
+
+    assertEquals(Map.of("secondaryColor", "#999999", "topBarTextColor", "#eeeeee"), publication.getThemes().get(0).getDark());
+  }
+
+  @Test
   public void aNeutralValueOverAValueSetIsStored() throws Exception {
     night = theme(2, "Night", ThemeOrigin.UI, Map.of(), Map.of("topBarBackgroundRepeat", "repeat"), Map.of());
     when(themeService.getTheme(2)).thenReturn(night);

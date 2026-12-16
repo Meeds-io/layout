@@ -24,7 +24,10 @@ import org.apache.commons.lang3.StringUtils;
 
 /**
  * The version of a theme a change applies to: the light one, the dark one,
- * or both with the same value. The settings both versions share (font, text
+ * or both with the same value; for the app background, border, title and
+ * header background colours and a gradient background image, both sets the
+ * light version, which the dark one follows unless it stores the option or
+ * configures another value. The settings both versions share (font, text
  * sizes, layout) are written once, whatever the version.
  */
 public enum ThemeVersion {
