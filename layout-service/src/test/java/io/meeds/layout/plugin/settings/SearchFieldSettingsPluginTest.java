@@ -1,0 +1,209 @@
+/**
+ * This file is part of the Meeds project (https://meeds.io/).
+ *
+ * Copyright (C) 2020 - 2026 Meeds Association contact@meeds.io
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+ */
+package io.meeds.layout.plugin.settings;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.LongStream;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.portal.config.UserACL;
+import org.exoplatform.services.resources.LocaleConfig;
+import org.exoplatform.services.resources.LocaleConfigService;
+import org.exoplatform.services.security.Identity;
+import org.exoplatform.social.core.search.SearchConnector;
+import org.exoplatform.social.core.search.SearchService;
+import org.exoplatform.social.core.space.model.Space;
+import org.exoplatform.social.core.space.spi.SpaceService;
+
+import io.meeds.layout.model.ApplicationSettingsContext;
+import io.meeds.layout.service.ApplicationSettingsService;
+import io.meeds.social.cms.service.CMSService;
+import io.meeds.social.search.model.SearchFieldSettings;
+
+@ExtendWith(MockitoExtension.class)
+class SearchFieldSettingsPluginTest {
+
+  private static final String        USERNAME = "mary";
+
+  private static final String        PAGE     = "portal::classic::home";
+
+  @Mock
+  private CMSService                 cmsService;
+
+  @Mock
+  private UserACL                    userAcl;
+
+  @Mock
+  private LocaleConfigService        localeConfigService;
+
+  @Mock
+  private ApplicationSettingsService applicationSettingsService;
+
+  @Mock
+  private SpaceService               spaceService;
+
+  @Mock
+  private SearchService              searchService;
+
+  @InjectMocks
+  private SearchFieldSettingsPlugin  plugin;
+
+  @BeforeEach
+  void setUp() {
+    LocaleConfig english = localeConfig(Locale.ENGLISH);
+    LocaleConfig brazilian = localeConfig(Locale.of("pt", "BR"));
+    lenient().when(localeConfigService.getLocalConfigs()).thenReturn(List.of(english, brazilian));
+    lenient().when(localeConfigService.getDefaultLocaleConfig()).thenReturn(english);
+    Identity identity = new Identity(USERNAME);
+    lenient().when(userAcl.getUserIdentity(USERNAME)).thenReturn(identity);
+    lenient().when(cmsService.hasEditPermission(identity, PAGE, 0)).thenReturn(true);
+    Space own = new Space();
+    Space other = new Space();
+    other.setId("6");
+    lenient().when(spaceService.getSpaceById(5L)).thenReturn(own);
+    lenient().when(spaceService.getSpaceById(6L)).thenReturn(other);
+    lenient().when(spaceService.isMember(own, USERNAME)).thenReturn(true);
+    SearchConnector connector = mock(SearchConnector.class);
+    lenient().when(connector.getName()).thenReturn("news");
+    lenient().when(searchService.getEnabledConnectors(USERNAME)).thenReturn(Set.of(connector));
+  }
+
+  @Test
+  void registersItselfForItsPortlet() {
+    plugin.init();
+    verify(applicationSettingsService).addPlugin(plugin);
+    assertEquals("SearchField", plugin.getPortletName());
+    assertEquals(plugin.read(context(null)).keySet(), ((Map<?, ?>) plugin.getSettingsSchema().get("properties")).keySet());
+  }
+
+  @Test
+  void readsTheDefaultSettingsWhenNone() {
+    assertEquals(Map.of("space_ids", List.of(), "content_types", List.of(), "placeholder", Map.of(), "show_filter_icon", true),
+                 plugin.read(context(null)));
+  }
+
+  @Test
+  void refusesWhatTheDrawerDoesNotOffer() {
+    ApplicationSettingsContext context = context(null);
+    assertRefused(context, Map.of("title", "x"), "title");
+    assertRefused(context, Map.of("space_ids", "5"), "space_ids");
+    assertRefused(context, Map.of("space_ids", List.of(0)), "space_ids");
+    assertRefused(context, Map.of("space_ids", List.of(5, 5L)), "space_ids");
+    assertRefused(context, Map.of("space_ids", LongStream.rangeClosed(1, 101).boxed().toList()), "space_ids");
+    assertRefused(context, Map.of("content_types", List.of("unknown")), "content_types");
+    assertRefused(context, Map.of("placeholder", Map.of("pt-BR", "Buscar")), "placeholder");
+    assertRefused(context, Map.of("placeholder", Map.of("de", "Suche", "en", "Search")), "placeholder");
+    assertRefused(context, Map.of("placeholder", Map.of("en", "x".repeat(256))), "placeholder");
+    assertRefused(context, Map.of("show_filter_icon", 1), "show_filter_icon");
+  }
+
+  @Test
+  void aSpaceTheUserIsNotMemberOfIsAnsweredAsMissing() {
+    for (int spaceId : List.of(6, 7)) {
+      assertEquals("does not exist: space",
+                   assertThrows(ObjectNotFoundException.class,
+                                () -> plugin.validate(context(null), Map.of("space_ids", List.of(spaceId)))).getMessage());
+    }
+  }
+
+  @Test
+  void settingsSentBackUnchangedWriteNothing() throws Exception {
+    // A space the user left, a content type and a language since removed
+    ApplicationSettingsContext context = context("{\"spaceIds\":[6],\"contentTypes\":[\"old\"],\"placeholder\":{\"de\":\"Suche\"}}");
+    Map<String, Object> settings = plugin.read(context);
+    plugin.validate(context, settings);
+    plugin.apply(context, settings);
+    verify(applicationSettingsService, never()).updatePreferences(any(), any());
+  }
+
+  @Test
+  void changesOnlyTheGivenOptions() throws Exception {
+    Map<String, String> preferences = applied(context("{\"spaceIds\":[6],\"placeholder\":{\"en\":\"Find\"},\"showFilterIcon\":false}"),
+                                              Map.of("space_ids", List.of(6, 5), "content_types", List.of("news")));
+    assertEquals(Map.of("settings", preferences.get("settings")), preferences);
+    assertEquals(new SearchFieldSettings(List.of(6L, 5L), List.of("news"), Map.of("en", "Find"), false),
+                 SearchFieldSettings.parse(preferences.get("settings")));
+  }
+
+  @Test
+  void emptyValuesRestoreTheDefaultOnes() throws Exception {
+    Map<String, String> preferences = applied(context("{\"spaceIds\":[6],\"contentTypes\":[\"news\"],\"placeholder\":{\"en\":\"Find\"}}"),
+                                              Map.of("space_ids", List.of(), "content_types", List.of(), "placeholder", Map.of()));
+    assertEquals(SearchFieldSettings.parse(null), SearchFieldSettings.parse(preferences.get("settings")));
+  }
+
+  @Test
+  void onlyTheEditorsOfThePageConfigure() throws Exception {
+    ApplicationSettingsContext context = context(null);
+    context.setPageReference("portal::classic::other");
+    assertThrows(IllegalAccessException.class, () -> plugin.validate(context, Map.of("show_filter_icon", false)));
+    assertThrows(IllegalAccessException.class, () -> plugin.apply(context, Map.of("show_filter_icon", false)));
+    verify(applicationSettingsService, never()).updatePreferences(any(), any());
+  }
+
+  private void assertRefused(ApplicationSettingsContext context, Map<String, Object> settings, String option) {
+    assertEquals("value is not accepted for " + option,
+                 assertThrows(IllegalArgumentException.class, () -> plugin.validate(context, settings)).getMessage());
+  }
+
+  @SuppressWarnings("unchecked")
+  private Map<String, String> applied(ApplicationSettingsContext context, Map<String, Object> settings) throws Exception {
+    plugin.validate(context, settings);
+    plugin.apply(context, settings);
+    ArgumentCaptor<Map<String, String>> preferences = ArgumentCaptor.forClass(Map.class);
+    verify(applicationSettingsService).updatePreferences(eq(context), preferences.capture());
+    return preferences.getValue();
+  }
+
+  private ApplicationSettingsContext context(String settings) {
+    ApplicationSettingsContext context = new ApplicationSettingsContext();
+    context.setPreferences(settings == null ? Map.of() : Map.of("settings", settings, "name", "Untitled-1"));
+    context.setPageReference(PAGE);
+    context.setUsername(USERNAME);
+    return context;
+  }
+
+  private LocaleConfig localeConfig(Locale locale) {
+    LocaleConfig config = mock(LocaleConfig.class);
+    lenient().when(config.getLocale()).thenReturn(locale);
+    return config;
+  }
+
+}

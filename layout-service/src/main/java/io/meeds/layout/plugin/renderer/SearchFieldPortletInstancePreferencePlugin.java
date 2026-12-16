@@ -29,4 +29,9 @@ public class SearchFieldPortletInstancePreferencePlugin extends SettingNamePortl
     return "SearchField";
   }
 
+  @Override
+  protected boolean isNameKeptInDraft() {
+    return true;
+  }
+
 }

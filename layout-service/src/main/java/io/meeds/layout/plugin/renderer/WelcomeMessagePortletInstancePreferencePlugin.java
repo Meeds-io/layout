@@ -29,4 +29,9 @@ public class WelcomeMessagePortletInstancePreferencePlugin extends SettingNamePo
     return "WelcomeMessage";
   }
 
+  @Override
+  protected boolean isNameKeptInDraft() {
+    return true;
+  }
+
 }

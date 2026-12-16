@@ -47,10 +47,24 @@ public abstract class SettingNamePortletInstancePreferencePlugin implements Port
     if (preferences == null) {
       return Collections.emptyList();
     }
+    boolean keepName = isNameKeptInDraft() && isDraft(portletInstanceContext);
     return StreamSupport.stream(preferences.spliterator(), false)
-                        .filter(p -> !StringUtils.equals(SETTING_PREFERENCE_NAME, p.getName()))
+                        .filter(p -> keepName || !StringUtils.equals(SETTING_PREFERENCE_NAME, p.getName()))
                         .map(p -> new PortletInstancePreference(p.getName(), p.getValue()))
                         .toList();
+  }
+
+  /**
+   * @return whether a draft, which is published back over the same window,
+   *         keeps the name, and with it what users recorded on the window
+   */
+  protected boolean isNameKeptInDraft() {
+    return false;
+  }
+
+  private boolean isDraft(PortletInstanceContext context) {
+    return context != null && context.getProperties() != null
+        && Boolean.parseBoolean(context.getProperties().get(PortletInstanceContext.DRAFT_PROPERTY));
   }
 
 }
