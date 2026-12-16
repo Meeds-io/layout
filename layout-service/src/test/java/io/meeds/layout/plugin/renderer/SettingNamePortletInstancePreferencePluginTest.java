@@ -22,6 +22,7 @@ package io.meeds.layout.plugin.renderer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -40,6 +41,7 @@ import io.meeds.layout.plugin.PortletInstancePreferencePlugin;
 @SpringBootTest(classes = {
   WelcomeMessagePortletInstancePreferencePlugin.class,
   SearchFieldPortletInstancePreferencePlugin.class,
+  SpaceDirectoryPortletInstancePreferencePlugin.class,
 })
 class SettingNamePortletInstancePreferencePluginTest {
 
@@ -48,26 +50,41 @@ class SettingNamePortletInstancePreferencePluginTest {
 
   @Test
   void pluginsAreRegisteredForTheirPortlet() {
-    assertEquals(List.of("SearchField", "WelcomeMessage"),
+    assertEquals(List.of("SearchField", "SpacesList", "WelcomeMessage"),
                  plugins.stream().map(PortletInstancePreferencePlugin::getPortletName).sorted().toList());
   }
 
   @Test
   void copyKeepsTheSettingsWithoutTheSettingName() {
-    Portlet preferences = new Portlet(Map.of("name",
-                                             new Preference("name", "Untitled-1", false),
-                                             "settings",
-                                             new Preference("settings", "{}", false)));
-    plugins.forEach(plugin -> assertEquals(Map.of("settings", "{}"),
-                                           plugin.generatePreferences(null, preferences, new PortletInstanceContext())
-                                                 .stream()
-                                                 .collect(Collectors.toMap(PortletInstancePreference::getName,
-                                                                           PortletInstancePreference::getValue))));
+    List<PortletInstanceContext> copies = Arrays.asList(null,
+                                                        new PortletInstanceContext(false, null),
+                                                        new PortletInstanceContext(true, null),
+                                                        new PortletInstanceContext(true, Map.of()),
+                                                        new PortletInstanceContext(false, Map.of("draft", "false")));
+    plugins.forEach(plugin -> copies.forEach(context -> assertEquals(Map.of("settings", "{}"), generate(plugin, context))));
+  }
+
+  @Test
+  void siteDraftKeepsTheNameHiddenMessagesAreRecordedOn() {
+    PortletInstanceContext draft = new PortletInstanceContext(false, Map.of(PortletInstanceContext.DRAFT_PROPERTY, "true"));
+    plugins.forEach(plugin -> assertEquals(plugin.getPortletName().equals("SpacesList") ? Map.of("settings", "{}") :
+                                                                                        Map.of("settings", "{}", "name", "Untitled-1"),
+                                           generate(plugin, draft)));
   }
 
   @Test
   void copyWithoutPreferencesIsEmpty() {
     plugins.forEach(plugin -> assertTrue(plugin.generatePreferences(null, null, new PortletInstanceContext()).isEmpty()));
+  }
+
+  private Map<String, String> generate(PortletInstancePreferencePlugin plugin, PortletInstanceContext context) {
+    Portlet preferences = new Portlet(Map.of("name",
+                                             new Preference("name", "Untitled-1", false),
+                                             "settings",
+                                             new Preference("settings", "{}", false)));
+    return plugin.generatePreferences(null, preferences, context)
+                 .stream()
+                 .collect(Collectors.toMap(PortletInstancePreference::getName, PortletInstancePreference::getValue));
   }
 
 }
