@@ -309,6 +309,10 @@ public class ThemeAdministrationServiceTest {
   @Test
   public void aTextColorEqualToItsDefaultFollowsItWhateverAutoResolvesAsInTheDrawer() throws Exception {
     when(brandingService.getDefaultThemeStyle()).thenReturn(Map.of("topBarTextColor", "#20282C"));
+    // Auto resolves another color on this top bar: only the default decides
+    ResolvedTheme resolved = new ResolvedTheme();
+    resolved.getLight().put("topBarTextColor", "#E6E9EB");
+    lenient().when(themeService.resolve(any(ThemePublication.class), any())).thenReturn(resolved);
 
     BrandingPublication publication = update(ThemePart.TOPBAR, ThemeVersion.BOTH, Map.of("topBarTextColor", "#20282c"), null);
 
@@ -340,6 +344,10 @@ public class ThemeAdministrationServiceTest {
 
   @Test
   public void aDarkValueEqualToTheLightOneFollowsItOutsideTheCalculatedColors() throws Exception {
+    // the theme service calculates another dark value: the drawer still starts from the light one for this option
+    ResolvedTheme resolved = new ResolvedTheme();
+    resolved.getDark().put("appBackgroundColor", "#1E1E1E");
+    lenient().when(themeService.resolve(any(ThemePublication.class), any())).thenReturn(resolved);
     BrandingPublication publication = update(ThemePart.PAGE_AND_APPS, ThemeVersion.BOTH, Map.of("appBackgroundColor", "#FAFAFA"), null);
 
     ThemePublication theme = publication.getThemes().get(0);
