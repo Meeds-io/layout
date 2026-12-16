@@ -508,6 +508,7 @@
   <portlet>
     <name>SiteTemplates</name>
     <module>
+      <load-group>SiteTemplateManagementGRP</load-group>
       <script>
         <minify>false</minify>
         <path>/js/siteTemplates.bundle.js</path>

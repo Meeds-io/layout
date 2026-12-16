@@ -143,5 +143,5 @@ export function init() {
           },
         },
       }, `#${appId}`, 'Section Template Management')
-    );
+    ).finally(() => Vue.prototype.$utils?.includeExtensions?.('SiteTemplateManagementExtension'));
 }
