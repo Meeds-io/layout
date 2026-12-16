@@ -395,10 +395,26 @@ public class ThemeAdministrationServiceTest {
   public void aNeutralValueOverABlankDefaultIsNotStored() throws Exception {
     BrandingPublication publication = update(ThemePart.PAGE_AND_APPS,
                                              ThemeVersion.LIGHT,
-                                             Map.of("appBackgroundRepeat", "no-repeat"),
+                                             Map.of("appBackgroundRepeat", "No-Repeat "),
                                              null);
 
     assertEquals(Map.of("primaryColor", "#111111"), publication.getThemes().get(0).getLight());
+  }
+
+  @Test
+  public void bothVersionsFollowTheDefaultThemesDarkValueWhenTheLightOneIsLeftOut() throws Exception {
+    when(brandingService.getDefaultThemeStyle()).thenReturn(Map.of("topBarBackgroundColor", "#FFFFFFFF"));
+    answerWithThePortalsResolution(Map.of("topBarBackgroundColor", "#FFFFFFFF"), Map.of("topBarBackgroundColor", "#FFFFFF"));
+
+    BrandingPublication publication = update(ThemePart.TOPBAR,
+                                             ThemeVersion.BOTH,
+                                             Map.of("topBarBackgroundColor", "#FFFFFF"),
+                                             null);
+
+    // the light value equals its default, so the light map lacks it and the dark one takes the Default Theme's dark value
+    ThemePublication theme = publication.getThemes().get(0);
+    assertFalse(theme.getLight().containsKey("topBarBackgroundColor"));
+    assertFalse(theme.getDark().containsKey("topBarBackgroundColor"));
   }
 
   @Test
@@ -1027,11 +1043,24 @@ public class ThemeAdministrationServiceTest {
   }
 
   private void answerWithThePortalsResolution(Map<String, String> defaults) throws Exception {
+    answerWithThePortalsResolution(defaults, Map.of());
+  }
+
+  private void answerWithThePortalsResolution(Map<String, String> defaults,
+                                              Map<String, String> defaultThemeDark) throws Exception {
     when(themeService.resolve(any(ThemePublication.class), any())).thenAnswer(invocation -> {
       ThemePublication preview = invocation.getArgument(0);
       Map<String, String> light = merged(night.getSettings().getShared(), preview.getShared());
       light.putAll(merged(night.getSettings().getLight(), preview.getLight()));
-      return ThemeValueResolver.resolve(defaults, light, merged(night.getSettings().getDark(), preview.getDark()));
+      // as the theme service does, a variable missing from the light map takes the Default Theme's dark value
+      Map<String, String> dark = new HashMap<>();
+      defaultThemeDark.forEach((key, value) -> {
+        if (!light.containsKey(key)) {
+          dark.put(key, value);
+        }
+      });
+      dark.putAll(merged(night.getSettings().getDark(), preview.getDark()));
+      return ThemeValueResolver.resolve(defaults, light, dark);
     });
   }
 

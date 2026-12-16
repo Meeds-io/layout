@@ -312,7 +312,7 @@ public class ThemeAdministrationService {
    * value equal to the one the drawer starts from (for a color it shows
    * calculated, the calculated value with the rest of the call applied;
    * otherwise the configured or default value, and in the dark version the
-   * light one) nor a neutral unset or no-repeat over a value nobody set; nor
+   * configured dark value, else the light one) nor a neutral unset or no-repeat over a value nobody set; nor
    * the built-in page background while the default page background is unset
    * or the same; and a light or shared value equal to its default follows
    * that default. A value left out takes again what the theme resolves
