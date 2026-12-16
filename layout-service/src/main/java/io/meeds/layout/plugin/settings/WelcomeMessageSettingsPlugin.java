@@ -75,6 +75,9 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
 
   public static final String        SHOW_FIRST_NAME  = "show_first_name";
 
+  /** The step of the drawer's avatar size */
+  private static final int          AVATAR_SIZE_STEP = 8;
+
   private static final String       CUSTOM           = "custom";
 
   private static final List<String> AVATAR_POSITIONS = List.of(AVATAR_ABOVE, AVATAR_BEFORE);
@@ -147,7 +150,7 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
       String option = device + "." + key;
       switch (key) {
       case SHOW_AVATAR -> settings.setShowAvatar(toBoolean(item, option));
-      case AVATAR_SIZE -> settings.setAvatarSize(toInt(item, option, MIN_AVATAR_SIZE, MAX_AVATAR_SIZE));
+      case AVATAR_SIZE -> settings.setAvatarSize(toAvatarSize(item, option, stored.getAvatarSize()));
       case AVATAR_POSITION -> settings.setAvatarPosition(toValue(item, option, AVATAR_POSITIONS));
       case SHOW_TEXT -> settings.setShowText(toBoolean(item, option));
       case TEXT -> settings.setText(toValue(item, option, TEXTS));
@@ -165,6 +168,14 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
     return settings;
   }
 
+  private int toAvatarSize(Object value, String option, int stored) {
+    int size = toInt(value, option, MIN_AVATAR_SIZE, MAX_AVATAR_SIZE);
+    if (size != stored && size % AVATAR_SIZE_STEP != 0) {
+      throw notAccepted(option);
+    }
+    return size;
+  }
+
   private Map<String, Object> toOptions(WelcomeMessageDeviceSettings settings) {
     Map<String, Object> options = new LinkedHashMap<>();
     options.put(SHOW_AVATAR, settings.getShowAvatar());
@@ -180,7 +191,7 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
   private Map<String, Object> deviceSchema(String description) {
     Map<String, Object> properties = new LinkedHashMap<>();
     properties.put(SHOW_AVATAR, booleanSchema("Shows the user's avatar"));
-    properties.put(AVATAR_SIZE, integerSchema(MIN_AVATAR_SIZE, MAX_AVATAR_SIZE, "Avatar size in pixels"));
+    properties.put(AVATAR_SIZE, integerSchema(MIN_AVATAR_SIZE, MAX_AVATAR_SIZE, "Avatar size in pixels, a multiple of " + AVATAR_SIZE_STEP));
     properties.put(AVATAR_POSITION, enumSchema(AVATAR_POSITIONS, "Avatar above the text or before it"));
     properties.put(SHOW_TEXT, booleanSchema("Shows the welcome text"));
     properties.put(TEXT, enumSchema(TEXTS, "Welcome text, translated by the platform but for custom, which shows custom_text"));
