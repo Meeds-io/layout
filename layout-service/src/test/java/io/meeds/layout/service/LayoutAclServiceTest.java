@@ -151,7 +151,7 @@ public class LayoutAclServiceTest {
     assertFalse(layoutAclService.canEditPage(PAGE_KEY, TEST_USER));
     when(layoutService.getPage(PAGE_KEY)).thenReturn(page);
     assertFalse(layoutAclService.canEditPage(PAGE_KEY, TEST_USER));
-    when(userAcl.hasEditPermission(page, aclIdentity)).thenReturn(true);
+    when(userAcl.hasWritePermission(page, aclIdentity)).thenReturn(true);
     assertTrue(layoutAclService.canEditPage(PAGE_KEY, TEST_USER));
   }
 
