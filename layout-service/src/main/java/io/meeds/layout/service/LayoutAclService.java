@@ -89,12 +89,18 @@ public class LayoutAclService {
     return userAcl.hasAccessPermission(page, userAcl.getUserIdentity(username));
   }
 
+  /**
+   * Asked by every write of a page: its layout, its windows' preferences, its
+   * permissions, its link, a clone or a publication. It needs the page's edit
+   * permission and, on a site a page-rights plugin claims, the plugin's write
+   * answer, which applies to administrators too.
+   */
   public boolean canEditPage(PageKey pageKey, String username) {
     Page page = layoutService.getPage(pageKey);
     if (page == null) {
       return false;
     }
-    return userAcl.hasEditPermission(page, userAcl.getUserIdentity(username));
+    return userAcl.hasWritePermission(page, userAcl.getUserIdentity(username));
   }
 
   public boolean hasAccessPermission(ModelObject modelObject, String username) {
