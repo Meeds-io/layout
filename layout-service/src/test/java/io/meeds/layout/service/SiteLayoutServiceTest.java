@@ -91,6 +91,7 @@ import org.exoplatform.services.listener.ListenerService;
 import org.exoplatform.services.resources.LocaleConfig;
 import org.exoplatform.services.resources.LocaleConfigService;
 import org.exoplatform.services.resources.impl.LocaleConfigImpl;
+import org.exoplatform.social.core.space.SpaceUtils;
 
 import io.meeds.common.ContainerTransactional;
 import io.meeds.layout.model.NodeLabel;
@@ -1154,10 +1155,68 @@ public class SiteLayoutServiceTest {
   public void deleteSite() {
     assertThrows(ObjectNotFoundException.class, () -> siteLayoutService.deleteSite(SITE_KEY, TEST_USER));
     when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(portalConfig);
+    when(portalConfig.getType()).thenReturn(PortalConfig.PORTAL_TYPE);
+    when(portalConfig.isRemovable()).thenReturn(true);
     assertThrows(IllegalAccessException.class, () -> siteLayoutService.deleteSite(SITE_KEY, TEST_USER));
     when(aclService.canEditSite(SITE_KEY, TEST_USER)).thenReturn(true);
     siteLayoutService.deleteSite(SITE_KEY, TEST_USER);
     verify(layoutService).remove(portalConfig);
+  }
+
+  /**
+   * A site the sites administration never offers to delete is refused before
+   * any write, even to one who may edit it
+   */
+  @Test
+  public void deleteSiteRefusesASiteThatIsNotRemovable() {
+    PortalConfig site = new PortalConfig(PortalConfig.PORTAL_TYPE, "test");
+    site.setRemovable(false);
+    assertDeletionRefusedBeforeAnyWrite(SITE_KEY, site);
+  }
+
+  @Test
+  public void deleteSiteRefusesASiteThatIsNoPortalSite() {
+    SiteKey groupSite = SiteKey.group("/spaces/team");
+    PortalConfig site = new PortalConfig(PortalConfig.GROUP_TYPE, "/spaces/team");
+    site.setRemovable(true);
+    assertDeletionRefusedBeforeAnyWrite(groupSite, site);
+  }
+
+  /**
+   * Each kind of site that is no portal site is refused: the mutant that
+   * refuses a group site alone deletes a user's site or a template
+   */
+  @Test
+  public void deleteSiteRefusesAUsersSiteAndATemplate() {
+    PortalConfig userSite = new PortalConfig(PortalConfig.USER_TYPE, "mary");
+    userSite.setRemovable(true);
+    assertDeletionRefusedBeforeAnyWrite(SiteKey.user("mary"), userSite);
+
+    PortalConfig siteTemplate = new PortalConfig(PortalConfig.PORTAL_TEMPLATE, "basic");
+    siteTemplate.setRemovable(true);
+    assertDeletionRefusedBeforeAnyWrite(SiteKey.portalTemplate("basic"), siteTemplate);
+
+    PortalConfig groupTemplate = new PortalConfig(PortalConfig.GROUP_TEMPLATE, "space");
+    groupTemplate.setRemovable(true);
+    assertDeletionRefusedBeforeAnyWrite(SiteKey.groupTemplate("space"), groupTemplate);
+  }
+
+  @Test
+  public void deleteSiteRefusesASpacesPublicSite() {
+    PortalConfig site = new PortalConfig(PortalConfig.PORTAL_TYPE, "test");
+    site.setRemovable(true);
+    site.setProperty(SpaceUtils.IS_PUBLIC_SITE_SPACE, "true");
+    assertDeletionRefusedBeforeAnyWrite(SITE_KEY, site);
+  }
+
+  @SneakyThrows
+  private void assertDeletionRefusedBeforeAnyWrite(SiteKey siteKey, PortalConfig site) {
+    when(layoutService.getPortalConfig(siteKey)).thenReturn(site);
+    when(aclService.canEditSite(siteKey, TEST_USER)).thenReturn(true);
+    assertThrows(IllegalAccessException.class, () -> siteLayoutService.deleteSite(siteKey, TEST_USER));
+    verify(navigationService, never()).destroyNavigation(any(SiteKey.class));
+    verify(layoutService, never()).removePages(any());
+    verify(layoutService, never()).remove(any(PortalConfig.class));
   }
 
   @Test
