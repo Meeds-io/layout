@@ -1,0 +1,73 @@
+/**
+ * This file is part of the Meeds project (https://meeds.io/).
+ *
+ * Copyright (C) 2020 - 2026 Meeds Association contact@meeds.io
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+ */
+package io.meeds.layout.plugin.renderer;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+import org.exoplatform.portal.pom.spi.portlet.Portlet;
+import org.exoplatform.portal.pom.spi.portlet.Preference;
+
+import io.meeds.layout.model.PortletInstanceContext;
+import io.meeds.layout.model.PortletInstancePreference;
+import io.meeds.layout.plugin.PortletInstancePreferencePlugin;
+
+@SpringBootTest(classes = {
+  WelcomeMessagePortletInstancePreferencePlugin.class,
+  SearchFieldPortletInstancePreferencePlugin.class,
+})
+class SettingNamePortletInstancePreferencePluginTest {
+
+  @Autowired
+  private List<PortletInstancePreferencePlugin> plugins;
+
+  @Test
+  void pluginsAreRegisteredForTheirPortlet() {
+    assertEquals(List.of("SearchField", "WelcomeMessage"),
+                 plugins.stream().map(PortletInstancePreferencePlugin::getPortletName).sorted().toList());
+  }
+
+  @Test
+  void copyKeepsTheSettingsWithoutTheSettingName() {
+    Portlet preferences = new Portlet(Map.of("name",
+                                             new Preference("name", "Untitled-1", false),
+                                             "settings",
+                                             new Preference("settings", "{}", false)));
+    plugins.forEach(plugin -> assertEquals(Map.of("settings", "{}"),
+                                           plugin.generatePreferences(null, preferences, new PortletInstanceContext())
+                                                 .stream()
+                                                 .collect(Collectors.toMap(PortletInstancePreference::getName,
+                                                                           PortletInstancePreference::getValue))));
+  }
+
+  @Test
+  void copyWithoutPreferencesIsEmpty() {
+    plugins.forEach(plugin -> assertTrue(plugin.generatePreferences(null, null, new PortletInstanceContext()).isEmpty()));
+  }
+
+}
