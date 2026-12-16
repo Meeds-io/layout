@@ -20,7 +20,9 @@
 package io.meeds.layout.plugin.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -115,7 +117,16 @@ class SearchFieldSettingsPluginTest {
 
   @Test
   void readsTheDefaultSettingsWhenNone() {
-    assertEquals(Map.of("space_ids", List.of(), "content_types", List.of(), "placeholder", Map.of(), "show_filter_icon", true),
+    assertEquals(Map.of("space_ids",
+                        List.of(),
+                        "content_types",
+                        List.of(),
+                        "placeholder",
+                        Map.of(),
+                        "show_filter_icon",
+                        true,
+                        "allow_hiding",
+                        false),
                  plugin.read(context(null)));
   }
 
@@ -132,6 +143,7 @@ class SearchFieldSettingsPluginTest {
     assertRefused(context, Map.of("placeholder", Map.of("de", "Suche", "en", "Search")), "placeholder");
     assertRefused(context, Map.of("placeholder", Map.of("en", "x".repeat(256))), "placeholder");
     assertRefused(context, Map.of("show_filter_icon", 1), "show_filter_icon");
+    assertRefused(context, Map.of("allow_hiding", "true"), "allow_hiding");
   }
 
   @Test
@@ -158,7 +170,16 @@ class SearchFieldSettingsPluginTest {
     Map<String, String> preferences = applied(context("{\"spaceIds\":[6],\"placeholder\":{\"en\":\"Find\"},\"showFilterIcon\":false}"),
                                               Map.of("space_ids", List.of(6, 5), "content_types", List.of("news")));
     assertEquals(Map.of("settings", preferences.get("settings")), preferences);
-    assertEquals(new SearchFieldSettings(List.of(6L, 5L), List.of("news"), Map.of("en", "Find"), false),
+    assertEquals(new SearchFieldSettings(List.of(6L, 5L), List.of("news"), Map.of("en", "Find"), false, false),
+                 SearchFieldSettings.parse(preferences.get("settings")));
+  }
+
+  @Test
+  void theWindowGetsItsOwnNameWhenHidingChanges() throws Exception {
+    Map<String, String> preferences = applied(context("{\"spaceIds\":[6]}"), Map.of("allow_hiding", true));
+    assertTrue(preferences.containsKey("name"));
+    assertNull(preferences.get("name"));
+    assertEquals(new SearchFieldSettings(List.of(6L), List.of(), null, true, true),
                  SearchFieldSettings.parse(preferences.get("settings")));
   }
 

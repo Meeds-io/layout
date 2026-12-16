@@ -92,6 +92,8 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
                                       "Text shown in the empty field per language tag, replacing every language, required in the"
                                           + " platform's default language; {} restores the one that follows the filters"));
     properties.put(SHOW_FILTER_ICON, booleanSchema("Shows the filter icon in the field"));
+    properties.put(ALLOW_HIDING,
+                   booleanSchema("Lets each user hide the search for themselves; false shows it again to those who hid it"));
     return objectSchema(properties, null);
   }
 
@@ -107,6 +109,7 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
     options.put(CONTENT_TYPES, settings.getContentTypes());
     options.put(PLACEHOLDER, settings.getPlaceholder() == null ? Map.of() : settings.getPlaceholder());
     options.put(SHOW_FILTER_ICON, settings.getShowFilterIcon());
+    options.put(ALLOW_HIDING, settings.getAllowHiding());
     return options;
   }
 
@@ -117,7 +120,8 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
     SearchFieldSettings settings = new SearchFieldSettings(stored.getSpaceIds(),
                                                            stored.getContentTypes(),
                                                            stored.getPlaceholder(),
-                                                           stored.getShowFilterIcon());
+                                                           stored.getShowFilterIcon(),
+                                                           stored.getAllowHiding());
     for (Map.Entry<String, Object> entry : options.entrySet()) {
       String option = entry.getKey();
       Object value = entry.getValue();
@@ -127,10 +131,16 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
         settings.setContentTypes(toValues(value, option, MAX_FILTER_VALUES, getContentTypes(stored.getContentTypes(), username)));
       case PLACEHOLDER -> settings.setPlaceholder(toPlaceholder(stored.getPlaceholder(), value));
       case SHOW_FILTER_ICON -> settings.setShowFilterIcon(toBoolean(value, option));
+      case ALLOW_HIDING -> settings.setAllowHiding(toBoolean(value, option));
       default -> throw notAccepted(option);
       }
     }
     return settings;
+  }
+
+  @Override
+  protected boolean isHidingAllowed(SearchFieldSettings settings) {
+    return settings.getAllowHiding();
   }
 
   /**

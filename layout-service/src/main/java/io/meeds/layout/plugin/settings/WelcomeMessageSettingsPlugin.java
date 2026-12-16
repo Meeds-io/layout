@@ -37,7 +37,6 @@ import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.MAX_AVA
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.MAX_CUSTOM_TEXT_LENGTH;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.MIN_AVATAR_SIZE;
 
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,10 +51,6 @@ import io.meeds.social.welcome.model.WelcomeMessageSettings;
  */
 @Component
 public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<WelcomeMessageSettings> {
-
-  public static final String        NAME_PREFERENCE  = "name";
-
-  public static final String        ALLOW_HIDING     = "allow_hiding";
 
   public static final String        DESKTOP          = "desktop";
 
@@ -127,15 +122,9 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
     return settings;
   }
 
-  /**
-   * The choice to let users hide the message is recorded by setting name,
-   * which a draft window shares with the live one: without its name, the
-   * window gets its own record when it is first displayed
-   */
   @Override
-  protected Map<String, String> getRelatedPreferences(WelcomeMessageSettings stored, WelcomeMessageSettings changed) {
-    return stored.getAllowHiding().equals(changed.getAllowHiding()) ? Map.of() :
-                                                                    Collections.singletonMap(NAME_PREFERENCE, null);
+  protected boolean isHidingAllowed(WelcomeMessageSettings settings) {
+    return settings.getAllowHiding();
   }
 
   private WelcomeMessageDeviceSettings merge(WelcomeMessageDeviceSettings stored, Object value, String device) {
