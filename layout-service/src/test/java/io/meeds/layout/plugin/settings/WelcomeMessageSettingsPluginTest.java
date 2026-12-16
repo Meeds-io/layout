@@ -124,8 +124,9 @@ class WelcomeMessageSettingsPluginTest {
     assertRefused(context, Map.of("allow_hiding", "true"), "allow_hiding");
     assertRefused(context, Map.of("desktop", true), "desktop");
     assertRefused(context, Map.of("desktop", Map.of("color", "red")), "desktop.color");
-    assertRefused(context, Map.of("desktop", Map.of("avatar_size", 31)), "desktop.avatar_size");
-    assertRefused(context, Map.of("mobile", Map.of("avatar_size", 161)), "mobile.avatar_size");
+    assertRefused(context, Map.of("desktop", Map.of("avatar_size", 24)), "desktop.avatar_size");
+    assertRefused(context, Map.of("mobile", Map.of("avatar_size", 168)), "mobile.avatar_size");
+    assertRefused(context, Map.of("mobile", Map.of("avatar_size", 44)), "mobile.avatar_size");
     assertRefused(context, Map.of("mobile", Map.of("avatar_size", 40.5)), "mobile.avatar_size");
     assertRefused(context, Map.of("mobile", Map.of("avatar_position", "after")), "mobile.avatar_position");
     assertRefused(context, Map.of("mobile", Map.of("text", "bye")), "mobile.text");
@@ -165,8 +166,8 @@ class WelcomeMessageSettingsPluginTest {
 
   @Test
   void settingsSentBackUnchangedWriteNothing() throws Exception {
-    // Custom text without the default language, in a language since removed
-    ApplicationSettingsContext context = context("{\"allowHiding\":true,\"desktop\":{\"text\":\"custom\",\"customText\":{\"de\":\"Hallo\"}}}");
+    // Custom text without the default language, in a language since removed, and a size between two steps
+    ApplicationSettingsContext context = context("{\"allowHiding\":true,\"desktop\":{\"avatarSize\":50,\"text\":\"custom\",\"customText\":{\"de\":\"Hallo\"}}}");
     Map<String, Object> settings = plugin.read(context);
     plugin.validate(context, settings);
     plugin.apply(context, settings);
