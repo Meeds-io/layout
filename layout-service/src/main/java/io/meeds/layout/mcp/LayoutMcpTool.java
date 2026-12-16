@@ -62,7 +62,6 @@ import org.exoplatform.services.log.Log;
 import org.exoplatform.services.organization.OrganizationService;
 import org.exoplatform.services.resources.LocaleConfig;
 import org.exoplatform.services.resources.LocaleConfigService;
-import org.exoplatform.social.core.space.SpaceUtils;
 import org.exoplatform.upload.UploadResource;
 import org.exoplatform.upload.UploadService;
 
@@ -112,6 +111,7 @@ import io.meeds.layout.service.PageTemplateService;
 import io.meeds.layout.service.SiteLayoutService;
 import io.meeds.layout.service.SiteTemplateService;
 import io.meeds.layout.service.SiteLayoutAssembler;
+import io.meeds.layout.util.SiteUtils;
 import io.meeds.mcp.server.plugin.McpToolPlugin;
 import io.meeds.mcp.server.tool.util.UploadToolUtils;
 
@@ -546,7 +546,7 @@ public class LayoutMcpTool implements McpToolPlugin {
     SiteKey siteKey = site.getSiteKey();
     if (!aclService.canEditSite(siteKey, username)) {
       throw new IllegalAccessException(SITE_NOT_ALLOWED);
-    } else if (!isAdministeredSite(site)) {
+    } else if (!SiteUtils.isAdministeredSite(site)) {
       throw new IllegalArgumentException(SITE_NOT_UPDATABLE);
     }
     String siteLabel = label == null ? null : requireLabel(label);
@@ -602,7 +602,7 @@ public class LayoutMcpTool implements McpToolPlugin {
     SiteKey siteKey = site.getSiteKey();
     if (!aclService.canEditSite(siteKey, username)) {
       throw new IllegalAccessException(SITE_NOT_ALLOWED);
-    } else if (!isAdministeredSite(site) || !site.isRemovable()) {
+    } else if (!SiteUtils.isAdministeredSite(site) || !site.isRemovable()) {
       throw new IllegalArgumentException(SITE_NOT_REMOVABLE);
     }
     try {
@@ -1635,15 +1635,6 @@ public class LayoutMcpTool implements McpToolPlugin {
     return accessPermissions.stream()
                             .map(expression -> requirePermission(expression, true, ACCESS_PERMISSIONS_NOT_ACCEPTED))
                             .toList();
-  }
-
-  /**
-   * @return whether the sites administration lists the site: a portal site
-   *         that is not a space's public site
-   */
-  private boolean isAdministeredSite(PortalConfig site) {
-    return StringUtils.equalsIgnoreCase(site.getType(), PortalConfig.PORTAL_TYPE)
-           && !Boolean.parseBoolean(site.getProperty(SpaceUtils.IS_PUBLIC_SITE_SPACE));
   }
 
   private String requireEditPermission(String editPermission) {

@@ -64,6 +64,7 @@ import org.exoplatform.social.core.plugin.SiteTranslationPlugin;
 import io.meeds.common.ContainerTransactional;
 import io.meeds.layout.util.LayoutStorageValidator;
 import io.meeds.layout.util.LayoutStyleValidator;
+import io.meeds.layout.util.SiteUtils;
 import io.meeds.social.translation.service.TranslationService;
 
 import lombok.SneakyThrows;
@@ -387,12 +388,20 @@ public class SiteLayoutService {
     }
   }
 
+  /**
+   * Deletes a site with its pages and navigation. Refuses, before any write, a
+   * site the sites administration never offers to delete: one that is not
+   * removable, and one it does not list (a space's site or public site, a
+   * user's site, a template, a draft).
+   */
   public void deleteSite(SiteKey siteKey, String username) throws IllegalAccessException, ObjectNotFoundException {
     PortalConfig portalConfig = layoutService.getPortalConfig(siteKey);
     if (portalConfig == null) {
       throw new ObjectNotFoundException(String.format(SITE_NOT_FOUND_MESSAGE, siteKey));
     } else if (!aclService.canEditSite(siteKey, username)) {
       throw new IllegalAccessException(String.format("Site with key %s can't be deleted by user %s", siteKey, username));
+    } else if (!SiteUtils.isAdministeredSite(portalConfig) || !portalConfig.isRemovable()) {
+      throw new IllegalAccessException(String.format("Site with key %s isn't removable", siteKey));
     }
     navigationService.destroyNavigation(siteKey);
     layoutService.removePages(siteKey);
