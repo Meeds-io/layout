@@ -19,6 +19,7 @@
 package io.meeds.layout.service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -49,8 +50,10 @@ import org.exoplatform.upload.UploadService;
 import io.meeds.layout.constant.ThemeOptions;
 import io.meeds.layout.constant.ThemePart;
 import io.meeds.layout.constant.ThemeVersion;
+import io.meeds.layout.constant.ThemeWrite;
 import io.meeds.layout.model.BrandingImagesDescription;
 import io.meeds.layout.model.ThemeDescription;
+import io.meeds.layout.model.ThemeDrawerInputs;
 import io.meeds.layout.model.ThemeSummary;
 import io.meeds.layout.model.ThemesDescription;
 import io.meeds.layout.util.BrandingPageStyleValidator;
@@ -124,15 +127,15 @@ public class ThemeAdministrationService {
 
   public static final String       SVG_UNSAFE           = IMAGE_NOT_ACCEPTED + ": the svg file holds content that is not allowed";
 
-  public static final String       THEME_NOT_SAVED      = "could not be saved: theme";
+  public static final String       THEME_NOT_SAVED      = ThemeWrite.THEME.getNotSaved();
 
-  public static final String       THEMES_CHANGED       = "could not be saved: the themes changed meanwhile, read them again";
+  public static final String       THEMES_CHANGED       = ThemeWrite.THEME.getChanged();
 
-  public static final String       IMAGES_NOT_SAVED     = "could not be saved: the branding changed meanwhile, upload the images again";
+  public static final String       IMAGES_NOT_SAVED     = ThemeWrite.BRANDING_UPLOADS.getChanged();
 
-  public static final String       BRANDING_NOT_SAVED   = "could not be saved: branding";
+  public static final String       BRANDING_NOT_SAVED   = ThemeWrite.BRANDING.getNotSaved();
 
-  public static final String       BRANDING_CHANGED     = "could not be saved: the branding changed meanwhile, try again";
+  public static final String       BRANDING_CHANGED     = ThemeWrite.BRANDING.getChanged();
 
   public static final String       LOGO                 = "logo";
 
@@ -284,7 +287,7 @@ public class ThemeAdministrationService {
                                           new ArrayList<>(),
                                           setInUse ? new ThemeReference(null, NEW_THEME_CLIENT_ID) : null,
                                           null),
-            Write.THEME,
+            ThemeWrite.THEME,
             username);
     String nameKey = ThemeStorage.nameKey(name);
     Theme created = themeService.getThemes()
@@ -314,7 +317,11 @@ public class ThemeAdministrationService {
    * or the same; and a light or shared value equal to its default follows
    * that default. A value left out takes again what the theme resolves
    * without it (Automatic, Auto, the light value, a configured value or a
-   * default).
+   * default). The calculated values compared are those of the call's result,
+   * the values the others depend on decided first, where the drawer keeps the
+   * ones it opened with; none, initial, unset and no-repeat are recognised
+   * whatever their case and surrounding spaces, where the drawer matches them
+   * exactly.
    * The theme may also be renamed, the Default Theme excepted, and made the
    * theme in use.
    *
@@ -378,24 +385,32 @@ public class ThemeAdministrationService {
           }
         }
       });
-      // each value is then kept only when the Theme Edition's drawer would store it, the rest of the call applied
-      DrawerInputs inputs = new DrawerInputs(id,
+      // each value is then kept only when the Theme Edition's drawer would
+      // store it, decided as the values depend on each other: the shared ones,
+      // then the light version, then the dark one, each with its text and icon
+      // colors last, so that every calculated value compared is the call's result
+      ThemeDrawerInputs inputs = new ThemeDrawerInputs(id,
                                              stored,
                                              new ThemeSettings(shared, light, dark),
                                              configuredOf(storedTheme),
                                              new HashMap<>(brandingService.getDefaultThemeStyle()),
                                              username);
       ThemeVersion sharedVersion = effectiveVersion.isLight() ? ThemeVersion.LIGHT : ThemeVersion.DARK;
-      for (Map.Entry<String, String> change : changes.entrySet()) {
-        String option = change.getKey();
+      List<String> ordered = changes.keySet()
+                                    .stream()
+                                    .sorted(Comparator.comparing(ThemeValueResolver::isTextKey))
+                                    .toList();
+      for (String option : ordered) {
         if (ThemeVariables.isShared(option)) {
-          keepAsTheDrawer(inputs, sharedVersion, true, option, change.getValue());
-        } else {
-          if (effectiveVersion.isLight()) {
-            keepAsTheDrawer(inputs, ThemeVersion.LIGHT, false, option, change.getValue());
-          }
-          if (effectiveVersion.isDark()) {
-            keepAsTheDrawer(inputs, ThemeVersion.DARK, false, option, change.getValue());
+          keepAsTheDrawer(inputs, sharedVersion, true, option, changes.get(option));
+        }
+      }
+      for (ThemeVersion decided : List.of(ThemeVersion.LIGHT, ThemeVersion.DARK)) {
+        if (decided.isLight() ? effectiveVersion.isLight() : effectiveVersion.isDark()) {
+          for (String option : ordered) {
+            if (!ThemeVariables.isShared(option)) {
+              keepAsTheDrawer(inputs, decided, false, option, changes.get(option));
+            }
           }
         }
       }
@@ -406,7 +421,7 @@ public class ThemeAdministrationService {
                                      new ArrayList<>(),
                                      setInUse ? new ThemeReference(id, null) : null,
                                      null);
-    }, Write.THEME, username);
+    }, ThemeWrite.THEME, username);
     return describe(getStoredTheme(id));
   }
 
@@ -472,7 +487,7 @@ public class ThemeAdministrationService {
                                           new ArrayList<>(),
                                           null,
                                           null),
-            uploads.isEmpty() ? Write.BRANDING : Write.BRANDING_UPLOADS,
+            uploads.isEmpty() ? ThemeWrite.BRANDING : ThemeWrite.BRANDING_UPLOADS,
             username);
     BrandingState state = themeService.getState();
     return new BrandingImagesDescription(List.copyOf(uploads.keySet()),
@@ -661,7 +676,7 @@ public class ThemeAdministrationService {
    * the default page background is unset or the same; and, in the shared map
    * or the light version, not a value equal to its default.
    */
-  private void keepAsTheDrawer(DrawerInputs inputs,
+  private void keepAsTheDrawer(ThemeDrawerInputs inputs,
                                ThemeVersion version,
                                boolean sharedMap,
                                String option,
@@ -691,7 +706,7 @@ public class ThemeAdministrationService {
    * dark version, the dark values, the last one set winning, as the drawer
    * merges them.
    */
-  private String baseline(DrawerInputs inputs,
+  private String baseline(ThemeDrawerInputs inputs,
                           Map<String, String> values,
                           ThemeVersion version,
                           boolean sharedMap,
@@ -729,7 +744,7 @@ public class ThemeAdministrationService {
    * The value the theme service resolves for an option of a version with the
    * rest of the call applied and that option left out of the map.
    */
-  private String resolvedWithout(DrawerInputs inputs,
+  private String resolvedWithout(ThemeDrawerInputs inputs,
                                  Map<String, String> values,
                                  String option,
                                  boolean dark) throws IllegalAccessException, ObjectNotFoundException {
@@ -770,7 +785,7 @@ public class ThemeAdministrationService {
    * value, else the configured one of the version, else the platform's,
    * the first one set, even blank.
    */
-  private static String defaultOf(DrawerInputs inputs, ThemeVersion version, String option) {
+  private static String defaultOf(ThemeDrawerInputs inputs, ThemeVersion version, String option) {
     ThemeSettings configured = inputs.configured();
     return ObjectUtils.firstNonNull(configured.getShared().get(option),
                                     mapOf(configured, version).get(option),
@@ -851,46 +866,12 @@ public class ThemeAdministrationService {
   }
 
   /**
-   * What a publication writes: whether it is published once more on a
-   * conflict, and what its failures are answered
-   */
-  /** What the Theme Edition's drawer decides a value of a call with. */
-  private record DrawerInputs(long id,
-                              ThemeSettings stored,
-                              ThemeSettings edited,
-                              ThemeSettings configured,
-                              Map<String, String> defaults,
-                              String username) {
-  }
-
-  private enum Write {
-    /** A theme write. */
-    THEME(true, THEME_NOT_SAVED, THEMES_CHANGED),
-    /** A branding write that only removes images. */
-    BRANDING(true, BRANDING_NOT_SAVED, BRANDING_CHANGED),
-    /** A branding write with uploads, which the theme service removes on a conflict. */
-    BRANDING_UPLOADS(false, BRANDING_NOT_SAVED, IMAGES_NOT_SAVED);
-
-    private final boolean retried;
-
-    private final String  notSaved;
-
-    private final String  changed;
-
-    Write(boolean retried, String notSaved, String changed) {
-      this.retried = retried;
-      this.notSaved = notSaved;
-      this.changed = changed;
-    }
-  }
-
-  /**
    * Publishes what the builder makes from the state it reads; a publication
    * that meets a state changed since that read is built and published once
    * more, unless it carries uploads, which the theme service removes on a
    * conflict.
    */
-  private void publish(Callable<BrandingPublication> builder, Write write, String username) throws IllegalAccessException,
+  private void publish(Callable<BrandingPublication> builder, ThemeWrite write, String username) throws IllegalAccessException,
                                                                                             ObjectNotFoundException {
     for (int attempt = 1;; attempt++) {
       try {
@@ -905,10 +886,10 @@ public class ThemeAdministrationService {
       } catch (RuntimeException e) {
         if (!isConflict(e)) {
           LOG.warn("Branding or theme could not be saved by {}", username, e);
-          throw new IllegalStateException(write.notSaved);
-        } else if (!write.retried || attempt > 1) {
+          throw new IllegalStateException(write.getNotSaved());
+        } else if (!write.isRetried() || attempt > 1) {
           LOG.debug("Branding or themes changed meanwhile for {}", username, e);
-          throw new IllegalStateException(write.changed);
+          throw new IllegalStateException(write.getChanged());
         }
       }
     }
@@ -922,17 +903,17 @@ public class ThemeAdministrationService {
     return e instanceof IllegalStateException && ThemeService.PUBLISH_CONFLICT_MESSAGE.equals(e.getMessage());
   }
 
-  private static BrandingPublication build(Callable<BrandingPublication> builder, Write write) throws ObjectNotFoundException {
+  private static BrandingPublication build(Callable<BrandingPublication> builder, ThemeWrite write) throws ObjectNotFoundException {
     try {
       return builder.call();
     } catch (ObjectNotFoundException | RuntimeException e) {
       throw e;
     } catch (Exception e) {
-      throw new IllegalStateException(write.notSaved, e);
+      throw new IllegalStateException(write.getNotSaved(), e);
     }
   }
 
-  private static RuntimeException refusal(IllegalArgumentException e, Write write, String username) throws IllegalAccessException {
+  private static RuntimeException refusal(IllegalArgumentException e, ThemeWrite write, String username) throws IllegalAccessException {
     String code = StringUtils.defaultString(e.getMessage());
     LOG.debug("Theme change refused to {}", username, e);
     if (ThemeService.DEFAULT_THEME_RENAME_MESSAGE.equals(code)) {
@@ -962,7 +943,7 @@ public class ThemeAdministrationService {
       return new IllegalArgumentException(OPTIONS_NOT_ACCEPTED);
     }
     LOG.warn("Branding or theme could not be saved by {}", username, e);
-    return new IllegalStateException(write.notSaved);
+    return new IllegalStateException(write.getNotSaved());
   }
 
   private static Map<String, String> acceptedChanges(Map<String, String> options, Set<String> accepted) {

@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -39,6 +40,7 @@ import static org.mockito.Mockito.when;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -374,6 +376,55 @@ public class ThemeAdministrationServiceTest {
                                              null);
 
     assertEquals(Map.of("primaryColor", "#111111", "appBackgroundRepeat", "repeat"), publication.getThemes().get(0).getLight());
+  }
+
+  @Test
+  public void aNeutralValueOverAValueSetIsStored() throws Exception {
+    night = theme(2, "Night", ThemeOrigin.UI, Map.of(), Map.of("topBarBackgroundRepeat", "repeat"), Map.of());
+    when(themeService.getTheme(2)).thenReturn(night);
+
+    BrandingPublication publication = update(ThemePart.TOPBAR,
+                                             ThemeVersion.DARK,
+                                             Map.of("topBarBackgroundRepeat", "no-repeat"),
+                                             null);
+
+    assertEquals(Map.of("topBarBackgroundRepeat", "no-repeat"), publication.getThemes().get(0).getDark());
+  }
+
+  @Test
+  public void aNeutralValueOverABlankDefaultIsNotStored() throws Exception {
+    BrandingPublication publication = update(ThemePart.PAGE_AND_APPS,
+                                             ThemeVersion.LIGHT,
+                                             Map.of("appBackgroundRepeat", "no-repeat"),
+                                             null);
+
+    assertEquals(Map.of("primaryColor", "#111111"), publication.getThemes().get(0).getLight());
+  }
+
+  @Test
+  public void aCallDecidesItsValuesWhateverTheOrderOfItsOptions() throws Exception {
+    night = theme(2, "Night", ThemeOrigin.UI, Map.of(), Map.of("appBackgroundColor", "#FAFAFA"), Map.of());
+    when(themeService.getTheme(2)).thenReturn(night);
+    // a text color with a blank default is calculated Auto by the theme service
+    answerWithThePortalsResolution(Map.of("appTextColor", ""));
+    Map<String, String> textFirst = new LinkedHashMap<>();
+    textFirst.put("appTextColor", "#20282C");
+    textFirst.put("appBackgroundColor", "#FAFAFA");
+    Map<String, String> backgroundFirst = new LinkedHashMap<>();
+    backgroundFirst.put("appBackgroundColor", "#FAFAFA");
+    backgroundFirst.put("appTextColor", "#20282C");
+
+    Map<String, String> fromTextFirst = update(ThemePart.PAGE_AND_APPS, ThemeVersion.DARK, textFirst, null).getThemes()
+                                                                                                         .get(0)
+                                                                                                         .getDark();
+    clearInvocations(themeService);
+    Map<String, String> fromBackgroundFirst = update(ThemePart.PAGE_AND_APPS, ThemeVersion.DARK, backgroundFirst, null).getThemes()
+                                                                                                                     .get(0)
+                                                                                                                     .getDark();
+
+    // the background follows the light one, Automatic dark, and the text is compared with its Auto value over it
+    assertEquals(Map.of("appTextColor", "#20282C"), fromTextFirst);
+    assertEquals(fromTextFirst, fromBackgroundFirst);
   }
 
   @Test
