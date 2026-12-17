@@ -66,6 +66,7 @@ import io.meeds.layout.model.LayoutModel;
 import io.meeds.layout.model.NodeLabel;
 import io.meeds.layout.rest.util.RestEntityBuilder;
 import io.meeds.layout.service.LayoutDarkColorService;
+import io.meeds.layout.service.SiteApplicationPreferencesService;
 import io.meeds.layout.service.SiteLayoutService;
 import io.meeds.layout.service.SiteLayoutUnresolvedException;
 import io.meeds.spring.web.security.PortalAuthenticationManager;
@@ -115,6 +116,9 @@ public class SiteLayoutRestTest {
 
   @MockitoBean
   private LayoutDarkColorService layoutDarkColorService;
+
+  @MockitoBean
+  private SiteApplicationPreferencesService siteApplicationPreferencesService;
 
   @MockitoBean
   private UserPortalConfigService portalConfigService;
@@ -545,6 +549,59 @@ public class SiteLayoutRestTest {
     response = mockMvc.perform(get(REST_PATH + "/4/descriptions"));
     response.andExpect(status().isOk())
             .andExpect(jsonPath("$.defaultLanguage").value("en"));
+  }
+
+  private static final String PREFERENCES_REST_PATH = REST_PATH + "/application/preferences?siteType=DRAFT&siteName=" + SITE_NAME
+      + "&applicationId=5";
+
+  private static final String PREFERENCES_BODY      = "{\"preferences\":[{\"name\":\"alignment\",\"value\":\"LEFT\"},"
+      + "{\"name\":\"onScroll\",\"value\":null}]}";
+
+  @Test
+  void updateSiteApplicationPreferences() throws Exception {
+    ResultActions response = mockMvc.perform(patch(PREFERENCES_REST_PATH).content(PREFERENCES_BODY)
+                                                                          .contentType(MediaType.APPLICATION_JSON)
+                                                                          .with(testSimpleUser()));
+    response.andExpect(status().isOk());
+    java.util.Map<String, String> expected = new java.util.HashMap<>();
+    expected.put("alignment", "LEFT");
+    expected.put("onScroll", null);
+    verify(siteApplicationPreferencesService).updatePreferences(SITE_KEY, 5l, expected, SIMPLE_USER);
+  }
+
+  @Test
+  void updateSiteApplicationPreferencesWhenRefused() throws Exception {
+    doThrow(new IllegalArgumentException("layout.topBarMenu.invalidValue")).when(siteApplicationPreferencesService)
+                                                                          .updatePreferences(any(), anyLong(), any(), any());
+    mockMvc.perform(patch(PREFERENCES_REST_PATH).content(PREFERENCES_BODY)
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .with(testSimpleUser()))
+           .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void updateSiteApplicationPreferencesWhenIllegalAccess() throws Exception {
+    doThrow(IllegalAccessException.class).when(siteApplicationPreferencesService).updatePreferences(any(), anyLong(), any(), any());
+    mockMvc.perform(patch(PREFERENCES_REST_PATH).content(PREFERENCES_BODY)
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .with(testSimpleUser()))
+           .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void updateSiteApplicationPreferencesWhenNotFound() throws Exception {
+    doThrow(ObjectNotFoundException.class).when(siteApplicationPreferencesService).updatePreferences(any(), anyLong(), any(), any());
+    mockMvc.perform(patch(PREFERENCES_REST_PATH).content(PREFERENCES_BODY)
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .with(testSimpleUser()))
+           .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void updateSiteApplicationPreferencesAnonymously() throws Exception {
+    mockMvc.perform(patch(PREFERENCES_REST_PATH).content(PREFERENCES_BODY).contentType(MediaType.APPLICATION_JSON))
+           .andExpect(status().isForbidden());
+    verifyNoInteractions(siteApplicationPreferencesService);
   }
 
   private RequestPostProcessor testSimpleUser() {

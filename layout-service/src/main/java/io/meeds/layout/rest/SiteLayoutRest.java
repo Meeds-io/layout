@@ -19,7 +19,9 @@
  */
 package io.meeds.layout.rest;
 
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 import org.apache.commons.lang3.StringUtils;
@@ -54,10 +56,13 @@ import org.exoplatform.social.rest.entity.SiteEntity;
 import io.meeds.layout.model.LayoutModel;
 import io.meeds.layout.model.NodeLabel;
 import io.meeds.layout.model.PermissionUpdateModel;
+import io.meeds.layout.model.PortletInstancePreference;
+import io.meeds.layout.model.PortletPreferenceList;
 import io.meeds.layout.model.SiteCreateModel;
 import io.meeds.layout.model.SiteUpdateModel;
 import io.meeds.layout.rest.util.RestEntityBuilder;
 import io.meeds.layout.service.LayoutDarkColorService;
+import io.meeds.layout.service.SiteApplicationPreferencesService;
 import io.meeds.layout.service.SiteLayoutService;
 import io.meeds.layout.service.SiteLayoutUnresolvedException;
 
@@ -81,6 +86,9 @@ public class SiteLayoutRest {
 
   @Autowired
   private LayoutDarkColorService layoutDarkColorService;
+
+  @Autowired
+  private SiteApplicationPreferencesService siteApplicationPreferencesService;
 
   @Autowired
   private UserPortalConfigService portalConfigService;
@@ -417,6 +425,49 @@ public class SiteLayoutRest {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
     } catch (IllegalAccessException e) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage());
+    }
+  }
+
+  @PatchMapping("application/preferences")
+  @Secured("users")
+  @Operation(summary = "Updates the preferences of an application of a site layout", method = "PATCH",
+             description = "This sets the given preferences of an application placed in the designated site layout, keeping its other preferences: a null value removes the stored one. Only an application whose preferences the server can check is accepted.")
+  @ApiResponses(value = {
+    @ApiResponse(responseCode = "200", description = "Request fulfilled"),
+    @ApiResponse(responseCode = "400", description = "The application is not configurable this way, or a preference is refused: the body is the message code"),
+    @ApiResponse(responseCode = "403", description = "Forbidden"),
+    @ApiResponse(responseCode = "404", description = "Not found"),
+  })
+  public void updateSiteApplicationPreferences(
+                                               HttpServletRequest request,
+                                               @Parameter(description = "site type", required = true)
+                                               @RequestParam("siteType")
+                                               String siteType,
+                                               @Parameter(description = "site name", required = true)
+                                               @RequestParam("siteName")
+                                               String siteName,
+                                               @Parameter(description = "Application storage identifier", required = true)
+                                               @RequestParam("applicationId")
+                                               long applicationId,
+                                               @RequestBody
+                                               PortletPreferenceList portletPreferenceList) {
+    Map<String, String> preferences = new HashMap<>();
+    if (portletPreferenceList.getPreferences() != null) {
+      for (PortletInstancePreference preference : portletPreferenceList.getPreferences()) {
+        preferences.put(preference.getName(), preference.getValue());
+      }
+    }
+    try {
+      siteApplicationPreferencesService.updatePreferences(new SiteKey(siteType, siteName),
+                                                          applicationId,
+                                                          preferences,
+                                                          request.getRemoteUser());
+    } catch (ObjectNotFoundException e) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
+    } catch (IllegalAccessException e) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage());
+    } catch (IllegalArgumentException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
     }
   }
 
