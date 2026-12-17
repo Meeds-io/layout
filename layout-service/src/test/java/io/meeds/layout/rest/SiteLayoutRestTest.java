@@ -580,6 +580,16 @@ public class SiteLayoutRestTest {
   }
 
   @Test
+  void updateSiteApplicationPreferencesWhenTheWindowIsBusy() throws Exception {
+    doThrow(new IllegalStateException("layout busy, retry")).when(siteApplicationPreferencesService)
+                                                            .updatePreferences(any(), anyLong(), any(), any());
+    mockMvc.perform(patch(PREFERENCES_REST_PATH).content(PREFERENCES_BODY)
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .with(testSimpleUser()))
+           .andExpect(status().isBadRequest());
+  }
+
+  @Test
   void updateSiteApplicationPreferencesWhenIllegalAccess() throws Exception {
     doThrow(IllegalAccessException.class).when(siteApplicationPreferencesService).updatePreferences(any(), anyLong(), any(), any());
     mockMvc.perform(patch(PREFERENCES_REST_PATH).content(PREFERENCES_BODY)

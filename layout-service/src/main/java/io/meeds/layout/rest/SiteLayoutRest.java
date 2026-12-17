@@ -434,7 +434,7 @@ public class SiteLayoutRest {
              description = "This sets the given preferences of an application placed in the designated site layout, keeping its other preferences: a null value removes the stored one. Only an application whose preferences the server can check is accepted.")
   @ApiResponses(value = {
     @ApiResponse(responseCode = "200", description = "Request fulfilled"),
-    @ApiResponse(responseCode = "400", description = "The application is not configurable this way, or a preference is refused: the body is the message code"),
+    @ApiResponse(responseCode = "400", description = "The application is not configurable this way, a preference is refused, or the application is being written by another request: the body is the message code"),
     @ApiResponse(responseCode = "403", description = "Forbidden"),
     @ApiResponse(responseCode = "404", description = "Not found"),
   })
@@ -466,7 +466,7 @@ public class SiteLayoutRest {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
     } catch (IllegalAccessException e) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage());
-    } catch (IllegalArgumentException e) {
+    } catch (IllegalArgumentException | IllegalStateException e) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
     }
   }

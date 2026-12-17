@@ -29,8 +29,6 @@ import org.springframework.stereotype.Service;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.portal.config.model.Application;
-import org.exoplatform.portal.config.model.Container;
-import org.exoplatform.portal.config.model.ModelObject;
 import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.portal.mop.service.LayoutService;
@@ -93,7 +91,7 @@ public class SiteApplicationPreferencesService {
     } else if (!aclService.canEditSite(portalConfig, username)) {
       throw new IllegalAccessException(String.format("User %s may not edit site %s", username, siteKey));
     }
-    Application window = findApplication(portalConfig.getPortalLayout(), String.valueOf(applicationId));
+    Application window = findApplication(portalConfig, String.valueOf(applicationId));
     if (window == null) {
       throw new ObjectNotFoundException(String.format("Application with id %s wasn't found in site %s", applicationId, siteKey));
     }
@@ -111,18 +109,9 @@ public class SiteApplicationPreferencesService {
     });
   }
 
-  private Application findApplication(ModelObject modelObject, String storageId) {
-    if (modelObject instanceof Application application) {
-      return StringUtils.equals(application.getStorageId(), storageId) ? application : null;
-    } else if (modelObject instanceof Container container && container.getChildren() != null) {
-      for (ModelObject child : container.getChildren()) {
-        Application application = findApplication(child, storageId);
-        if (application != null) {
-          return application;
-        }
-      }
-    }
-    return null;
+  private Application findApplication(PortalConfig portalConfig, String storageId) {
+    List<Integer> path = applicationSettingsService.pathOf(portalConfig.getPortalLayout(), storageId);
+    return path == null ? null : applicationSettingsService.atPath(portalConfig.getPortalLayout(), path);
   }
 
 }

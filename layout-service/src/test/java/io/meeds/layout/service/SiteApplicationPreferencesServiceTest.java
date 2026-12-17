@@ -103,6 +103,8 @@ public class SiteApplicationPreferencesServiceTest {
     portalConfig.setPortalLayout(layout);
     lenient().when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(portalConfig);
     lenient().when(aclService.canEditSite(portalConfig, USER)).thenReturn(true);
+    lenient().when(applicationSettingsService.pathOf(any(), any())).thenCallRealMethod();
+    lenient().when(applicationSettingsService.atPath(any(), any())).thenCallRealMethod();
     lenient().when(applicationSettingsService.runLocked(anyString(), anyLong(), any())).thenAnswer(invocation -> {
       LayoutWrite<?> write = invocation.getArgument(2);
       return write.run();
