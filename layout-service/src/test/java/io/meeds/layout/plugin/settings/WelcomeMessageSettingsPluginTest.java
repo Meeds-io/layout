@@ -202,11 +202,12 @@ class WelcomeMessageSettingsPluginTest {
   void changesTheDateTheSubtitleAndTheAlignment() throws Exception {
     Map<String, String> preferences = applied(context(null),
                                               Map.of("mobile",
-                                                     Map.of("show_date", false,
+                                                     Map.of("show_date", true,
                                                             "show_subtitle", true,
                                                             "subtitle", Map.of("pt-BR", "Oi"),
                                                             "alignment", "right")));
     WelcomeMessageSettings expected = WelcomeMessageSettings.parse(null);
+    expected.getMobile().setShowDate(true);
     expected.getMobile().setShowSubtitle(true);
     expected.getMobile().setSubtitle(Map.of("pt-BR", "Oi"));
     expected.getMobile().setAlignment("right");
