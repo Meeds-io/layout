@@ -36,7 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
 import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.commons.api.settings.SettingValue;
@@ -70,7 +70,7 @@ import io.meeds.layout.util.JsonUtils;
 import jakarta.annotation.PostConstruct;
 import lombok.SneakyThrows;
 
-@Component
+@Service
 @Order(Ordered.LOWEST_PRECEDENCE)
 public class PageTemplateImportService {
 
@@ -160,6 +160,16 @@ public class PageTemplateImportService {
     } finally {
       ConversationState.setCurrent(null);
     }
+  }
+
+  /**
+   * @param  descriptorId the id of a page template descriptor an add-on ships
+   *                        in its {@code page-templates.json}
+   * @return              the page template its import created, 0 when it was
+   *                      not imported
+   */
+  public long getImportedPageTemplateId(String descriptorId) {
+    return getSettingValue(descriptorId);
   }
 
   public void restorePageTemplate(long pageTemplateId, String username) throws ObjectNotFoundException, IllegalAccessException {
