@@ -30,11 +30,15 @@ import static io.meeds.layout.util.ApplicationSettingsUtils.toObject;
 import static io.meeds.layout.util.ApplicationSettingsUtils.toTranslations;
 import static io.meeds.layout.util.ApplicationSettingsUtils.toValue;
 import static io.meeds.layout.util.ApplicationSettingsUtils.translationsSchema;
+import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.ALIGNMENT_CENTER;
+import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.ALIGNMENT_LEFT;
+import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.ALIGNMENT_RIGHT;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.AVATAR_ABOVE;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.AVATAR_BEFORE;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.DEFAULT_TEXT;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.MAX_AVATAR_SIZE;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.MAX_CUSTOM_TEXT_LENGTH;
+import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.MAX_SUBTITLE_LENGTH;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.MIN_AVATAR_SIZE;
 
 import java.util.LinkedHashMap;
@@ -70,6 +74,14 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
 
   public static final String        SHOW_FIRST_NAME  = "show_first_name";
 
+  public static final String        SHOW_DATE        = "show_date";
+
+  public static final String        SHOW_SUBTITLE    = "show_subtitle";
+
+  public static final String        SUBTITLE         = "subtitle";
+
+  public static final String        ALIGNMENT        = "alignment";
+
   /** The step of the drawer's avatar size */
   private static final int          AVATAR_SIZE_STEP = 8;
 
@@ -78,6 +90,8 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
   private static final List<String> AVATAR_POSITIONS = List.of(AVATAR_ABOVE, AVATAR_BEFORE);
 
   private static final List<String> TEXTS            = List.of(DEFAULT_TEXT, "hi", "welcome", CUSTOM);
+
+  private static final List<String> ALIGNMENTS       = List.of(ALIGNMENT_LEFT, ALIGNMENT_CENTER, ALIGNMENT_RIGHT);
 
   @Override
   public String getPortletName() {
@@ -134,7 +148,11 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
                                                                              stored.getShowText(),
                                                                              stored.getText(),
                                                                              stored.getCustomText(),
-                                                                             stored.getShowFirstName());
+                                                                             stored.getShowFirstName(),
+                                                                             stored.getShowDate(),
+                                                                             stored.getShowSubtitle(),
+                                                                             stored.getSubtitle(),
+                                                                             stored.getAlignment());
     toObject(value, device).forEach((key, item) -> {
       String option = device + "." + key;
       switch (key) {
@@ -146,6 +164,11 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
       case CUSTOM_TEXT ->
         settings.setCustomText(toTranslations(item, option, MAX_CUSTOM_TEXT_LENGTH, getLanguages(stored.getCustomText())));
       case SHOW_FIRST_NAME -> settings.setShowFirstName(toBoolean(item, option));
+      case SHOW_DATE -> settings.setShowDate(toBoolean(item, option));
+      case SHOW_SUBTITLE -> settings.setShowSubtitle(toBoolean(item, option));
+      case SUBTITLE ->
+        settings.setSubtitle(toTranslations(item, option, MAX_SUBTITLE_LENGTH, getLanguages(stored.getSubtitle())));
+      case ALIGNMENT -> settings.setAlignment(toValue(item, option, ALIGNMENTS));
       default -> throw notAccepted(option);
       }
     });
@@ -174,6 +197,10 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
     options.put(TEXT, settings.getText());
     options.put(CUSTOM_TEXT, settings.getCustomText());
     options.put(SHOW_FIRST_NAME, settings.getShowFirstName());
+    options.put(SHOW_DATE, settings.getShowDate());
+    options.put(SHOW_SUBTITLE, settings.getShowSubtitle());
+    options.put(SUBTITLE, settings.getSubtitle());
+    options.put(ALIGNMENT, settings.getAlignment());
     return options;
   }
 
@@ -181,7 +208,7 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
     Map<String, Object> properties = new LinkedHashMap<>();
     properties.put(SHOW_AVATAR, booleanSchema("Shows the user's avatar"));
     properties.put(AVATAR_SIZE, integerSchema(MIN_AVATAR_SIZE, MAX_AVATAR_SIZE, "Avatar size in pixels, a multiple of " + AVATAR_SIZE_STEP));
-    properties.put(AVATAR_POSITION, enumSchema(AVATAR_POSITIONS, "Avatar above the text or before it"));
+    properties.put(AVATAR_POSITION, enumSchema(AVATAR_POSITIONS, "Avatar above all the lines of the message or before them"));
     properties.put(SHOW_TEXT, booleanSchema("Shows the welcome text"));
     properties.put(TEXT, enumSchema(TEXTS, "Welcome text, translated by the platform but for custom, which shows custom_text"));
     properties.put(CUSTOM_TEXT,
@@ -189,6 +216,14 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
                                       "Text per language tag, replacing every language; required in the platform's default"
                                           + " language when text is custom and shown; {} removes it"));
     properties.put(SHOW_FIRST_NAME, booleanSchema("Shows the user's first name"));
+    properties.put(SHOW_DATE, booleanSchema("Shows today's date above the text, in the user's language"));
+    properties.put(SHOW_SUBTITLE, booleanSchema("Shows a line under the text"));
+    properties.put(SUBTITLE,
+                   translationsSchema(MAX_SUBTITLE_LENGTH,
+                                      "Subtitle per language tag, replacing every language; a user whose language is missing gets the"
+                                          + " one in the platform's default language; {} shows \"What's up for today?\","
+                                          + " translated by the platform"));
+    properties.put(ALIGNMENT, enumSchema(ALIGNMENTS, "Side of the application the avatar and every line are aligned to"));
     return objectSchema(properties, description);
   }
 
