@@ -19,6 +19,7 @@
  */
 package io.meeds.layout.plugin.settings;
 
+import static java.util.Map.entry;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -106,13 +107,17 @@ class WelcomeMessageSettingsPluginTest {
   void readsTheDefaultSettingsWhenNoneOrUnreadable() {
     Map<String, Object> settings = plugin.read(context(null));
     assertEquals(false, settings.get("allow_hiding"));
-    assertEquals(Map.of("show_avatar", true,
-                        "avatar_size", 64,
-                        "avatar_position", "above",
-                        "show_text", true,
-                        "text", "hello",
-                        "custom_text", Map.of(),
-                        "show_first_name", true),
+    assertEquals(Map.ofEntries(entry("show_avatar", true),
+                               entry("avatar_size", 64),
+                               entry("avatar_position", "above"),
+                               entry("show_text", true),
+                               entry("text", "hello"),
+                               entry("custom_text", Map.of()),
+                               entry("show_first_name", true),
+                               entry("show_date", true),
+                               entry("show_subtitle", true),
+                               entry("subtitle", Map.of()),
+                               entry("alignment", "center")),
                  settings.get("desktop"));
     assertEquals(settings, plugin.read(context("{not json")));
   }
@@ -132,6 +137,11 @@ class WelcomeMessageSettingsPluginTest {
     assertRefused(context, Map.of("mobile", Map.of("text", "bye")), "mobile.text");
     assertRefused(context, Map.of("mobile", Map.of("custom_text", Map.of("de", "Hallo"))), "mobile.custom_text");
     assertRefused(context, Map.of("mobile", Map.of("custom_text", Map.of("en", "x".repeat(256)))), "mobile.custom_text");
+    assertRefused(context, Map.of("mobile", Map.of("show_date", "true")), "mobile.show_date");
+    assertRefused(context, Map.of("mobile", Map.of("show_subtitle", 1)), "mobile.show_subtitle");
+    assertRefused(context, Map.of("mobile", Map.of("subtitle", Map.of("de", "Hallo"))), "mobile.subtitle");
+    assertRefused(context, Map.of("mobile", Map.of("subtitle", Map.of("en", "x".repeat(256)))), "mobile.subtitle");
+    assertRefused(context, Map.of("mobile", Map.of("alignment", "justify")), "mobile.alignment");
   }
 
   @Test
@@ -176,11 +186,28 @@ class WelcomeMessageSettingsPluginTest {
 
   @Test
   void changesOnlyTheGivenOptions() throws Exception {
-    ApplicationSettingsContext context = context("{\"allowHiding\":true,\"desktop\":{\"avatarSize\":80,\"text\":\"hi\"},\"mobile\":{\"showText\":false}}");
+    ApplicationSettingsContext context = context("{\"allowHiding\":true,\"desktop\":{\"avatarSize\":80,\"text\":\"hi\",\"showDate\":false,\"showSubtitle\":false,"
+        + "\"subtitle\":{\"en\":\"Ready?\"},\"alignment\":\"right\"},\"mobile\":{\"showText\":false}}");
     Map<String, String> preferences = applied(context, Map.of("desktop", Map.of("avatar_position", "before")));
     WelcomeMessageSettings expected = WelcomeMessageSettings.parse(context.getPreferences().get("settings"));
     expected.getDesktop().setAvatarPosition("before");
     assertEquals(Map.of("settings", preferences.get("settings")), preferences);
+    assertEquals(expected, WelcomeMessageSettings.parse(preferences.get("settings")));
+  }
+
+  @Test
+  void changesTheDateTheSubtitleAndTheAlignment() throws Exception {
+    Map<String, String> preferences = applied(context(null),
+                                              Map.of("mobile",
+                                                     Map.of("show_date", true,
+                                                            "show_subtitle", true,
+                                                            "subtitle", Map.of("pt-BR", "Oi"),
+                                                            "alignment", "right")));
+    WelcomeMessageSettings expected = WelcomeMessageSettings.parse(null);
+    expected.getMobile().setShowDate(true);
+    expected.getMobile().setShowSubtitle(true);
+    expected.getMobile().setSubtitle(Map.of("pt-BR", "Oi"));
+    expected.getMobile().setAlignment("right");
     assertEquals(expected, WelcomeMessageSettings.parse(preferences.get("settings")));
   }
 
