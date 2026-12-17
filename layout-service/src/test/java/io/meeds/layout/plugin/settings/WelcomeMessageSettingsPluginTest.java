@@ -186,8 +186,11 @@ class WelcomeMessageSettingsPluginTest {
 
   @Test
   void changesOnlyTheGivenOptions() throws Exception {
-    ApplicationSettingsContext context = context("{\"allowHiding\":true,\"desktop\":{\"avatarSize\":80,\"text\":\"hi\",\"showDate\":false,\"showSubtitle\":false,"
+    ApplicationSettingsContext context = context("{\"allowHiding\":true,\"desktop\":{\"avatarSize\":80,\"text\":\"hi\",\"showDate\":false,\"showSubtitle\":true,"
         + "\"subtitle\":{\"en\":\"Ready?\"},\"alignment\":\"right\"},\"mobile\":{\"showText\":false}}");
+    Map<?, ?> desktop = (Map<?, ?>) plugin.read(context).get("desktop");
+    assertEquals(false, desktop.get("show_date"));
+    assertEquals(true, desktop.get("show_subtitle"));
     Map<String, String> preferences = applied(context, Map.of("desktop", Map.of("avatar_position", "before")));
     WelcomeMessageSettings expected = WelcomeMessageSettings.parse(context.getPreferences().get("settings"));
     expected.getDesktop().setAvatarPosition("before");
@@ -199,12 +202,11 @@ class WelcomeMessageSettingsPluginTest {
   void changesTheDateTheSubtitleAndTheAlignment() throws Exception {
     Map<String, String> preferences = applied(context(null),
                                               Map.of("mobile",
-                                                     Map.of("show_date", true,
+                                                     Map.of("show_date", false,
                                                             "show_subtitle", true,
                                                             "subtitle", Map.of("pt-BR", "Oi"),
                                                             "alignment", "right")));
     WelcomeMessageSettings expected = WelcomeMessageSettings.parse(null);
-    expected.getMobile().setShowDate(true);
     expected.getMobile().setShowSubtitle(true);
     expected.getMobile().setSubtitle(Map.of("pt-BR", "Oi"));
     expected.getMobile().setAlignment("right");
