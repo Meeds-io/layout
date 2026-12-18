@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -38,10 +39,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import io.meeds.layout.model.PortletInstanceContext;
 import org.junit.jupiter.api.Test;
@@ -619,6 +623,156 @@ public class PortletInstanceServiceTest {
     }
   }
 
+  /**
+   * A plugin collected as a bean is asked nothing when it is named to the
+   * service: its portlet name is read at the first lookup of a window's
+   * preferences, and once.
+   */
+  @Test
+  @SneakyThrows
+  public void aCollectedPluginIsReadAtTheFirstLookup() {
+    String portletName = "collectedPortlet";
+    PortletInstancePreferencePlugin collectedPlugin = mock(PortletInstancePreferencePlugin.class);
+    when(collectedPlugin.getPortletName()).thenReturn(portletName);
+    when(collectedPlugin.generatePreferences(any(), any(), any())).thenReturn(List.of(new PortletInstancePreference("test",
+                                                                                                                 "collectedValue")));
+    AtomicInteger listings = new AtomicInteger();
+    portletInstanceService.setCollectedPreferencePlugins(() -> {
+      listings.incrementAndGet();
+      return Map.of("collectedPluginBean", collectedPlugin);
+    });
+    try {
+      verify(collectedPlugin, never()).getPortletName();
+      assertEquals(0, listings.get());
+
+      mockWindowOf(portletName);
+      List<PortletInstancePreference> preferences = portletInstanceService.getPortletInstancePreferences(2,
+                                                                                                        new PortletInstanceContext(),
+                                                                                                        USERNAME);
+      assertEquals(1, preferences.size());
+      assertEquals("collectedValue", preferences.get(0).getValue());
+
+      portletInstanceService.getPortletInstancePreferences(2, new PortletInstanceContext(), USERNAME);
+      verify(collectedPlugin, times(1)).getPortletName();
+      assertEquals(1, listings.get());
+    } finally {
+      portletInstanceService.setCollectedPreferencePlugins(null);
+      portletInstanceService.removePortletInstancePreferencePlugin(portletName);
+    }
+  }
+
+  /**
+   * A plugin its add-on registered itself is kept when a collected plugin
+   * names the same portlet.
+   */
+  @Test
+  @SneakyThrows
+  public void aSelfRegisteredPluginIsKeptOverACollectedOne() {
+    String portletName = "sharedPortlet";
+    when(plugin.getPortletName()).thenReturn(portletName);
+    when(plugin.generatePreferences(any(), any(), any())).thenReturn(List.of(new PortletInstancePreference("test",
+                                                                                                        "selfRegisteredValue")));
+    portletInstanceService.addPortletInstancePreferencePlugin(plugin);
+    PortletInstancePreferencePlugin collectedPlugin = mock(PortletInstancePreferencePlugin.class);
+    when(collectedPlugin.getPortletName()).thenReturn(portletName);
+    portletInstanceService.setCollectedPreferencePlugins(() -> Map.of("collectedPluginBean", collectedPlugin));
+    try {
+      mockWindowOf(portletName);
+      List<PortletInstancePreference> preferences = portletInstanceService.getPortletInstancePreferences(2,
+                                                                                                        new PortletInstanceContext(),
+                                                                                                        USERNAME);
+      assertEquals(1, preferences.size());
+      assertEquals("selfRegisteredValue", preferences.get(0).getValue());
+      verify(collectedPlugin, never()).generatePreferences(any(), any(), any());
+    } finally {
+      portletInstanceService.setCollectedPreferencePlugins(null);
+      portletInstanceService.removePortletInstancePreferencePlugin(portletName);
+    }
+  }
+
+  /**
+   * A listing of the collected plugins that fails does not fail the lookup:
+   * the window is exported as one of a portlet with no plugin, and the plugins
+   * are listed again at the next lookup.
+   */
+  @Test
+  @SneakyThrows
+  public void aListingOfTheCollectedPluginsThatFailsIsMadeAgainAtTheNextLookup() {
+    String portletName = "listedLaterPortlet";
+    PortletInstancePreferencePlugin collectedPlugin = mock(PortletInstancePreferencePlugin.class);
+    when(collectedPlugin.getPortletName()).thenReturn(portletName);
+    when(collectedPlugin.generatePreferences(any(), any(), any())).thenReturn(Collections.emptyList());
+    AtomicInteger listings = new AtomicInteger();
+    portletInstanceService.setCollectedPreferencePlugins(() -> {
+      if (listings.incrementAndGet() == 1) {
+        throw new IllegalStateException("The plugins can't be listed yet");
+      }
+      return Map.of("collectedPluginBean", collectedPlugin);
+    });
+    try {
+      mockWindowOf(portletName);
+      List<PortletInstancePreference> preferences = portletInstanceService.getPortletInstancePreferences(2,
+                                                                                                        new PortletInstanceContext(),
+                                                                                                        USERNAME);
+      assertEquals(1, preferences.size());
+      assertEquals("name", preferences.get(0).getName());
+
+      preferences = portletInstanceService.getPortletInstancePreferences(2, new PortletInstanceContext(), USERNAME);
+      assertEquals(0, preferences.size());
+      assertEquals(2, listings.get());
+    } finally {
+      portletInstanceService.setCollectedPreferencePlugins(null);
+      portletInstanceService.removePortletInstancePreferencePlugin(portletName);
+    }
+  }
+
+  /**
+   * A collected plugin that cannot be created fails neither the lookup nor the
+   * plugins read after it: its portlet's windows are exported with every
+   * preference, as those of a portlet with no plugin, and it is read again at
+   * the next lookup.
+   */
+  @Test
+  @SneakyThrows
+  public void aCollectedPluginThatCannotBeCreatedIsReadAgainAtTheNextLookup() {
+    String brokenPortletName = "brokenPortlet";
+    String otherPortletName = "otherPortlet";
+    PortletInstancePreferencePlugin brokenPlugin = mock(PortletInstancePreferencePlugin.class);
+    when(brokenPlugin.getPortletName()).thenThrow(new IllegalStateException("The plugin's bean can't be created"));
+    PortletInstancePreferencePlugin otherPlugin = mock(PortletInstancePreferencePlugin.class);
+    when(otherPlugin.getPortletName()).thenReturn(otherPortletName);
+    when(otherPlugin.generatePreferences(any(), any(), any())).thenReturn(List.of(new PortletInstancePreference("test",
+                                                                                                             "otherValue")));
+    Map<String, PortletInstancePreferencePlugin> collectedPlugins = new LinkedHashMap<>();
+    collectedPlugins.put("brokenPluginBean", brokenPlugin);
+    collectedPlugins.put("otherPluginBean", otherPlugin);
+    portletInstanceService.setCollectedPreferencePlugins(() -> collectedPlugins);
+    try {
+      mockWindowOf(otherPortletName);
+      List<PortletInstancePreference> preferences = portletInstanceService.getPortletInstancePreferences(2,
+                                                                                                        new PortletInstanceContext(),
+                                                                                                        USERNAME);
+      assertEquals(1, preferences.size());
+      assertEquals("otherValue", preferences.get(0).getValue());
+
+      mockWindowOf(brokenPortletName);
+      preferences = portletInstanceService.getPortletInstancePreferences(2, new PortletInstanceContext(), USERNAME);
+      assertEquals(1, preferences.size());
+      assertEquals("name", preferences.get(0).getName());
+      assertEquals("storedSettingName", preferences.get(0).getValue());
+
+      doReturn(brokenPortletName).when(brokenPlugin).getPortletName();
+      when(brokenPlugin.generatePreferences(any(), any(), any())).thenReturn(Collections.emptyList());
+      preferences = portletInstanceService.getPortletInstancePreferences(2, new PortletInstanceContext(), USERNAME);
+      assertEquals(0, preferences.size());
+      verify(otherPlugin, times(1)).getPortletName();
+    } finally {
+      portletInstanceService.setCollectedPreferencePlugins(null);
+      portletInstanceService.removePortletInstancePreferencePlugin(brokenPortletName);
+      portletInstanceService.removePortletInstancePreferencePlugin(otherPortletName);
+    }
+  }
+
   @Test
   @SneakyThrows
   public void getPortletInstancePreferencesNeverReturnsAProtectedPreferenceButToADraft() {
@@ -1117,6 +1271,16 @@ public class PortletInstanceServiceTest {
     Application window = new Application("3");
     window.setAccessPermissions(storedAccessPermissions);
     return window;
+  }
+
+  private void mockWindowOf(String portletName) {
+    when(portletInstanceStorage.getPortletInstance(2)).thenReturn(portletInstance);
+    when(application.getStorageId()).thenReturn("3");
+    when(portletInstanceLayoutStorage.getApplicationPortletName(application)).thenReturn(portletName);
+    when(portletInstanceLayoutStorage.getOrCreatePortletInstanceApplication(portletInstance)).thenReturn(application);
+    Portlet portlet = new Portlet();
+    portlet.setValue("name", "storedSettingName");
+    lenient().when(portletInstanceLayoutStorage.getApplicationPreferences(3)).thenReturn(portlet);
   }
 
 }
