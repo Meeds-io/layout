@@ -175,6 +175,14 @@ class SearchFieldSettingsPluginTest {
     }
   }
 
+  /** Sending a selected space the user cannot see must not tell that it is selected */
+  @Test
+  void aSelectedSpaceTheUserIsNotMemberOfIsAnsweredAsMissing() {
+    assertEquals("does not exist: space",
+                 assertThrows(ObjectNotFoundException.class,
+                              () -> plugin.validate(context("{\"spaceIds\":[6]}"), Map.of("space_ids", List.of(6)))).getMessage());
+  }
+
   @Test
   void settingsSentBackUnchangedWriteNothing() throws Exception {
     // A space the user left, a content type and a language since removed
@@ -188,7 +196,7 @@ class SearchFieldSettingsPluginTest {
   @Test
   void changesOnlyTheGivenOptions() throws Exception {
     Map<String, String> preferences = applied(context("{\"spaceIds\":[6],\"placeholder\":{\"en\":\"Find\"},\"showFilterIcon\":false}"),
-                                              Map.of("space_ids", List.of(6, 5), "content_types", List.of("news")));
+                                              Map.of("space_ids", List.of(5), "content_types", List.of("news")));
     assertEquals(Map.of("settings", preferences.get("settings")), preferences);
     assertEquals(new SearchFieldSettings(List.of(6L, 5L), List.of("news"), Map.of("en", "Find"), false, false),
                  SearchFieldSettings.parse(preferences.get("settings")));
