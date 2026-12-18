@@ -128,7 +128,7 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
     List<Long> memberSpaceIds = SearchFieldSpace.getMemberSpaceIds(settings.getSpaceIds(), spaceService, username);
     Map<String, Object> options = new LinkedHashMap<>();
     options.put(SPACE_IDS, memberSpaceIds);
-    options.put(OTHER_SPACES_COUNT, settings.getSpaceIds().size() - memberSpaceIds.size());
+    options.put(OTHER_SPACES_COUNT, SearchFieldSpace.getOtherSpaceIds(settings.getSpaceIds(), spaceService, username).size());
     options.put(OTHER_SPACES, KEEP);
     options.put(CONTENT_TYPES, settings.getContentTypes());
     options.put(PLACEHOLDER, settings.getPlaceholder() == null ? Map.of() : settings.getPlaceholder());
@@ -147,6 +147,7 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
                                                            stored.getShowFilterIcon(),
                                                            stored.getAllowHiding());
     List<Long> memberSpaceIds = SearchFieldSpace.getMemberSpaceIds(stored.getSpaceIds(), spaceService, username);
+    List<Long> otherSpaceIds = SearchFieldSpace.getOtherSpaceIds(stored.getSpaceIds(), spaceService, username);
     List<Long> chosenSpaceIds = memberSpaceIds;
     String otherSpaces = KEEP;
     for (Map.Entry<String, Object> entry : options.entrySet()) {
@@ -155,7 +156,7 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
       switch (option) {
       case SPACE_IDS -> chosenSpaceIds = toSpaceIds(value, username);
       case OTHER_SPACES -> otherSpaces = toValue(value, option, List.of(KEEP, REMOVE));
-      case OTHER_SPACES_COUNT -> checkOtherSpacesCount(value, stored.getSpaceIds().size() - memberSpaceIds.size());
+      case OTHER_SPACES_COUNT -> checkOtherSpacesCount(value, otherSpaceIds.size());
       case CONTENT_TYPES ->
         settings.setContentTypes(toValues(value, option, MAX_FILTER_VALUES, getContentTypes(stored.getContentTypes(), username)));
       case PLACEHOLDER -> settings.setPlaceholder(toPlaceholder(stored.getPlaceholder(), value));
@@ -168,7 +169,7 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
       settings.setSpaceIds(chosenSpaceIds);
       if (KEEP.equals(otherSpaces)) {
         try {
-          settings.keepOtherSpaces(stored.getSpaceIds(), memberSpaceIds);
+          settings.keepOtherSpaces(stored.getSpaceIds(), memberSpaceIds, otherSpaceIds);
         } catch (IllegalArgumentException e) {
           throw notAccepted(SPACE_IDS);
         }
