@@ -62,7 +62,7 @@ public abstract class SettingNamePortletInstancePreferencePlugin implements Port
     return false;
   }
 
-  private boolean isDraft(PortletInstanceContext context) {
+  protected boolean isDraft(PortletInstanceContext context) {
     return context != null && context.getProperties() != null
         && Boolean.parseBoolean(context.getProperties().get(PortletInstanceContext.DRAFT_PROPERTY));
   }

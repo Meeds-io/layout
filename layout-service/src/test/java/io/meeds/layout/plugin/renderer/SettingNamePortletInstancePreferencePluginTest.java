@@ -73,15 +73,40 @@ class SettingNamePortletInstancePreferencePluginTest {
   }
 
   @Test
+  void searchFieldCopyDropsItsSpacesButKeepsItsOtherFilters() {
+    PortletInstancePreferencePlugin searchField = plugins.stream()
+                                                         .filter(plugin -> plugin.getPortletName().equals("SearchField"))
+                                                         .findFirst()
+                                                         .orElseThrow();
+    String settings = "{\"spaceIds\":[3,5],\"contentTypes\":[\"notes\"]}";
+    List<PortletInstanceContext> copies = Arrays.asList(null,
+                                                        new PortletInstanceContext(false, null),
+                                                        new PortletInstanceContext(true, null),
+                                                        new PortletInstanceContext(true, Map.of()));
+    copies.forEach(context -> {
+      String copied = generate(searchField, context, settings).get("settings");
+      assertTrue(copied.contains("\"spaceIds\":[]"), copied);
+      assertTrue(copied.contains("\"notes\""), copied);
+    });
+    PortletInstanceContext draft = new PortletInstanceContext(false, Map.of(PortletInstanceContext.DRAFT_PROPERTY, "true"));
+    assertEquals(settings, generate(searchField, draft, settings).get("settings"));
+    assertEquals("{}", generate(searchField, null, "not json").get("settings"));
+  }
+
+  @Test
   void copyWithoutPreferencesIsEmpty() {
     plugins.forEach(plugin -> assertTrue(plugin.generatePreferences(null, null, new PortletInstanceContext()).isEmpty()));
   }
 
   private Map<String, String> generate(PortletInstancePreferencePlugin plugin, PortletInstanceContext context) {
+    return generate(plugin, context, "{}");
+  }
+
+  private Map<String, String> generate(PortletInstancePreferencePlugin plugin, PortletInstanceContext context, String settings) {
     Portlet preferences = new Portlet(Map.of("name",
                                              new Preference("name", "Untitled-1", false),
                                              "settings",
-                                             new Preference("settings", "{}", false)));
+                                             new Preference("settings", settings, false)));
     return plugin.generatePreferences(null, preferences, context)
                  .stream()
                  .collect(Collectors.toMap(PortletInstancePreference::getName, PortletInstancePreference::getValue));
