@@ -56,6 +56,15 @@ class PortletServiceTest {
 
   private static final String PEOPLE_LIST = "social/PeopleList";
 
+  /** The portlet name every content id shape below names. */
+  private static final String PEOPLE_LIST_NAME = "PeopleList";
+
+  /** Every content id shape the check accepts for the People List. */
+  private static final List<String> PEOPLE_LIST_IDS = List.of(PEOPLE_LIST,
+                                                              "other/PeopleList",
+                                                              "/social/PeopleList",
+                                                              PEOPLE_LIST_NAME);
+
   @Mock
   private PortletStorage      portletStorage;
 
@@ -70,13 +79,43 @@ class PortletServiceTest {
   void protectedPreferencesAreTheDescriptorsOrNone() {
     PortletDescriptor descriptor = new PortletDescriptor();
     descriptor.setProtectedPreferences(List.of("groupIds"));
-    when(portletStorage.getPortletDescriptor(PEOPLE_LIST)).thenReturn(descriptor);
+    when(portletStorage.getPortletDescriptor(PEOPLE_LIST_NAME)).thenReturn(descriptor);
 
     assertEquals(Set.of("groupIds"), portletService.getProtectedPreferences(PEOPLE_LIST));
     assertEquals(Set.of(), portletService.getProtectedPreferences("social/Unknown"));
     assertEquals(Set.of(), portletService.getProtectedPreferences(null));
+    assertEquals(Set.of(), portletService.getProtectedPreferences(" "));
     descriptor.setProtectedPreferences(null);
     assertEquals(Set.of(), portletService.getProtectedPreferences(PEOPLE_LIST));
+  }
+
+  @Test
+  void protectedPreferencesAreFoundByThePortletNameWhateverTheIdsOtherParts() {
+    PortletDescriptor descriptor = new PortletDescriptor();
+    descriptor.setProtectedPreferences(List.of("groupIds"));
+    lenient().when(portletStorage.getPortletDescriptor(anyString())).thenReturn(null);
+    lenient().when(portletStorage.getPortletDescriptor(PEOPLE_LIST_NAME)).thenReturn(descriptor);
+
+    for (String id : PEOPLE_LIST_IDS) {
+      assertEquals(Set.of("groupIds"), portletService.getProtectedPreferences(id), id);
+    }
+    assertEquals(Set.of(), portletService.getProtectedPreferences("social/"));
+  }
+
+  @Test
+  void stripRemovesTheProtectedPreferencesWhateverTheIdsOtherParts() {
+    PortletDescriptor descriptor = new PortletDescriptor();
+    descriptor.setProtectedPreferences(List.of("groupIds"));
+    lenient().when(portletStorage.getPortletDescriptor(anyString())).thenReturn(null);
+    lenient().when(portletStorage.getPortletDescriptor(PEOPLE_LIST_NAME)).thenReturn(descriptor);
+
+    for (String id : PEOPLE_LIST_IDS) {
+      Application window = transientWindow(id);
+      portletService.stripProtectedPreferences(new ArrayList<ModelObject>(List.of(window)));
+      Portlet stripped = ((TransientApplicationState) window.getState()).getContentState();
+      assertNull(stripped.getPreference("groupIds"), id);
+      assertEquals("20", stripped.getValue("pageSize"), id);
+    }
   }
 
   @Test
@@ -84,7 +123,7 @@ class PortletServiceTest {
     PortletDescriptor descriptor = new PortletDescriptor();
     descriptor.setProtectedPreferences(List.of("groupIds"));
     lenient().when(portletStorage.getPortletDescriptor(anyString())).thenReturn(null);
-    lenient().when(portletStorage.getPortletDescriptor(PEOPLE_LIST)).thenReturn(descriptor);
+    lenient().when(portletStorage.getPortletDescriptor(PEOPLE_LIST_NAME)).thenReturn(descriptor);
 
     Application nested = transientWindow(PEOPLE_LIST);
     Container section = new Container();
