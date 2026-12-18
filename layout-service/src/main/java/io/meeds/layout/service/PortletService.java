@@ -38,6 +38,7 @@ import org.exoplatform.portal.pom.spi.portlet.Preference;
 
 import io.meeds.layout.model.PortletDescriptor;
 import io.meeds.layout.storage.PortletStorage;
+import io.meeds.layout.util.PortletUtils;
 
 @Service
 public class PortletService {
@@ -64,12 +65,17 @@ public class PortletService {
   }
 
   /**
+   * The portlet is found by its name, the segment of the id after its last
+   * "/", whatever application part or leading slash the id carries, the key
+   * the portal renders a window by.
+   *
    * @param id a portlet's contentId or name
    * @return the preference names only the portlet itself writes, empty when
    *         it declares none or is unknown
    */
   public Set<String> getProtectedPreferences(String id) {
-    PortletDescriptor portlet = id == null ? null : getPortlet(id);
+    String portletName = PortletUtils.getPortletName(id);
+    PortletDescriptor portlet = portletName == null ? null : getPortlet(portletName);
     return portlet == null || CollectionUtils.isEmpty(portlet.getProtectedPreferences()) ? Collections.emptySet()
                                                                                        : Set.copyOf(portlet.getProtectedPreferences());
   }
