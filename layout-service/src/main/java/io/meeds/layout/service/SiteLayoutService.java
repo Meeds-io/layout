@@ -456,8 +456,10 @@ public class SiteLayoutService {
   /**
    * Sets preferences of a window of a site's layout, as the page method does
    * for a page window: the given values replace the window's preferences, or
-   * are set over them when keepExisting is true. Like a site layout save that
-   * is not a publication, it broadcasts nothing.
+   * are set over them when keepExisting is true, but for its protected
+   * preferences, which only the portlet writes: a posted one is refused, a
+   * stored one is kept. Like a site layout save that is not a publication, it
+   * broadcasts nothing.
    */
   public void updateSiteApplicationPreferences(SiteKey siteKey,
                                                long applicationId,
