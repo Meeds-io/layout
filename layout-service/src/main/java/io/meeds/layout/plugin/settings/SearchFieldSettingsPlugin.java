@@ -138,11 +138,6 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
     return settings;
   }
 
-  @Override
-  protected boolean isHidingAllowed(SearchFieldSettings settings) {
-    return settings.getAllowHiding();
-  }
-
   /**
    * A space the user is not a member of is answered as a missing one, so that
    * the refusal never tells that it exists

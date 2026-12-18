@@ -20,7 +20,6 @@
 package io.meeds.layout.plugin.settings;
 
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -51,8 +50,6 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
 
   public static final String           SETTINGS_PREFERENCE = "settings";
 
-  public static final String           NAME_PREFERENCE     = "name";
-
   public static final String           ALLOW_HIDING        = "allow_hiding";
 
   public static final String           SITE_WITHOUT_PAGE   = "not configurable before the site has a page: application";
@@ -80,11 +77,6 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
    * @return new settings, the stored ones with the given options changed
    */
   protected abstract T merge(T stored, Map<String, Object> options, String username) throws ObjectNotFoundException;
-
-  /**
-   * @return whether the settings let each user hide the window for themselves
-   */
-  protected abstract boolean isHidingAllowed(T settings);
 
   @PostConstruct
   public void init() {
@@ -117,13 +109,8 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
     if (changed.equals(stored)) {
       return;
     }
-    Map<String, String> preferences = new LinkedHashMap<>();
-    if (isHidingAllowed(stored) != isHidingAllowed(changed)) {
-      // Hiding is recorded by setting name, which a draft shares with the live window: without it, it gets its own record
-      preferences.put(NAME_PREFERENCE, null);
-    }
-    preferences.put(SETTINGS_PREFERENCE, JsonUtils.toJsonString(changed));
-    applicationSettingsService.updatePreferences(context, preferences);
+    // Allow hiding is one of the settings: the window keeps its name, and its users' choices
+    applicationSettingsService.updatePreferences(context, Map.of(SETTINGS_PREFERENCE, JsonUtils.toJsonString(changed)));
   }
 
   /**
