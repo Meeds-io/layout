@@ -21,6 +21,7 @@ package io.meeds.layout.plugin.renderer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
 import java.util.List;
@@ -30,9 +31,14 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import org.exoplatform.portal.pom.spi.portlet.Portlet;
 import org.exoplatform.portal.pom.spi.portlet.Preference;
+import org.exoplatform.services.security.ConversationState;
+import org.exoplatform.services.security.Identity;
+import org.exoplatform.social.core.space.model.Space;
+import org.exoplatform.social.core.space.spi.SpaceService;
 
 import io.meeds.layout.model.PortletInstanceContext;
 import io.meeds.layout.model.PortletInstancePreference;
@@ -47,6 +53,9 @@ class SettingNamePortletInstancePreferencePluginTest {
 
   @Autowired
   private List<PortletInstancePreferencePlugin> plugins;
+
+  @MockitoBean
+  private SpaceService                          spaceService;
 
   @Test
   void pluginsAreRegisteredForTheirPortlet() {
@@ -91,6 +100,27 @@ class SettingNamePortletInstancePreferencePluginTest {
     PortletInstanceContext draft = new PortletInstanceContext(false, Map.of(PortletInstanceContext.DRAFT_PROPERTY, "true"));
     assertEquals(settings, generate(searchField, draft, settings).get("settings"));
     assertEquals("{}", generate(searchField, null, "not json").get("settings"));
+  }
+
+  /** A copy keeps the spaces its author is a member of; a template is read by anyone, and keeps none */
+  @Test
+  void searchFieldCopyKeepsTheSpacesOfItsAuthor() {
+    PortletInstancePreferencePlugin searchField = plugins.stream()
+                                                         .filter(plugin -> plugin.getPortletName().equals("SearchField"))
+                                                         .findFirst()
+                                                         .orElseThrow();
+    Space space = new Space();
+    space.setId("3");
+    when(spaceService.getSpaceById(3L)).thenReturn(space);
+    when(spaceService.isMember(space, "mary")).thenReturn(true);
+    String settings = "{\"spaceIds\":[3,5]}";
+    ConversationState.setCurrent(new ConversationState(new Identity("mary")));
+    try {
+      assertTrue(generate(searchField, new PortletInstanceContext(false, null), settings).get("settings").contains("\"spaceIds\":[3]"));
+      assertTrue(generate(searchField, new PortletInstanceContext(true, null), settings).get("settings").contains("\"spaceIds\":[]"));
+    } finally {
+      ConversationState.setCurrent(null);
+    }
   }
 
   @Test

@@ -114,7 +114,7 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
   }
 
   @Override
-  protected Map<String, Object> toOptions(WelcomeMessageSettings settings) {
+  protected Map<String, Object> toOptions(WelcomeMessageSettings settings, String username) {
     Map<String, Object> options = new LinkedHashMap<>();
     options.put(ALLOW_HIDING, settings.getAllowHiding());
     options.put(DESKTOP, toOptions(settings.getDesktop()));

@@ -20,12 +20,15 @@
 package io.meeds.layout.plugin.settings;
 
 import static io.meeds.layout.util.ApplicationSettingsUtils.booleanSchema;
+import static io.meeds.layout.util.ApplicationSettingsUtils.enumSchema;
+import static io.meeds.layout.util.ApplicationSettingsUtils.integerSchema;
 import static io.meeds.layout.util.ApplicationSettingsUtils.listSchema;
 import static io.meeds.layout.util.ApplicationSettingsUtils.notAccepted;
 import static io.meeds.layout.util.ApplicationSettingsUtils.objectSchema;
 import static io.meeds.layout.util.ApplicationSettingsUtils.toBoolean;
 import static io.meeds.layout.util.ApplicationSettingsUtils.toIds;
 import static io.meeds.layout.util.ApplicationSettingsUtils.toTranslations;
+import static io.meeds.layout.util.ApplicationSettingsUtils.toValue;
 import static io.meeds.layout.util.ApplicationSettingsUtils.toValues;
 import static io.meeds.layout.util.ApplicationSettingsUtils.translationsSchema;
 import static io.meeds.social.search.model.SearchFieldSettings.MAX_FILTER_VALUES;
@@ -47,6 +50,7 @@ import org.exoplatform.social.core.space.model.Space;
 import org.exoplatform.social.core.space.spi.SpaceService;
 
 import io.meeds.social.search.model.SearchFieldSettings;
+import io.meeds.social.search.model.SearchFieldSpace;
 
 /**
  * Configures a Search field window as its settings drawer does
@@ -61,6 +65,14 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
   public static final String PLACEHOLDER      = "placeholder";
 
   public static final String SHOW_FILTER_ICON = "show_filter_icon";
+
+  public static final String OTHER_SPACES       = "other_spaces";
+
+  public static final String OTHER_SPACES_COUNT = "other_spaces_count";
+
+  public static final String KEEP               = "keep";
+
+  public static final String REMOVE             = "remove";
 
   public static final String SPACE_NOT_FOUND  = "does not exist: space";
 
@@ -81,7 +93,16 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
     properties.put(SPACE_IDS,
                    listSchema("integer",
                               MAX_FILTER_VALUES,
-                              "Ids of the spaces to search in, among the user's own spaces; [] searches everywhere"));
+                              "Ids of the spaces to search in, among the user's own spaces. The selected spaces the user"
+                                  + " is not a member of are never listed and stay selected; [] searches everywhere when"
+                                  + " other_spaces_count is 0 or other_spaces is remove"));
+    properties.put(OTHER_SPACES_COUNT,
+                   integerSchema(0,
+                                 MAX_FILTER_VALUES,
+                                 "Read only: number of selected spaces the user is not a member of, accepted unchanged"));
+    properties.put(OTHER_SPACES,
+                   enumSchema(List.of(KEEP, REMOVE),
+                              "remove unselects the spaces counted in other_spaces_count; keep leaves them selected"));
     properties.put(CONTENT_TYPES,
                    listSchema("string",
                               MAX_FILTER_VALUES,
@@ -103,9 +124,12 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
   }
 
   @Override
-  protected Map<String, Object> toOptions(SearchFieldSettings settings) {
+  protected Map<String, Object> toOptions(SearchFieldSettings settings, String username) {
+    List<Long> memberSpaceIds = SearchFieldSpace.getMemberSpaceIds(settings.getSpaceIds(), spaceService, username);
     Map<String, Object> options = new LinkedHashMap<>();
-    options.put(SPACE_IDS, settings.getSpaceIds());
+    options.put(SPACE_IDS, memberSpaceIds);
+    options.put(OTHER_SPACES_COUNT, settings.getSpaceIds().size() - memberSpaceIds.size());
+    options.put(OTHER_SPACES, KEEP);
     options.put(CONTENT_TYPES, settings.getContentTypes());
     options.put(PLACEHOLDER, settings.getPlaceholder() == null ? Map.of() : settings.getPlaceholder());
     options.put(SHOW_FILTER_ICON, settings.getShowFilterIcon());
@@ -122,11 +146,16 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
                                                            stored.getPlaceholder(),
                                                            stored.getShowFilterIcon(),
                                                            stored.getAllowHiding());
+    List<Long> memberSpaceIds = SearchFieldSpace.getMemberSpaceIds(stored.getSpaceIds(), spaceService, username);
+    List<Long> chosenSpaceIds = memberSpaceIds;
+    String otherSpaces = KEEP;
     for (Map.Entry<String, Object> entry : options.entrySet()) {
       String option = entry.getKey();
       Object value = entry.getValue();
       switch (option) {
-      case SPACE_IDS -> settings.setSpaceIds(toSpaceIds(stored.getSpaceIds(), value, username));
+      case SPACE_IDS -> chosenSpaceIds = toSpaceIds(stored.getSpaceIds(), value, username);
+      case OTHER_SPACES -> otherSpaces = toValue(value, option, List.of(KEEP, REMOVE));
+      case OTHER_SPACES_COUNT -> checkOtherSpacesCount(value, stored.getSpaceIds().size() - memberSpaceIds.size());
       case CONTENT_TYPES ->
         settings.setContentTypes(toValues(value, option, MAX_FILTER_VALUES, getContentTypes(stored.getContentTypes(), username)));
       case PLACEHOLDER -> settings.setPlaceholder(toPlaceholder(stored.getPlaceholder(), value));
@@ -135,7 +164,23 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
       default -> throw notAccepted(option);
       }
     }
+    if (options.containsKey(SPACE_IDS) || REMOVE.equals(otherSpaces)) {
+      settings.setSpaceIds(chosenSpaceIds);
+      if (KEEP.equals(otherSpaces)) {
+        try {
+          settings.keepOtherSpaces(stored.getSpaceIds(), memberSpaceIds);
+        } catch (IllegalArgumentException e) {
+          throw notAccepted(SPACE_IDS);
+        }
+      }
+    }
     return settings;
+  }
+
+  private void checkOtherSpacesCount(Object value, int count) {
+    if (!(value instanceof Number number) || number.longValue() != count) {
+      throw notAccepted(OTHER_SPACES_COUNT);
+    }
   }
 
   /**

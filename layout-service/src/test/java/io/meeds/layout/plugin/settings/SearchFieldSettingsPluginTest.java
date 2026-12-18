@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -91,6 +92,7 @@ class SearchFieldSettingsPluginTest {
     lenient().when(localeConfigService.getDefaultLocaleConfig()).thenReturn(english);
     lenient().when(windowKindService.canEditPageWindowSettings(PAGE, USERNAME)).thenReturn(true);
     Space own = new Space();
+    own.setId("5");
     Space other = new Space();
     other.setId("6");
     lenient().when(spaceService.getSpaceById(5L)).thenReturn(own);
@@ -113,6 +115,10 @@ class SearchFieldSettingsPluginTest {
   void readsTheDefaultSettingsWhenNone() {
     assertEquals(Map.of("space_ids",
                         List.of(),
+                        "other_spaces_count",
+                        0,
+                        "other_spaces",
+                        "keep",
                         "content_types",
                         List.of(),
                         "placeholder",
@@ -138,6 +144,26 @@ class SearchFieldSettingsPluginTest {
     assertRefused(context, Map.of("placeholder", Map.of("en", "x".repeat(256))), "placeholder");
     assertRefused(context, Map.of("show_filter_icon", 1), "show_filter_icon");
     assertRefused(context, Map.of("allow_hiding", "true"), "allow_hiding");
+    assertRefused(context, Map.of("other_spaces", "drop"), "other_spaces");
+    assertRefused(context, Map.of("other_spaces_count", 3), "other_spaces_count");
+  }
+
+  /** The selected spaces the user is not a member of are counted, never listed */
+  @Test
+  void readsOnlyTheSpacesOfTheUser() {
+    Map<String, Object> settings = plugin.read(context("{\"spaceIds\":[6,5]}"));
+    assertEquals(List.of(5L), settings.get("space_ids"));
+    assertEquals(1, settings.get("other_spaces_count"));
+  }
+
+  @Test
+  void theSpacesTheUserCannotSeeStaySelectedUnlessRemoved() throws Exception {
+    Map<String, String> kept = applied(context("{\"spaceIds\":[6,5]}"), Map.of("space_ids", List.of()));
+    assertEquals(List.of(6L), SearchFieldSettings.parse(kept.get("settings")).getSpaceIds());
+
+    clearInvocations(applicationSettingsService);
+    Map<String, String> removed = applied(context("{\"spaceIds\":[6,5]}"), Map.of("other_spaces", "remove"));
+    assertEquals(List.of(5L), SearchFieldSettings.parse(removed.get("settings")).getSpaceIds());
   }
 
   @Test
@@ -179,7 +205,14 @@ class SearchFieldSettingsPluginTest {
   @Test
   void emptyValuesRestoreTheDefaultOnes() throws Exception {
     Map<String, String> preferences = applied(context("{\"spaceIds\":[6],\"contentTypes\":[\"news\"],\"placeholder\":{\"en\":\"Find\"}}"),
-                                              Map.of("space_ids", List.of(), "content_types", List.of(), "placeholder", Map.of()));
+                                              Map.of("space_ids",
+                                                     List.of(),
+                                                     "other_spaces",
+                                                     "remove",
+                                                     "content_types",
+                                                     List.of(),
+                                                     "placeholder",
+                                                     Map.of()));
     assertEquals(SearchFieldSettings.parse(null), SearchFieldSettings.parse(preferences.get("settings")));
   }
 
