@@ -153,7 +153,7 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
       String option = entry.getKey();
       Object value = entry.getValue();
       switch (option) {
-      case SPACE_IDS -> chosenSpaceIds = toSpaceIds(stored.getSpaceIds(), value, username);
+      case SPACE_IDS -> chosenSpaceIds = toSpaceIds(value, username);
       case OTHER_SPACES -> otherSpaces = toValue(value, option, List.of(KEEP, REMOVE));
       case OTHER_SPACES_COUNT -> checkOtherSpacesCount(value, stored.getSpaceIds().size() - memberSpaceIds.size());
       case CONTENT_TYPES ->
@@ -185,16 +185,14 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
 
   /**
    * A space the user is not a member of is answered as a missing one, so that
-   * the refusal never tells that it exists
+   * the refusal never tells that it exists, even a selected one
    */
-  private List<Long> toSpaceIds(List<Long> stored, Object value, String username) throws ObjectNotFoundException {
+  private List<Long> toSpaceIds(Object value, String username) throws ObjectNotFoundException {
     List<Long> spaceIds = toIds(value, SPACE_IDS, MAX_FILTER_VALUES);
     for (Long spaceId : spaceIds) {
-      if (!stored.contains(spaceId)) {
-        Space space = spaceService.getSpaceById(spaceId);
-        if (space == null || !spaceService.isMember(space, username)) {
-          throw new ObjectNotFoundException(SPACE_NOT_FOUND);
-        }
+      Space space = spaceService.getSpaceById(spaceId);
+      if (space == null || !spaceService.isMember(space, username)) {
+        throw new ObjectNotFoundException(SPACE_NOT_FOUND);
       }
     }
     return spaceIds;
