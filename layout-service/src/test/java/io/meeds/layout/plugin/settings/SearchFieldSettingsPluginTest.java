@@ -151,15 +151,16 @@ class SearchFieldSettingsPluginTest {
   /** The selected spaces the user is not a member of are counted, never listed */
   @Test
   void readsOnlyTheSpacesOfTheUser() {
-    Map<String, Object> settings = plugin.read(context("{\"spaceIds\":[6,5]}"));
+    // 7 was deleted since: it is no other space
+    Map<String, Object> settings = plugin.read(context("{\"spaceIds\":[6,7,5]}"));
     assertEquals(List.of(5L), settings.get("space_ids"));
     assertEquals(1, settings.get("other_spaces_count"));
   }
 
   @Test
   void theSpacesTheUserCannotSeeStaySelectedUnlessRemoved() throws Exception {
-    Map<String, String> kept = applied(context("{\"spaceIds\":[6,5]}"), Map.of("space_ids", List.of()));
-    assertEquals(List.of(6L), SearchFieldSettings.parse(kept.get("settings")).getSpaceIds());
+    Map<String, String> kept = applied(context("{\"spaceIds\":[6,7,5]}"), Map.of("space_ids", List.of()));
+    assertEquals(List.of(6L), SearchFieldSettings.parse(kept.get("settings")).getSpaceIds(), "A space deleted since is dropped");
 
     clearInvocations(applicationSettingsService);
     Map<String, String> removed = applied(context("{\"spaceIds\":[6,5]}"), Map.of("other_spaces", "remove"));
