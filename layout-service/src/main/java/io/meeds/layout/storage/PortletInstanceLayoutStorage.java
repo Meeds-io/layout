@@ -135,9 +135,13 @@ public class PortletInstanceLayoutStorage {
     return layoutService.load(application.getState());
   }
 
+  /**
+   * @return the window's portlet name, the segment of its content id after
+   *         the last "/", by which the page displays it, whatever application
+   *         part or leading slash the content id carries
+   */
   public String getApplicationPortletName(Application application) {
-    String contentId = layoutService.getId(application.getState());
-    return StringUtils.isBlank(contentId) ? null : contentId.split("/")[1];
+    return PortletStorage.getPortletName(layoutService.getId(application.getState()));
   }
 
   public long getApplicationPortletInstanceId(long applicationId) {

@@ -64,12 +64,18 @@ public class PortletService {
   }
 
   /**
+   * The portlet is found by its name, the segment of the id after its last
+   * "/", whatever application part or leading slash the id carries: the page
+   * displays a window by that name too, so every id that displays the portlet
+   * gets its protected preferences.
+   *
    * @param id a portlet's contentId or name
    * @return the preference names only the portlet itself writes, empty when
    *         it declares none or is unknown
    */
   public Set<String> getProtectedPreferences(String id) {
-    PortletDescriptor portlet = id == null ? null : getPortlet(id);
+    String portletName = PortletStorage.getPortletName(id);
+    PortletDescriptor portlet = portletName == null ? null : getPortlet(portletName);
     return portlet == null || CollectionUtils.isEmpty(portlet.getProtectedPreferences()) ? Collections.emptySet()
                                                                                        : Set.copyOf(portlet.getProtectedPreferences());
   }

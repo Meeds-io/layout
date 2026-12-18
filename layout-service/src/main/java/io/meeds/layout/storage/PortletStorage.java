@@ -69,6 +69,19 @@ public class PortletStorage {
     return portletDescriptors;
   }
 
+  /**
+   * @param contentId a window's content id, or a portlet name
+   * @return the portlet name the page displays the window by: the segment of
+   *         the content id after its last "/", the whole id when it has none,
+   *         null when it is blank
+   */
+  public static String getPortletName(String contentId) {
+    if (StringUtils.isBlank(contentId)) {
+      return null;
+    }
+    return contentId.contains("/") ? StringUtils.substringAfterLast(contentId, "/") : contentId;
+  }
+
   public PortletDescriptor getPortletDescriptor(String id) {
     return getPortletDescriptors().stream()
                                   .filter(p -> StringUtils.equals(p.getContentId(), id)
