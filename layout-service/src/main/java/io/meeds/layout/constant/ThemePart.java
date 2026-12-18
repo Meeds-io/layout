@@ -26,52 +26,48 @@ import org.apache.commons.lang3.StringUtils;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
- * A part of the Branding and Theme administration, one per drawer of the
- * Branding page: each part accepts exactly the options its drawer writes,
- * the theme variables as named in the platform's branding configuration and,
- * for the page part, the page fields of the branding itself.
+ * An area of a theme, one per drawer of the Theme Edition: each area accepts
+ * exactly the options its drawer writes, the theme variables as named in the
+ * platform's branding configuration and the page settings of the theme.
  */
 public enum ThemePart {
   @JsonProperty("colors")
-  COLORS("colors", ThemeOptions.COLORS, Set.of()),
+  COLORS("colors", ThemeOptions.COLORS),
   @JsonProperty("font")
-  FONT("font", ThemeOptions.FONT, Set.of()),
+  FONT("font", ThemeOptions.FONT),
   @JsonProperty("topbar")
-  TOPBAR("topbar", ThemeOptions.TOPBAR, Set.of()),
+  TOPBAR("topbar", ThemeOptions.TOPBAR),
   @JsonProperty("sidebars")
-  SIDEBARS("sidebars", ThemeOptions.SIDEBARS, Set.of()),
+  SIDEBARS("sidebars", ThemeOptions.SIDEBARS),
   @JsonProperty("drawers")
-  DRAWERS("drawers", ThemeOptions.DRAWERS, Set.of()),
+  DRAWERS("drawers", ThemeOptions.DRAWERS),
   @JsonProperty("page_and_apps")
-  PAGE_AND_APPS("page_and_apps", ThemeOptions.PAGE_AND_APPS, ThemeOptions.PAGE_FIELDS);
+  PAGE_AND_APPS("page_and_apps", ThemeOptions.PAGE_AND_APPS);
 
-  public static final String  PART_NOT_ACCEPTED = "value is not accepted for part";
+  public static final String PART_NOT_ACCEPTED = "value is not accepted for part";
 
-  private final String        value;
+  private final String       value;
 
-  private final Set<String>   themeOptions;
+  private final Set<String>  themeOptions;
 
-  private final Set<String>   brandingFields;
-
-  ThemePart(String value, Set<String> themeOptions, Set<String> brandingFields) {
-    this.value = value;
-    this.themeOptions = themeOptions;
-    this.brandingFields = brandingFields;
+  ThemePart(String partValue, Set<String> partOptions) {
+    this.value = partValue;
+    this.themeOptions = partOptions;
   }
 
   /**
-   * @param  value the value an agent sent
-   * @return the matching part
+   * @param  partValue the value an agent sent
+   * @return           the matching part
    * @throws IllegalArgumentException with the tool's fixed message when the
    *                                    value is omitted or outside the
    *                                    vocabulary
    */
-  public static ThemePart parse(String value) {
-    if (StringUtils.isBlank(value)) {
+  public static ThemePart parse(String partValue) {
+    if (StringUtils.isBlank(partValue)) {
       throw new IllegalArgumentException(PART_NOT_ACCEPTED);
     }
     return Arrays.stream(values())
-                 .filter(p -> p.value.equalsIgnoreCase(value.trim()))
+                 .filter(p -> p.value.equalsIgnoreCase(partValue.trim()))
                  .findFirst()
                  .orElseThrow(() -> new IllegalArgumentException(PART_NOT_ACCEPTED));
   }
@@ -85,16 +81,5 @@ public enum ThemePart {
    */
   public Set<String> getThemeOptions() {
     return themeOptions;
-  }
-
-  /**
-   * @return the fields of the branding itself the part's drawer writes
-   */
-  public Set<String> getBrandingFields() {
-    return brandingFields;
-  }
-
-  public boolean isBrandingField(String option) {
-    return brandingFields.contains(option);
   }
 }

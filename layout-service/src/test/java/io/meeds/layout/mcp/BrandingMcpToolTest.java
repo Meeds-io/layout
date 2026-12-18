@@ -20,6 +20,9 @@ package io.meeds.layout.mcp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -47,12 +50,16 @@ import org.exoplatform.services.security.ConversationState;
 import org.exoplatform.services.security.Identity;
 
 import io.meeds.layout.constant.ThemePart;
+import io.meeds.layout.constant.ThemeVersion;
+import io.meeds.layout.model.BrandingImagesDescription;
 import io.meeds.layout.model.NavigationDisplayDescription;
 import io.meeds.layout.model.SidebarDisplayOptions;
-import io.meeds.layout.mcp.model.ThemeDescription;
+import io.meeds.layout.model.ThemeDescription;
+import io.meeds.layout.model.ThemeSummary;
+import io.meeds.layout.model.ThemesDescription;
 import io.meeds.layout.model.TopbarDisplayOptions;
 import io.meeds.layout.service.NavigationDisplayService;
-import io.meeds.layout.service.ThemeUpdateService;
+import io.meeds.layout.service.ThemeAdministrationService;
 
 import lombok.SneakyThrows;
 
@@ -61,18 +68,30 @@ import lombok.SneakyThrows;
 @ExtendWith(MockitoExtension.class)
 public class BrandingMcpToolTest {
 
-  private static final String      USER = "john";
+  private static final String        USER  = "john";
+
+  private static final ThemeDescription THEME = new ThemeDescription(2,
+                                                                     "Night",
+                                                                     false,
+                                                                     true,
+                                                                     true,
+                                                                     Map.of(),
+                                                                     Map.of("colors", Map.of("primaryColor", "#123456")),
+                                                                     Map.of("colors", Map.of("primaryColor", "#5a7a99")),
+                                                                     List.of(),
+                                                                     List.of(),
+                                                                     List.of("primaryColor"));
 
   @MockitoBean
-  private ThemeUpdateService       themeUpdateService;
+  private ThemeAdministrationService themeAdministrationService;
 
   @MockitoBean
-  private NavigationDisplayService navigationDisplayService;
+  private NavigationDisplayService   navigationDisplayService;
 
   @Autowired
-  private BrandingMcpTool          tool;
+  private BrandingMcpTool            tool;
 
-  private ConversationState        conversationState;
+  private ConversationState          conversationState;
 
   @BeforeEach
   public void setUp() {
@@ -83,22 +102,71 @@ public class BrandingMcpToolTest {
   }
 
   @Test
-  public void updateThemeParsesThePartAndActsAsTheCurrentUser() throws Exception {
-    Map<String, String> options = Map.of("primaryColor", "#123456");
-    List<String> reset = List.of("secondaryColor");
-    Map<String, String> stored = Map.of("primaryColor", "#123456", "tertiaryColor", "#e25d5d");
-    when(themeUpdateService.updateTheme(ThemePart.COLORS, options, reset, USER)).thenReturn(stored);
+  public void readsActAsTheCurrentUser() throws Exception {
+    ThemesDescription themes = new ThemesDescription(List.of(new ThemeSummary(1, "Default Theme", true, false, false)), "light_and_dark");
+    when(themeAdministrationService.getThemes(USER)).thenReturn(themes);
+    when(themeAdministrationService.getTheme(2L, USER)).thenReturn(THEME);
+    when(themeAdministrationService.getTheme(null, USER)).thenReturn(THEME);
 
-    assertEquals(new ThemeDescription(ThemePart.COLORS, stored), asUser(() -> tool.updateTheme("Colors", options, reset)));
+    assertEquals(themes, asUser(() -> tool.listThemes()));
+    assertEquals(THEME, asUser(() -> tool.getTheme(2L)));
+    assertEquals(THEME, asUser(() -> tool.getTheme(null)));
   }
 
   @Test
-  public void partOutsideTheVocabularyIsRefusedBeforeTheService() {
+  public void createThemeReadsAnOmittedSetInUseAsFalse() throws Exception {
+    when(themeAdministrationService.createTheme("Night", 1L, false, USER)).thenReturn(THEME);
+    when(themeAdministrationService.createTheme("Night", null, true, USER)).thenReturn(THEME);
+
+    assertEquals(THEME, asUser(() -> tool.createTheme("Night", 1L, null)));
+    assertEquals(THEME, asUser(() -> tool.createTheme("Night", null, true)));
+  }
+
+  @Test
+  public void updateThemeParsesThePartAndTheVersion() throws Exception {
+    Map<String, String> options = Map.of("primaryColor", "#123456");
+    List<String> reset = List.of("secondaryColor");
+    when(themeAdministrationService.updateTheme(2L, ThemePart.COLORS, ThemeVersion.DARK, options, reset, "Night", true, USER))
+                                   .thenReturn(THEME);
+    when(themeAdministrationService.updateTheme(null, ThemePart.FONT, ThemeVersion.LIGHT, null, null, null, false, USER))
+                                   .thenReturn(THEME);
+
+    assertEquals(THEME, asUser(() -> tool.updateTheme(2L, "Colors", "Dark", options, reset, "Night", true)));
+    assertEquals(THEME, asUser(() -> tool.updateTheme(null, "font", null, null, null, null, null)));
+  }
+
+  @Test
+  public void updateThemeNeedsNoPartForARenameOrTheThemeInUse() throws Exception {
+    when(themeAdministrationService.updateTheme(2L, null, ThemeVersion.LIGHT, null, List.of(), "Night", true, USER)).thenReturn(THEME);
+
+    assertEquals(THEME, asUser(() -> tool.updateTheme(2L, null, null, null, List.of(), "Night", true)));
+  }
+
+  @Test
+  public void partOrVersionOutsideTheVocabularyIsRefusedBeforeTheService() {
+    Map<String, String> options = Map.of("primaryColor", "#123456");
     assertEquals(ThemePart.PART_NOT_ACCEPTED,
-                 assertThrows(IllegalArgumentException.class, () -> asUser(() -> tool.updateTheme("logo", Map.of(), null))).getMessage());
+                 assertThrows(IllegalArgumentException.class,
+                              () -> asUser(() -> tool.updateTheme(null, "logo", null, options, null, null, null))).getMessage());
     assertEquals(ThemePart.PART_NOT_ACCEPTED,
-                 assertThrows(IllegalArgumentException.class, () -> asUser(() -> tool.updateTheme(null, Map.of(), null))).getMessage());
-    verifyNoInteractions(themeUpdateService);
+                 assertThrows(IllegalArgumentException.class,
+                              () -> asUser(() -> tool.updateTheme(null, null, null, options, null, null, null))).getMessage());
+    assertEquals(ThemePart.PART_NOT_ACCEPTED,
+                 assertThrows(IllegalArgumentException.class,
+                              () -> asUser(() -> tool.updateTheme(null, null, null, null, List.of("primaryColor"), null, null)))
+                                                                                                                             .getMessage());
+    assertEquals(ThemeVersion.VERSION_NOT_ACCEPTED,
+                 assertThrows(IllegalArgumentException.class,
+                              () -> asUser(() -> tool.updateTheme(null, "colors", "dim", options, null, null, null))).getMessage());
+    verifyNoInteractions(themeAdministrationService);
+  }
+
+  @Test
+  public void updateBrandingActsAsTheCurrentUser() throws Exception {
+    BrandingImagesDescription images = new BrandingImagesDescription(List.of("logo"), List.of("dark_favicon"), false, false);
+    when(themeAdministrationService.updateBranding("u1", null, null, null, List.of("dark_favicon"), USER)).thenReturn(images);
+
+    assertEquals(images, asUser(() -> tool.updateBranding("u1", null, null, null, List.of("dark_favicon"))));
   }
 
   @Test
@@ -113,11 +181,14 @@ public class BrandingMcpToolTest {
 
   @Test
   public void serviceRefusalsPassUnchanged() throws Exception {
-    when(themeUpdateService.updateTheme(ThemePart.FONT, null, null, USER)).thenThrow(new IllegalAccessException(ThemeUpdateService.ADMINISTRATORS_ONLY));
-    when(navigationDisplayService.updateNavigationDisplay(null, null, USER, Locale.ENGLISH)).thenThrow(new ObjectNotFoundException(NavigationDisplayService.CONFIGURATION_NOT_FOUND));
+    when(themeAdministrationService.updateTheme(any(), any(), any(), any(), any(), any(), anyBoolean(), anyString()))
+                                   .thenThrow(new IllegalAccessException(ThemeAdministrationService.ADMINISTRATORS_ONLY));
+    when(navigationDisplayService.updateNavigationDisplay(null, null, USER, Locale.ENGLISH))
+                                 .thenThrow(new ObjectNotFoundException(NavigationDisplayService.CONFIGURATION_NOT_FOUND));
 
-    assertEquals(ThemeUpdateService.ADMINISTRATORS_ONLY,
-                 assertThrows(IllegalAccessException.class, () -> asUser(() -> tool.updateTheme("font", null, null))).getMessage());
+    assertEquals(ThemeAdministrationService.ADMINISTRATORS_ONLY,
+                 assertThrows(IllegalAccessException.class,
+                              () -> asUser(() -> tool.updateTheme(null, "font", null, null, null, null, null))).getMessage());
     assertEquals(NavigationDisplayService.CONFIGURATION_NOT_FOUND,
                  assertThrows(ObjectNotFoundException.class,
                               () -> asUser(Locale.ENGLISH, () -> tool.updateNavigationDisplay(null, null))).getMessage());
