@@ -129,7 +129,7 @@
     {
       "name": "upload_layout_image",
       "title": "Upload an image for a layout",
-      "description": "Provide an image, as base64 bytes (a data: URI accepted), to be used by one later call: the banner of create_site or update_site, or a new background image in the styling blocks of set_layout_styles, set_page_layout or set_site_layout (a section, an application, a site container, or the title or header text background), or the image an Image application shows, as its image_upload_id setting in configure_layout_applications, where the call that writes that application consumes the id. The bytes are checked by content and must be a png, jpeg, gif or webp image of at most the configured size, by default the platform's upload limit; an image is never fetched from an address. Returns upload_id, an id usable once: the call that resolves it consumes and releases it whether that call succeeds or fails, so an image used twice is uploaded twice; an id a refused call never reached stays usable by a later call.",
+      "description": "Provide an image, as base64 bytes (a data: URI accepted), to be used by one later call: the banner of create_site or update_site, or a new background image in the styling blocks of set_layout_styles, set_page_layout or set_site_layout (a section, an application, a site container, or the title or header text background), or the image an Image application shows, as its image_upload_id setting in configure_layout_applications, where the call that writes that application consumes the id, or a logo (png or jpeg) or a favicon (png) of update_branding. The bytes are checked by content and must be a png, jpeg, gif or webp image of at most the configured size, by default the platform's upload limit; an image is never fetched from an address. Returns upload_id, an id usable once: the call that resolves it consumes and releases it whether that call succeeds or fails (update_branding releases it when it applies it or when the branding changed meanwhile, an image it refuses keeping its id), so an image used twice is uploaded twice; an id a refused call never reached stays usable by a later call.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -286,38 +286,164 @@
       "require_approval": true
     },
     {
-      "name": "update_theme",
-      "title": "Update a part of the theme",
-      "description": "Update one part of the platform theme, as the corresponding drawer of the Branding and Theme administration does, for every user at once (not a draft): in the platform's assistant the user confirms it before it applies; an external client asks for confirmation only if its own settings do. options sets the named options to the given values (strings, as the drawer sends them: colours as #RRGGBB or #RRGGBBAA, sizes with their unit such as 16px, keywords such as normal or bold); reset returns the named options to their configured default; every other option keeps its stored value. Options per part. colors: primaryColor, secondaryColor, tertiaryColor. font: fontFamily, one of the platform's supported families. topbar: topBarBackgroundColor, topBarBackgroundPosition, topBarBackgroundSize, topBarBackgroundRepeat, topBarTextColor, topBarTextFontSize, topBarTextFontStyle, topBarTextFontWeight, topBarIconColor, topBarSticky (true or false), topBarBackgroundScrollColor (the colour once scrolled, when sticky). sidebars: sideBarBackgroundColor, sideBarBackgroundImage, sideBarBackgroundPosition, sideBarBackgroundSize, sideBarBackgroundRepeat, sideBarTextColor, sideBarTextFontSize, sideBarTextFontStyle, sideBarTextFontWeight, sideBarTextSubtitleColor, sideBarTextSubtitleFontSize, sideBarTextSubtitleFontStyle, sideBarTextSubtitleFontWeight, sideBarIconColor. drawers: drawerBackgroundColor, drawerBackgroundImage, drawerBackgroundPosition, drawerBackgroundSize, drawerBackgroundRepeat, drawerIconColor, then Color, FontSize, FontStyle and FontWeight for each of drawerText, drawerTextSubtitle, drawerTextTitle and drawerTextHeader (for example drawerTextTitleColor). Every option ending in BackgroundImage takes none or exactly one CSS gradient function, such as linear-gradient(90deg, #ffffff, #000000): the image file itself is uploaded in the drawer, and a url() or a second layer is refused. page_and_apps: pageWidth (100px to 3000px, or 100%), pageBackgroundColor (a hex colour), pageBackgroundEffect (one CSS gradient function, or none), pageBackgroundSize, pageBackgroundRepeat, pageBackgroundPosition, pageBackgroundAttachment (CSS keywords), pageMarginTop, pageMarginRight, pageMarginBottom, pageMarginLeft, appMarginTop, appMarginRight, appMarginBottom, appMarginLeft, appBorderColor, appBorderSize, appBoxShadow, borderRadius, appBorderRadiusTopLeft, appBorderRadiusTopRight, appBorderRadiusBottomLeft, appBorderRadiusBottomRight, appBackgroundColor, appBackgroundImage, appBackgroundPosition, appBackgroundSize, appBackgroundRepeat, appIconColor, then Color, FontSize, FontStyle and FontWeight for each of appText, appTextTitle, appTextHeader and appTextSubtitle, and Color, Image, Position, Size, Repeat, PaddingTop, PaddingRight, PaddingBottom, PaddingLeft and Radius for each of appTextTitleBackground and appTextHeaderBackground. Images (logo, favicon, background files) are not theme options. A value the platform refuses is answered with its reason and nothing is changed. Returns the part's options as stored.",
+      "name": "list_themes",
+      "title": "List the themes",
+      "description": "List the themes of the Branding and Theme administration, each with its id, its name, whether it is the Default Theme (default_theme, which cannot be renamed nor deleted), whether it is the theme in use (in_use) and whether an administrator added it (custom), and the display modes offered to users (modes_offered: light_and_dark, light or dark). For platform administrators only.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_theme",
+      "title": "Read a theme",
+      "description": "Read a theme as the Theme Edition shows it, the theme in use when no id is given, by area (colors, font, topbar, sidebars, drawers, page_and_apps): shared holds the settings both versions share (the font, text sizes, bold and italic, and the layout: page width, margins, rounded corners, borders, paddings, the fixed topbar), light and dark the values of each version, each one the value in effect. light_auto and dark_auto list the text and icon colours that are Auto, calculated from their background; dark_automatic lists the other dark values that are Automatic, calculated from the light version. For platform administrators only.",
       "input_schema": {
         "type": "object",
         "properties": {
+          "theme_id": {
+            "type": "integer",
+            "description": "The theme's id, as list_themes gives it; omit for the theme in use"
+          }
+        },
+        "required": []
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "create_theme",
+      "title": "Add a theme",
+      "description": "Add a theme, as the Add Theme drawer of the Branding and Theme administration does: it starts from another theme's whole look, light and dark versions included, and can be made the theme in use at once, for every user (in the platform's assistant the user confirms it before it applies; an external client asks for confirmation only if its own settings do). The name is unique whatever the case, at most 200 characters. Change its areas afterwards with update_theme. For platform administrators only. Returns the new theme as get_theme does.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The new theme's name, unique whatever the case"
+          },
+          "start_from_theme_id": {
+            "type": "integer",
+            "description": "The id of the theme it starts from, as list_themes gives it; omit for the theme in use"
+          },
+          "set_in_use": {
+            "type": "boolean",
+            "description": "true to make it the theme in use for every user; omit or false to keep the current one"
+          }
+        },
+        "required": ["name"]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "require_approval": true
+    },
+    {
+      "name": "update_theme",
+      "title": "Update a theme",
+      "description": "Update one area of a theme, the theme in use when no id is given, the Default Theme included, as the Theme Edition's drawer does, for every user at once (not a draft, no Apply): in the platform's assistant the user confirms it before it applies; an external client asks for confirmation only if its own settings do. options sets the named options to the given values (strings, as the drawer sends them: colours as #RRGGBB or #RRGGBBAA, sizes with their unit such as 16px, keywords such as normal or bold), in the light version, the dark version or both, as version says (light when omitted); a shared setting is written once, whatever the version. reset removes the named options from that version, so each one takes again the value the theme resolves without it (Automatic, Auto, the light value, a configured value or a default), as get_theme then shows it. Every other value keeps what is stored: an Automatic or Auto value, which is not stored, is resolved again from the values it depends on. Values are stored as the Theme Edition stores them. Not stored: none and initial; a light or shared value equal to its default; the page background #F0F0F0 while the version's default page background is unset or the same; and, for an option the version does not store yet, no-repeat or unset over nothing set, or a value equal to the one the Theme Edition starts from. That starting value is the value calculated with the rest of the call applied for a text colour, and in the dark version for the brand colours, the page background, the top bar, sidebar and drawer background, text and icon colours and the app text and icon colours, when the version configures none. Otherwise it is the configured or default value, and in the dark version the configured dark value, else the light one. A value not stored resolves as a reset one does. So with both, appBackgroundColor, appBorderColor, the app title and header background colours and a gradient background image set the light version, and the dark version resolves as if the call set only the light one, unless it stores the option or the theme's own configuration sets a dark value for it, where it takes the value sent. An option the Theme Edition saves only with its group (a border size without the border colour, a background size without an image) is stored alone. none, initial, unset and no-repeat are matched in any case and with surrounding spaces, once the value passes the checks this tool runs before storing it. Send only the options to change. name renames the theme (unique whatever the case; the Default Theme cannot be renamed) and set_in_use makes it the theme in use; both work without an area. Areas and their options, by version. colors: primaryColor, secondaryColor. font: fontFamily, one of the platform's supported families (shared). topbar: topBarBackgroundColor, topBarBackgroundPosition, topBarBackgroundSize, topBarBackgroundRepeat, topBarTextColor, topBarIconColor, topBarBackgroundScrollColor (the colour once scrolled, when sticky); shared: topBarTextFontSize, topBarTextFontStyle, topBarTextFontWeight, topBarSticky (true or false). sidebars: sideBarBackgroundColor, sideBarBackgroundImage, sideBarBackgroundPosition, sideBarBackgroundSize, sideBarBackgroundRepeat, sideBarTextColor, sideBarTextSubtitleColor, sideBarIconColor; shared: the FontSize, FontStyle and FontWeight of sideBarText and sideBarTextSubtitle. drawers: drawerBackgroundColor, drawerBackgroundImage, drawerBackgroundPosition, drawerBackgroundSize, drawerBackgroundRepeat, drawerIconColor, and the Color of drawerText, drawerTextSubtitle, drawerTextTitle and drawerTextHeader (for example drawerTextTitleColor); shared: their FontSize, FontStyle and FontWeight. page_and_apps: pageBackgroundColor (a hex colour), pageBackgroundImage, pageBackgroundSize (cover or contain), pageBackgroundRepeat (no-repeat or repeat), pageBackgroundPosition (center, top right, top left, bottom right or bottom left), pageBackgroundAttachment (fixed or scroll), appBorderColor, appBoxShadow, appBackgroundColor, appBackgroundImage, appBackgroundPosition, appBackgroundSize, appBackgroundRepeat, appIconColor, the Color of appText, appTextTitle, appTextHeader and appTextSubtitle, and the Color, Image, Position, Size and Repeat of appTextTitleBackground and appTextHeaderBackground; shared: pageWidth (100px to 3000px, or 100%), pageMarginTop, pageMarginRight, pageMarginBottom, pageMarginLeft, appMarginTop, appMarginRight, appMarginBottom, appMarginLeft, appBorderSize, borderRadius, appBorderRadiusTopLeft, appBorderRadiusTopRight, appBorderRadiusBottomLeft, appBorderRadiusBottomRight, the FontSize, FontStyle and FontWeight of the app texts, and the PaddingTop, PaddingRight, PaddingBottom, PaddingLeft and Radius of appTextTitleBackground and appTextHeaderBackground. Every option ending in BackgroundImage takes none or exactly one CSS gradient function, such as linear-gradient(90deg, #ffffff, #000000): an image file is uploaded in the page's drawer, and a url() or a second layer is refused. The Tertiary color is no longer a theme option. Images (logo, favicon) are update_branding's. A value the platform refuses is answered with its reason and nothing is changed. For platform administrators only. Returns the theme as stored, as get_theme does.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "theme_id": {
+            "type": "integer",
+            "description": "The theme's id, as list_themes gives it; omit for the theme in use"
+          },
           "part": {
             "type": "string",
             "enum": ["colors", "font", "topbar", "sidebars", "drawers", "page_and_apps"],
-            "description": "The part of the theme to update"
+            "description": "The area of the options to set or reset; required with options or reset"
+          },
+          "version": {
+            "type": "string",
+            "enum": ["light", "dark", "both"],
+            "description": "The version the options and resets apply to: light, dark or both with the same value (for appBackgroundColor, appBorderColor, the app title and header background colours and a gradient background image, both sets the light version and the dark one resolves as the description says); omit for light. Shared settings ignore it"
           },
           "options": {
             "type": "object",
             "additionalProperties": {
               "type": "string"
             },
-            "description": "The options of the part to set, by name, with their values as strings; omit an option to leave it unchanged"
+            "description": "The options of the area to set, by name, with their values as strings; omit an option to leave it unchanged"
           },
           "reset": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "The options of the part to return to their configured default; omit for none; an option cannot be both set and reset"
+            "description": "The options of the area to set back to their default, as the description says of reset; omit for none; an option cannot be both set and reset"
+          },
+          "name": {
+            "type": "string",
+            "description": "The theme's new name; omit or leave empty to keep it"
+          },
+          "set_in_use": {
+            "type": "boolean",
+            "description": "true to make it the theme in use for every user; omit or false to leave the theme in use as it is"
           }
         },
-        "required": ["part"]
+        "required": []
       },
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "require_approval": true
+    },
+    {
+      "name": "update_branding",
+      "title": "Update the logo and favicon",
+      "description": "Replace or remove the logo and the favicon, light and dark, as the Branding drawer of the Branding and Theme administration does, for every user at once (in the platform's assistant the user confirms it before it applies; an external client asks for confirmation only if its own settings do). Each image comes from the upload id of a complete upload: your own from start_upload, for a file on your machine (any format), or one from upload_layout_image, for base64 bytes (png, jpeg, gif or webp). The platform checks the file by its content, as the drawer does: a logo is a png, jpeg or svg file of at most 1 MB; a favicon a png, svg or ico file, square, at least 32 pixels wide, of at most 10 KB. remove names the images to remove: a removed light image goes back to the configured one, a removed dark image falls back to the light one in dark mode. For platform administrators only. Returns the images changed, and whether a dark logo and a dark favicon are set.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "logo_upload_id": {
+            "type": "string",
+            "description": "The upload id of the new light logo; omit to keep it"
+          },
+          "dark_logo_upload_id": {
+            "type": "string",
+            "description": "The upload id of the new dark logo; omit to keep it"
+          },
+          "favicon_upload_id": {
+            "type": "string",
+            "description": "The upload id of the new light favicon; omit to keep it"
+          },
+          "dark_favicon_upload_id": {
+            "type": "string",
+            "description": "The upload id of the new dark favicon; omit to keep it"
+          },
+          "remove": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["logo", "dark_logo", "favicon", "dark_favicon"]
+            },
+            "description": "The images to remove; omit for none; an image cannot be both uploaded and removed"
+          }
+        },
+        "required": []
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
         "openWorldHint": false
       },
       "require_approval": true
