@@ -19,10 +19,23 @@
  */
 package io.meeds.layout.plugin.renderer;
 
+import java.util.List;
+
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
+
+import org.exoplatform.portal.config.model.Application;
+import org.exoplatform.portal.pom.spi.portlet.Portlet;
+
+import io.meeds.layout.model.PortletInstanceContext;
+import io.meeds.layout.model.PortletInstancePreference;
+import io.meeds.social.search.model.SearchFieldSettings;
+import io.meeds.social.util.JsonUtils;
 
 @Service
 public class SearchFieldPortletInstancePreferencePlugin extends SettingNamePortletInstancePreferencePlugin {
+
+  private static final String SETTINGS_PREFERENCE = "settings";
 
   @Override
   public String getPortletName() {
@@ -30,8 +43,38 @@ public class SearchFieldPortletInstancePreferencePlugin extends SettingNamePortl
   }
 
   @Override
+  public List<PortletInstancePreference> generatePreferences(Application application,
+                                                             Portlet preferences,
+                                                             PortletInstanceContext portletInstanceContext) {
+    List<PortletInstancePreference> generated = super.generatePreferences(application, preferences, portletInstanceContext);
+    if (isDraft(portletInstanceContext)) {
+      return generated;
+    }
+    // A copy or a template is read by people who may not belong to the selected spaces
+    return generated.stream()
+                    .map(p -> StringUtils.equals(SETTINGS_PREFERENCE, p.getName()) ? new PortletInstancePreference(p.getName(),
+                                                                                                                   withoutSpaces(p.getValue())) :
+                                                                                   p)
+                    .toList();
+  }
+
+  @Override
   protected boolean isNameKeptInDraft() {
     return true;
+  }
+
+  private String withoutSpaces(String json) {
+    SearchFieldSettings settings;
+    try {
+      settings = SearchFieldSettings.parse(json);
+    } catch (IllegalArgumentException e) {
+      return "{}";
+    }
+    if (settings.getSpaceIds().isEmpty()) {
+      return json;
+    }
+    settings.setSpaceIds(List.of());
+    return JsonUtils.toJsonString(settings);
   }
 
 }
