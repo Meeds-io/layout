@@ -35,7 +35,7 @@ import org.exoplatform.portal.config.model.TransientApplicationState;
 import org.exoplatform.portal.mop.service.LayoutService;
 
 /**
- * A window's portlet name is the one the page displays it by (EXO-97582): the
+ * A window's portlet name is the one its content id names (EXO-97582): the
  * segment of its content id after the last "/".
  */
 @SpringBootTest(classes = { PortletInstanceLayoutStorage.class })

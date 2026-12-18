@@ -50,6 +50,7 @@ import org.exoplatform.portal.pom.spi.portlet.PortletBuilder;
 
 import io.meeds.layout.model.PortletInstance;
 import io.meeds.layout.model.PortletInstancePreference;
+import io.meeds.layout.util.PortletUtils;
 
 import lombok.Synchronized;
 
@@ -136,12 +137,11 @@ public class PortletInstanceLayoutStorage {
   }
 
   /**
-   * @return the window's portlet name, the segment of its content id after
-   *         the last "/", by which the page displays it, whatever application
-   *         part or leading slash the content id carries
+   * @return the portlet name the window's content id names, the segment
+   *         after its last "/" ({@link PortletUtils#getPortletName})
    */
   public String getApplicationPortletName(Application application) {
-    return PortletStorage.getPortletName(layoutService.getId(application.getState()));
+    return PortletUtils.getPortletName(layoutService.getId(application.getState()));
   }
 
   public long getApplicationPortletInstanceId(long applicationId) {

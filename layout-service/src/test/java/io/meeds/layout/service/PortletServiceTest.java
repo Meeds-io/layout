@@ -56,10 +56,10 @@ class PortletServiceTest {
 
   private static final String PEOPLE_LIST = "social/PeopleList";
 
-  /** The name the page displays a window by, whatever its id's other parts. */
+  /** The portlet name every content id shape below names. */
   private static final String PEOPLE_LIST_NAME = "PeopleList";
 
-  /** Every content id shape the page displays the People List by. */
+  /** Every content id shape the check accepts for the People List. */
   private static final List<String> PEOPLE_LIST_IDS = List.of(PEOPLE_LIST,
                                                               "other/PeopleList",
                                                               "/social/PeopleList",
