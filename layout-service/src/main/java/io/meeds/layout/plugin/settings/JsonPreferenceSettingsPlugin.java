@@ -71,7 +71,10 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
    */
   protected abstract T parse(String json);
 
-  protected abstract Map<String, Object> toOptions(T settings);
+  /**
+   * @param username user reading the settings, who is told only what they can see
+   */
+  protected abstract Map<String, Object> toOptions(T settings, String username);
 
   /**
    * @return new settings, the stored ones with the given options changed
@@ -90,7 +93,7 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
 
   @Override
   public Map<String, Object> read(ApplicationSettingsContext context) {
-    return toOptions(getStored(context));
+    return toOptions(getStored(context), context.getUsername());
   }
 
   @Override
