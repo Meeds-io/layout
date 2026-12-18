@@ -29,7 +29,10 @@ import io.meeds.layout.plugin.PortletInstancePreferencePlugin;
 import io.meeds.layout.service.PortletInstanceService;
 
 /**
- * A class to initialize PortletInstanceService to avoid having cyclic
+ * Names to PortletInstanceService the plugins collected as beans, which it
+ * reads at the first lookup of a window's preferences: no plugin is asked
+ * anything at start, since a plugin another add-on's context contributes is
+ * created by its first call. A class of its own to avoid having cyclic
  * dependency: PortletInstanceService -> Plugins -> Service Layer Components ->
  * PortletInstanceService
  */
@@ -43,9 +46,7 @@ public class PortletInstancePreferencePluginService implements ApplicationContex
 
   @PostConstruct
   public void init() {
-    applicationContext.getBeansOfType(PortletInstancePreferencePlugin.class)
-                      .values()
-                      .forEach(portletInstanceService::addPortletInstancePreferencePlugin);
+    portletInstanceService.setCollectedPreferencePlugins(() -> applicationContext.getBeansOfType(PortletInstancePreferencePlugin.class));
   }
 
   @Override
