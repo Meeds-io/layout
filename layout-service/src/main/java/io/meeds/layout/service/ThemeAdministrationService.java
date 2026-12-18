@@ -321,11 +321,12 @@ public class ThemeAdministrationService {
    * default). The calculated values compared are those of the call's result,
    * the values the others depend on decided first, where the drawer keeps the
    * ones it opened with; none, initial, unset and no-repeat are recognised
-   * whatever their case and surrounding spaces where the option's own check
-   * accepts them, where the drawer matches them exactly. With both, the app
+   * whatever their case and surrounding spaces, once the value passes the
+   * checks of acceptedChanges, where the drawer matches them exactly. With both, the app
    * background, border, title and header background colours and a gradient
-   * background image set the light version, which the dark one follows unless it stores the option or configures
-   * another value; and an option the drawer saves only with its group is
+   * background image set the light version, and the dark one resolves as if only the light one
+   * were set, unless it stores the option or the theme's own configuration
+   * sets a dark value for it, where it takes the value sent; and an option the drawer saves only with its group is
    * stored alone.
    * The theme may also be renamed, the Default Theme excepted, and made the
    * theme in use.
