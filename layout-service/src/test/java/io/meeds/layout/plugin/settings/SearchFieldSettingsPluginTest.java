@@ -169,10 +169,9 @@ class SearchFieldSettingsPluginTest {
   }
 
   @Test
-  void theWindowGetsItsOwnNameWhenHidingChanges() throws Exception {
+  void theWindowKeepsItsNameWhenHidingChanges() throws Exception {
     Map<String, String> preferences = applied(context("{\"spaceIds\":[6]}"), Map.of("allow_hiding", true));
-    assertTrue(preferences.containsKey("name"));
-    assertNull(preferences.get("name"));
+    assertEquals(Map.of("settings", preferences.get("settings")), preferences);
     assertEquals(new SearchFieldSettings(List.of(6L), List.of(), null, true, true),
                  SearchFieldSettings.parse(preferences.get("settings")));
   }

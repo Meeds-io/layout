@@ -209,10 +209,9 @@ class WelcomeMessageSettingsPluginTest {
   }
 
   @Test
-  void changingTheHidingGivesTheWindowItsOwnRecord() throws Exception {
+  void changingTheHidingKeepsTheWindowName() throws Exception {
     Map<String, String> preferences = applied(context("{\"allowHiding\":true}"), Map.of("allow_hiding", false));
-    assertTrue(preferences.containsKey("name"));
-    assertEquals(null, preferences.get("name"));
+    assertEquals(Map.of("settings", preferences.get("settings")), preferences);
     assertEquals(false, WelcomeMessageSettings.parse(preferences.get("settings")).getAllowHiding());
   }
 

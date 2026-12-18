@@ -136,11 +136,6 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
     return settings;
   }
 
-  @Override
-  protected boolean isHidingAllowed(WelcomeMessageSettings settings) {
-    return settings.getAllowHiding();
-  }
-
   private WelcomeMessageDeviceSettings merge(WelcomeMessageDeviceSettings stored, Object value, String device) {
     WelcomeMessageDeviceSettings settings = new WelcomeMessageDeviceSettings(stored.getShowAvatar(),
                                                                              stored.getAvatarSize(),
