@@ -28,16 +28,14 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
-import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
 import org.exoplatform.services.resources.LocaleConfigService;
-import org.exoplatform.services.security.Identity;
 
 import io.meeds.layout.model.ApplicationSettingsContext;
 import io.meeds.layout.plugin.ApplicationSettingsPlugin;
 import io.meeds.layout.service.ApplicationSettingsService;
-import io.meeds.social.cms.service.CMSService;
+import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.util.JsonUtils;
 
 import jakarta.annotation.PostConstruct;
@@ -65,10 +63,7 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
   protected LocaleConfigService        localeConfigService;
 
   @Autowired
-  private CMSService                   cmsService;
-
-  @Autowired
-  private UserACL                      userAcl;
+  private WindowKindService            windowKindService;
 
   @Autowired
   private ApplicationSettingsService   applicationSettingsService;
@@ -163,9 +158,11 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
     if (context.isSiteContainer() && StringUtils.isBlank(pageReference)) {
       throw new IllegalArgumentException(SITE_WITHOUT_PAGE);
     }
-    Identity identity = StringUtils.isBlank(context.getUsername()) ? null : userAcl.getUserIdentity(context.getUsername());
-    if (identity == null || StringUtils.isBlank(pageReference)
-        || !cmsService.hasEditPermission(identity, pageReference, context.getSpaceId())) {
+    String username = context.getUsername();
+    // One right per kind of window: the site's in a site container, the page-content one on a page
+    boolean allowed = context.isSiteContainer() ? windowKindService.canEditSiteLayoutWindowSettings(context.getSiteKey(), username) :
+                                                 windowKindService.canEditPageWindowSettings(pageReference, username);
+    if (!allowed) {
       throw new IllegalAccessException(ApplicationSettingsService.APPLICATION_NOT_ALLOWED);
     }
   }

@@ -45,10 +45,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
-import org.exoplatform.portal.config.UserACL;
+import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.services.resources.LocaleConfig;
 import org.exoplatform.services.resources.LocaleConfigService;
-import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.core.search.SearchConnector;
 import org.exoplatform.social.core.search.SearchService;
 import org.exoplatform.social.core.space.model.Space;
@@ -56,7 +55,7 @@ import org.exoplatform.social.core.space.spi.SpaceService;
 
 import io.meeds.layout.model.ApplicationSettingsContext;
 import io.meeds.layout.service.ApplicationSettingsService;
-import io.meeds.social.cms.service.CMSService;
+import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.search.model.SearchFieldSettings;
 
 @ExtendWith(MockitoExtension.class)
@@ -67,10 +66,7 @@ class SearchFieldSettingsPluginTest {
   private static final String        PAGE     = "portal::classic::home";
 
   @Mock
-  private CMSService                 cmsService;
-
-  @Mock
-  private UserACL                    userAcl;
+  private WindowKindService          windowKindService;
 
   @Mock
   private LocaleConfigService        localeConfigService;
@@ -93,9 +89,7 @@ class SearchFieldSettingsPluginTest {
     LocaleConfig brazilian = localeConfig(Locale.of("pt", "BR"));
     lenient().when(localeConfigService.getLocalConfigs()).thenReturn(List.of(english, brazilian));
     lenient().when(localeConfigService.getDefaultLocaleConfig()).thenReturn(english);
-    Identity identity = new Identity(USERNAME);
-    lenient().when(userAcl.getUserIdentity(USERNAME)).thenReturn(identity);
-    lenient().when(cmsService.hasEditPermission(identity, PAGE, 0)).thenReturn(true);
+    lenient().when(windowKindService.canEditPageWindowSettings(PAGE, USERNAME)).thenReturn(true);
     Space own = new Space();
     Space other = new Space();
     other.setId("6");
@@ -197,6 +191,24 @@ class SearchFieldSettingsPluginTest {
     assertThrows(IllegalAccessException.class, () -> plugin.validate(context, Map.of("show_filter_icon", false)));
     assertThrows(IllegalAccessException.class, () -> plugin.apply(context, Map.of("show_filter_icon", false)));
     verify(applicationSettingsService, never()).updatePreferences(any(), any());
+  }
+
+  @Test
+  void onlyTheEditorsOfTheSiteConfigureItsLayout() throws Exception {
+    SiteKey site = SiteKey.portal("classic");
+    lenient().when(windowKindService.canEditSiteLayoutWindowSettings(site, USERNAME)).thenReturn(true);
+    ApplicationSettingsContext siteWindow = context(null);
+    siteWindow.setSiteContainer(true);
+    siteWindow.setSiteKey(site);
+    Map<String, Object> settings = Map.of("show_filter_icon", false);
+    ApplicationSettingsContext otherSite = context(null);
+    otherSite.setSiteContainer(true);
+    otherSite.setSiteKey(SiteKey.portal("other"));
+
+    plugin.validate(siteWindow, settings);
+    assertThrows(IllegalAccessException.class, () -> plugin.validate(otherSite, settings));
+    assertThrows(IllegalAccessException.class, () -> plugin.apply(otherSite, settings));
+    verify(windowKindService, never()).canEditPageWindowSettings(any(), any());
   }
 
   private void assertRefused(ApplicationSettingsContext context, Map<String, Object> settings, String option) {

@@ -42,14 +42,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import org.exoplatform.portal.config.UserACL;
+import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.services.resources.LocaleConfig;
 import org.exoplatform.services.resources.LocaleConfigService;
-import org.exoplatform.services.security.Identity;
 
 import io.meeds.layout.model.ApplicationSettingsContext;
 import io.meeds.layout.service.ApplicationSettingsService;
-import io.meeds.social.cms.service.CMSService;
+import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.welcome.model.WelcomeMessageSettings;
 
 import jakarta.annotation.PostConstruct;
@@ -62,10 +61,7 @@ class WelcomeMessageSettingsPluginTest {
   private static final String        PAGE     = "portal::classic::home";
 
   @Mock
-  private CMSService                 cmsService;
-
-  @Mock
-  private UserACL                    userAcl;
+  private WindowKindService          windowKindService;
 
   @Mock
   private LocaleConfigService        localeConfigService;
@@ -82,9 +78,7 @@ class WelcomeMessageSettingsPluginTest {
     LocaleConfig brazilian = localeConfig(Locale.of("pt", "BR"));
     lenient().when(localeConfigService.getLocalConfigs()).thenReturn(List.of(english, brazilian));
     lenient().when(localeConfigService.getDefaultLocaleConfig()).thenReturn(english);
-    Identity identity = new Identity(USERNAME);
-    lenient().when(userAcl.getUserIdentity(USERNAME)).thenReturn(identity);
-    lenient().when(cmsService.hasEditPermission(identity, PAGE, 0)).thenReturn(true);
+    lenient().when(windowKindService.canEditPageWindowSettings(PAGE, USERNAME)).thenReturn(true);
   }
 
   @Test
@@ -220,6 +214,24 @@ class WelcomeMessageSettingsPluginTest {
     assertTrue(preferences.containsKey("name"));
     assertEquals(null, preferences.get("name"));
     assertEquals(false, WelcomeMessageSettings.parse(preferences.get("settings")).getAllowHiding());
+  }
+
+  @Test
+  void onlyTheEditorsOfTheSiteConfigureItsLayout() throws Exception {
+    SiteKey site = SiteKey.portal("classic");
+    lenient().when(windowKindService.canEditSiteLayoutWindowSettings(site, USERNAME)).thenReturn(true);
+    ApplicationSettingsContext siteWindow = context(null);
+    siteWindow.setSiteContainer(true);
+    siteWindow.setSiteKey(site);
+    Map<String, Object> settings = Map.of("allow_hiding", true);
+    ApplicationSettingsContext otherSite = context(null);
+    otherSite.setSiteContainer(true);
+    otherSite.setSiteKey(SiteKey.portal("other"));
+
+    plugin.validate(siteWindow, settings);
+    assertThrows(IllegalAccessException.class, () -> plugin.validate(otherSite, settings));
+    assertThrows(IllegalAccessException.class, () -> plugin.apply(otherSite, settings));
+    verify(windowKindService, never()).canEditPageWindowSettings(any(), any());
   }
 
   private void assertRefused(ApplicationSettingsContext context, Map<String, Object> settings, String option) {
