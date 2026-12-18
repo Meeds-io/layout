@@ -23,7 +23,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
@@ -105,6 +107,16 @@ public class PortletInstanceService {
 
   private Map<String, PortletInstancePreferencePlugin> preferencePlugins;
 
+  // The plugins collected as beans, by bean name: read at the first lookup of
+  // a window's preferences, never at start, since asking a plugin another
+  // add-on's context contributes for its portlet name creates that bean
+  private Supplier<Map<String, PortletInstancePreferencePlugin>> collectedPreferencePlugins;
+
+  // The bean names of the collected plugins already read
+  private Set<String>                                  readCollectedPreferencePlugins;
+
+  private volatile boolean                             collectedPreferencePluginsRead;
+
   public PortletInstanceService(LayoutAclService layoutAclService,
                                 LayoutService layoutService,
                                 TranslationService translationService,
@@ -130,6 +142,21 @@ public class PortletInstanceService {
   @PostConstruct
   public void init() {
     this.preferencePlugins = new ConcurrentHashMap<>();
+    this.readCollectedPreferencePlugins = ConcurrentHashMap.newKeySet();
+  }
+
+  /**
+   * Names the plugins collected as beans. None is read here: each is asked its
+   * portlet name at the first lookup of a window's preferences, in its own
+   * guard, so that a plugin that cannot be created fails neither the start nor
+   * the other plugins.
+   *
+   * @param collectedPreferencePlugins gives the collected plugins by bean name
+   */
+  public void setCollectedPreferencePlugins(Supplier<Map<String, PortletInstancePreferencePlugin>> collectedPreferencePlugins) {
+    this.collectedPreferencePlugins = collectedPreferencePlugins;
+    this.readCollectedPreferencePlugins.clear();
+    this.collectedPreferencePluginsRead = false;
   }
 
   public void addPortletInstancePreferencePlugin(PortletInstancePreferencePlugin plugin) {
@@ -599,6 +626,7 @@ public class PortletInstanceService {
     } else {
       preferences = null;
     }
+    readCollectedPreferencePlugins();
     PortletInstancePreferencePlugin plugin = preferencePlugins.get(portletName);
     if (plugin == null && preferences == null) {
       return Collections.emptyList();
@@ -609,6 +637,41 @@ public class PortletInstanceService {
                           .map(p -> new PortletInstancePreference(p.getName(), p.getValue()))
                           .toList();
     }
+  }
+
+  /**
+   * Reads the collected plugins not read yet. A plugin that cannot be created
+   * is read again at the next lookup: until then its portlet's windows are
+   * exported as those of a portlet with no plugin. A plugin an add-on
+   * registered itself under the same portlet name is kept.
+   */
+  private void readCollectedPreferencePlugins() {
+    if (collectedPreferencePluginsRead || collectedPreferencePlugins == null) {
+      return;
+    }
+    Map<String, PortletInstancePreferencePlugin> collectedPlugins;
+    try {
+      collectedPlugins = collectedPreferencePlugins.get();
+    } catch (RuntimeException e) {
+      LOG.error("The collected portlet preference plugins can't be listed, they are read again at the next lookup", e);
+      return;
+    }
+    boolean allRead = true;
+    for (Map.Entry<String, PortletInstancePreferencePlugin> collectedPlugin : collectedPlugins.entrySet()) {
+      if (readCollectedPreferencePlugins.contains(collectedPlugin.getKey())) {
+        continue;
+      }
+      try {
+        preferencePlugins.putIfAbsent(collectedPlugin.getValue().getPortletName(), collectedPlugin.getValue());
+        readCollectedPreferencePlugins.add(collectedPlugin.getKey());
+      } catch (RuntimeException e) {
+        allRead = false;
+        LOG.error("The portlet preference plugin '{}' can't be read: its portlet's windows are exported with every preference until it is, at a next lookup",
+                  collectedPlugin.getKey(),
+                  e);
+      }
+    }
+    collectedPreferencePluginsRead = allRead;
   }
 
   private String getLabel(String objectType, long objectId, String fieldName, Locale locale) {
