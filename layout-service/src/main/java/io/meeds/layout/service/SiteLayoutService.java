@@ -121,6 +121,9 @@ public class SiteLayoutService {
   @Autowired
   private TranslationService      translationService;
 
+  @Autowired
+  private PortletService          portletService;
+
   private Map<String, String>     supportedLanguages;
 
   private Locale                  defaultConfiguredLocale;
@@ -420,6 +423,9 @@ public class SiteLayoutService {
                                                      username));
     }
     LayoutStyleValidator.validate(site.getPortalLayout());
+    // a window the client creates gets no protected preference; a stored one
+    // keeps its own, which the storage reset copies
+    portletService.stripProtectedPreferences(Collections.singletonList(site.getPortalLayout()));
     // A draft save keeps the windows and containers it names by storage id,
     // and a publication copies each window it names with its preferences:
     // each one must already be held by the edited site layout, which a
@@ -450,8 +456,10 @@ public class SiteLayoutService {
   /**
    * Sets preferences of a window of a site's layout, as the page method does
    * for a page window: the given values replace the window's preferences, or
-   * are set over them when keepExisting is true. Like a site layout save that
-   * is not a publication, it broadcasts nothing.
+   * are set over them when keepExisting is true, but for its protected
+   * preferences, which only the portlet writes: a posted one is refused, a
+   * stored one is kept. Like a site layout save that is not a publication, it
+   * broadcasts nothing.
    */
   public void updateSiteApplicationPreferences(SiteKey siteKey,
                                                long applicationId,
@@ -468,9 +476,27 @@ public class SiteLayoutService {
     if (application == null) {
       throw new ObjectNotFoundException(String.format("Application with id %s wasn't found in site %s", applicationId, siteKey));
     }
-    Portlet portletPreferences = keepExisting ? layoutService.load(application.getState()) : null;
-    if (portletPreferences == null) {
+    // a protected preference is written by its portlet only: refused when
+    // posted, and its stored value kept whatever the mode
+    Set<String> protectedPreferences = portletService.getProtectedPreferences(layoutService.getId(application.getState()));
+    if (preferences.stream().anyMatch(preference -> protectedPreferences.contains(preference.getName()))) {
+      throw new IllegalAccessException(String.format("A protected preference of application %s can't be set by user %s",
+                                                     applicationId,
+                                                     username));
+    }
+    Portlet storedPreferences = keepExisting || !protectedPreferences.isEmpty() ? layoutService.load(application.getState())
+                                                                                : null;
+    Portlet portletPreferences;
+    if (keepExisting) {
+      portletPreferences = storedPreferences == null ? new Portlet() : storedPreferences;
+    } else {
       portletPreferences = new Portlet();
+      if (storedPreferences != null) {
+        protectedPreferences.stream()
+                            .map(storedPreferences::getPreference)
+                            .filter(Objects::nonNull)
+                            .forEach(portletPreferences::putPreference);
+      }
     }
     for (PortletInstancePreference preference : preferences) {
       portletPreferences.setValue(preference.getName(), preference.getValue());
