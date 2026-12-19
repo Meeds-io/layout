@@ -1,0 +1,264 @@
+/**
+ * This file is part of the Meeds project (https://meeds.io/).
+ *
+ * Copyright (C) 2020 - 2026 Meeds Association contact@meeds.io
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+ */
+package io.meeds.layout.plugin.settings;
+
+import static java.util.Map.entry;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import org.exoplatform.portal.mop.SiteKey;
+import org.exoplatform.services.resources.LocaleConfig;
+import org.exoplatform.services.resources.LocaleConfigService;
+
+import io.meeds.layout.model.ApplicationSettingsContext;
+import io.meeds.layout.service.ApplicationSettingsService;
+import io.meeds.social.cms.service.WindowKindService;
+import io.meeds.social.welcome.model.WelcomeMessageSettings;
+
+import jakarta.annotation.PostConstruct;
+
+@ExtendWith(MockitoExtension.class)
+class WelcomeMessageSettingsPluginTest {
+
+  private static final String        USERNAME = "mary";
+
+  private static final String        PAGE     = "portal::classic::home";
+
+  @Mock
+  private WindowKindService          windowKindService;
+
+  @Mock
+  private LocaleConfigService        localeConfigService;
+
+  @Mock
+  private ApplicationSettingsService applicationSettingsService;
+
+  @InjectMocks
+  private WelcomeMessageSettingsPlugin plugin;
+
+  @BeforeEach
+  void setUp() {
+    LocaleConfig english = localeConfig(Locale.ENGLISH);
+    LocaleConfig brazilian = localeConfig(Locale.of("pt", "BR"));
+    lenient().when(localeConfigService.getLocalConfigs()).thenReturn(List.of(english, brazilian));
+    lenient().when(localeConfigService.getDefaultLocaleConfig()).thenReturn(english);
+    lenient().when(windowKindService.canEditPageWindowSettings(PAGE, USERNAME)).thenReturn(true);
+  }
+
+  @Test
+  void registersItselfForItsPortlet() throws Exception {
+    plugin.init();
+    verify(applicationSettingsService).addPlugin(plugin);
+    assertTrue(JsonPreferenceSettingsPlugin.class.getMethod("init").isAnnotationPresent(PostConstruct.class));
+    assertEquals("WelcomeMessage", plugin.getPortletName());
+    assertTrue(plugin.isConfigurableInSiteContainer());
+  }
+
+  @Test
+  void schemaHoldsTheOptionsRead() {
+    assertEquals(plugin.read(context(null)).keySet(), ((Map<?, ?>) plugin.getSettingsSchema().get("properties")).keySet());
+    assertEquals(((Map<?, ?>) plugin.read(context(null)).get("desktop")).keySet(),
+                 ((Map<?, ?>) ((Map<?, ?>) ((Map<?, ?>) plugin.getSettingsSchema().get("properties")).get("desktop")).get("properties")).keySet());
+  }
+
+  @Test
+  void readsTheDefaultSettingsWhenNoneOrUnreadable() {
+    Map<String, Object> settings = plugin.read(context(null));
+    assertEquals(false, settings.get("allow_hiding"));
+    assertEquals(Map.ofEntries(entry("show_avatar", true),
+                               entry("avatar_size", 64),
+                               entry("avatar_position", "above"),
+                               entry("show_text", true),
+                               entry("text", "hello"),
+                               entry("custom_text", Map.of()),
+                               entry("show_first_name", true),
+                               entry("show_date", true),
+                               entry("show_subtitle", true),
+                               entry("subtitle", Map.of()),
+                               entry("alignment", "center")),
+                 settings.get("desktop"));
+    assertEquals(settings, plugin.read(context("{not json")));
+  }
+
+  @Test
+  void refusesWhatTheDrawerDoesNotOffer() {
+    ApplicationSettingsContext context = context(null);
+    assertRefused(context, Map.of("title", "x"), "title");
+    assertRefused(context, Map.of("allow_hiding", "true"), "allow_hiding");
+    assertRefused(context, Map.of("desktop", true), "desktop");
+    assertRefused(context, Map.of("desktop", Map.of("color", "red")), "desktop.color");
+    assertRefused(context, Map.of("desktop", Map.of("avatar_size", 24)), "desktop.avatar_size");
+    assertRefused(context, Map.of("mobile", Map.of("avatar_size", 168)), "mobile.avatar_size");
+    assertRefused(context, Map.of("mobile", Map.of("avatar_size", 44)), "mobile.avatar_size");
+    assertRefused(context, Map.of("mobile", Map.of("avatar_size", 40.5)), "mobile.avatar_size");
+    assertRefused(context, Map.of("mobile", Map.of("avatar_position", "after")), "mobile.avatar_position");
+    assertRefused(context, Map.of("mobile", Map.of("text", "bye")), "mobile.text");
+    assertRefused(context, Map.of("mobile", Map.of("custom_text", Map.of("de", "Hallo"))), "mobile.custom_text");
+    assertRefused(context, Map.of("mobile", Map.of("custom_text", Map.of("en", "x".repeat(256)))), "mobile.custom_text");
+    assertRefused(context, Map.of("mobile", Map.of("show_date", "true")), "mobile.show_date");
+    assertRefused(context, Map.of("mobile", Map.of("show_subtitle", 1)), "mobile.show_subtitle");
+    assertRefused(context, Map.of("mobile", Map.of("subtitle", Map.of("de", "Hallo"))), "mobile.subtitle");
+    assertRefused(context, Map.of("mobile", Map.of("subtitle", Map.of("en", "x".repeat(256)))), "mobile.subtitle");
+    assertRefused(context, Map.of("mobile", Map.of("alignment", "justify")), "mobile.alignment");
+  }
+
+  @Test
+  void customTextShownNeedsTheDefaultLanguage() throws Exception {
+    ApplicationSettingsContext context = context(null);
+    assertRefused(context, Map.of("desktop", Map.of("text", "custom")), "desktop.custom_text");
+    assertRefused(context,
+                  Map.of("desktop", Map.of("text", "custom", "custom_text", Map.of("pt-BR", "Oi"))),
+                  "desktop.custom_text");
+    plugin.validate(context, Map.of("desktop", Map.of("text", "custom", "show_text", false)));
+    plugin.validate(context, Map.of("desktop", Map.of("text", "custom", "custom_text", Map.of("pt-BR", "Oi", "en", "Hey"))));
+  }
+
+  @Test
+  void onlyTheEditorsOfThePageConfigure() throws Exception {
+    Map<String, Object> settings = Map.of("allow_hiding", true);
+    ApplicationSettingsContext otherPage = context(null);
+    otherPage.setPageReference("portal::classic::other");
+    ApplicationSettingsContext noPage = context(null);
+    noPage.setPageReference(null);
+    ApplicationSettingsContext noUser = context(null);
+    noUser.setUsername(null);
+    for (ApplicationSettingsContext context : List.of(otherPage, noPage, noUser)) {
+      assertThrows(IllegalAccessException.class, () -> plugin.validate(context, settings));
+      assertThrows(IllegalAccessException.class, () -> plugin.apply(context, settings));
+    }
+    noPage.setSiteContainer(true);
+    assertEquals("not configurable before the site has a page: application",
+                 assertThrows(IllegalArgumentException.class, () -> plugin.validate(noPage, settings)).getMessage());
+    verify(applicationSettingsService, never()).updatePreferences(any(), any());
+  }
+
+  @Test
+  void settingsSentBackUnchangedWriteNothing() throws Exception {
+    // Custom text without the default language, in a language since removed, and a size between two steps
+    ApplicationSettingsContext context = context("{\"allowHiding\":true,\"desktop\":{\"avatarSize\":50,\"text\":\"custom\",\"customText\":{\"de\":\"Hallo\"}}}");
+    Map<String, Object> settings = plugin.read(context);
+    plugin.validate(context, settings);
+    plugin.apply(context, settings);
+    verify(applicationSettingsService, never()).updatePreferences(any(), any());
+  }
+
+  @Test
+  void changesOnlyTheGivenOptions() throws Exception {
+    ApplicationSettingsContext context = context("{\"allowHiding\":true,\"desktop\":{\"avatarSize\":80,\"text\":\"hi\",\"showDate\":false,\"showSubtitle\":true,"
+        + "\"subtitle\":{\"en\":\"Ready?\"},\"alignment\":\"right\"},\"mobile\":{\"showText\":false}}");
+    Map<?, ?> desktop = (Map<?, ?>) plugin.read(context).get("desktop");
+    assertEquals(false, desktop.get("show_date"));
+    assertEquals(true, desktop.get("show_subtitle"));
+    Map<String, String> preferences = applied(context, Map.of("desktop", Map.of("avatar_position", "before")));
+    WelcomeMessageSettings expected = WelcomeMessageSettings.parse(context.getPreferences().get("settings"));
+    expected.getDesktop().setAvatarPosition("before");
+    assertEquals(Map.of("settings", preferences.get("settings")), preferences);
+    assertEquals(expected, WelcomeMessageSettings.parse(preferences.get("settings")));
+  }
+
+  @Test
+  void changesTheDateTheSubtitleAndTheAlignment() throws Exception {
+    Map<String, String> preferences = applied(context(null),
+                                              Map.of("mobile",
+                                                     Map.of("show_date", true,
+                                                            "show_subtitle", true,
+                                                            "subtitle", Map.of("pt-BR", "Oi"),
+                                                            "alignment", "right")));
+    WelcomeMessageSettings expected = WelcomeMessageSettings.parse(null);
+    expected.getMobile().setShowDate(true);
+    expected.getMobile().setShowSubtitle(true);
+    expected.getMobile().setSubtitle(Map.of("pt-BR", "Oi"));
+    expected.getMobile().setAlignment("right");
+    assertEquals(expected, WelcomeMessageSettings.parse(preferences.get("settings")));
+  }
+
+  @Test
+  void changingTheHidingKeepsTheWindowName() throws Exception {
+    Map<String, String> preferences = applied(context("{\"allowHiding\":true}"), Map.of("allow_hiding", false));
+    assertEquals(Map.of("settings", preferences.get("settings")), preferences);
+    assertEquals(false, WelcomeMessageSettings.parse(preferences.get("settings")).getAllowHiding());
+  }
+
+  @Test
+  void onlyTheEditorsOfTheSiteConfigureItsLayout() throws Exception {
+    SiteKey site = SiteKey.portal("classic");
+    lenient().when(windowKindService.canEditSiteLayoutWindowSettings(site, USERNAME)).thenReturn(true);
+    ApplicationSettingsContext siteWindow = context(null);
+    siteWindow.setSiteContainer(true);
+    siteWindow.setSiteKey(site);
+    Map<String, Object> settings = Map.of("allow_hiding", true);
+    ApplicationSettingsContext otherSite = context(null);
+    otherSite.setSiteContainer(true);
+    otherSite.setSiteKey(SiteKey.portal("other"));
+
+    plugin.validate(siteWindow, settings);
+    assertThrows(IllegalAccessException.class, () -> plugin.validate(otherSite, settings));
+    assertThrows(IllegalAccessException.class, () -> plugin.apply(otherSite, settings));
+    verify(windowKindService, never()).canEditPageWindowSettings(any(), any());
+  }
+
+  private void assertRefused(ApplicationSettingsContext context, Map<String, Object> settings, String option) {
+    assertEquals("value is not accepted for " + option,
+                 assertThrows(IllegalArgumentException.class, () -> plugin.validate(context, settings)).getMessage());
+  }
+
+  @SuppressWarnings("unchecked")
+  private Map<String, String> applied(ApplicationSettingsContext context, Map<String, Object> settings) throws Exception {
+    plugin.validate(context, settings);
+    plugin.apply(context, settings);
+    ArgumentCaptor<Map<String, String>> preferences = ArgumentCaptor.forClass(Map.class);
+    verify(applicationSettingsService).updatePreferences(eq(context), preferences.capture());
+    return preferences.getValue();
+  }
+
+  private ApplicationSettingsContext context(String settings) {
+    ApplicationSettingsContext context = new ApplicationSettingsContext();
+    context.setPreferences(settings == null ? Map.of() : Map.of("settings", settings, "name", "Untitled-1"));
+    context.setPageReference(PAGE);
+    context.setUsername(USERNAME);
+    return context;
+  }
+
+  private LocaleConfig localeConfig(Locale locale) {
+    LocaleConfig config = mock(LocaleConfig.class);
+    lenient().when(config.getLocale()).thenReturn(locale);
+    return config;
+  }
+
+}
