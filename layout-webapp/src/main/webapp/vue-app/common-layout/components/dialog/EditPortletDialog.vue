@@ -22,7 +22,7 @@
   <v-dialog
     v-model="dialog"
     :width="width"
-    content-class="uiPopup full-width full-height overflow-x-hidden"
+    content-class="uiPopup layout-drawer full-width full-height overflow-x-hidden"
     persistent
     max-width="100vw">
     <v-card class="full-height full-width" flat>
@@ -48,7 +48,7 @@
         :id="applicationId"
         data-mode="EDIT"
         max-width="100%"
-        class="ma-4"
+        class="layout-drawer-application ma-4"
         flat>
         <div
           ref="content"
