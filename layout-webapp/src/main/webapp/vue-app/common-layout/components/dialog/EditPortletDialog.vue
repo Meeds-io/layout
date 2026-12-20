@@ -48,7 +48,7 @@
         :id="applicationId"
         data-mode="EDIT"
         max-width="100%"
-        class="ma-4"
+        class="layout-drawer-application ma-4"
         flat>
         <div
           ref="content"
