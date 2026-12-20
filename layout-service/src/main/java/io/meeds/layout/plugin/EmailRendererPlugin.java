@@ -19,6 +19,7 @@
 package io.meeds.layout.plugin;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.services.security.Identity;
 
 import io.meeds.layout.model.EmailRendererSettingContext;
 
@@ -96,6 +97,20 @@ public interface EmailRendererPlugin {
    */
   default String copySetting(String sourceSettingName,
                              EmailRendererSettingContext context) throws IllegalAccessException, ObjectNotFoundException {
+    throw new UnsupportedOperationException(String.format("%s keys no setting", getApplicationKey()));
+  }
+
+  /**
+   * A CMS-keyed application's: deletes a setting with all the content it
+   * holds, transferred to the application's owning Service, which checks that
+   * the user may edit the setting and deletes the setting last
+   *
+   * @param  settingName             the setting to delete
+   * @param  identity                the acting user
+   * @throws IllegalAccessException  when the user may not edit the setting
+   * @throws ObjectNotFoundException when no setting has that name
+   */
+  default void deleteSetting(String settingName, Identity identity) throws IllegalAccessException, ObjectNotFoundException {
     throw new UnsupportedOperationException(String.format("%s keys no setting", getApplicationKey()));
   }
 
