@@ -73,6 +73,9 @@ class EmailRendererKeylessTest {
                  assertThrows(UnsupportedOperationException.class, () -> activityListRenderer.createSetting(context)).getMessage());
     assertThrows(UnsupportedOperationException.class, () -> activityListRenderer.copySetting("Untitled-1-y", context));
     assertThrows(UnsupportedOperationException.class, () -> activityListRenderer.getSettingPageReference("Untitled-1-y"));
+    assertEquals("content/ActivityList keys no setting",
+                 assertThrows(UnsupportedOperationException.class,
+                              () -> activityListRenderer.deleteSetting("Untitled-1-y", null)).getMessage());
   }
 
 }
