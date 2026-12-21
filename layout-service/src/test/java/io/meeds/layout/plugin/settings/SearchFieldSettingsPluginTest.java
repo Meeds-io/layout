@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
@@ -96,6 +97,7 @@ class SearchFieldSettingsPluginTest {
     lenient().when(localeConfigService.getLocalConfigs()).thenReturn(List.of(english, brazilian));
     lenient().when(localeConfigService.getDefaultLocaleConfig()).thenReturn(english);
     lenient().when(windowKindService.canEditPageWindowSettings(PAGE, USERNAME)).thenReturn(true);
+    lenient().when(windowKindService.canEditSettings("searchField", "Untitled-1", USERNAME)).thenReturn(true);
     Space own = new Space();
     own.setId("5");
     Space other = new Space();
@@ -231,6 +233,19 @@ class SearchFieldSettingsPluginTest {
 
     applied(context, Map.of("allow_hiding", false));
     verify(hiddenApplicationService).setHideAllowed("searchField", "Untitled-1", false);
+  }
+
+  /** A page editor can write another window's name in a preference: its option is neither read nor changed */
+  @Test
+  void theHidingOfAWindowTheUserCannotEditIsLeftAlone() throws Exception {
+    when(windowKindService.canEditSettings("searchField", "Untitled-1", USERNAME)).thenReturn(false);
+    ApplicationSettingsContext context = context("{\"spaceIds\":[6],\"allowHiding\":true}");
+    assertEquals(true, plugin.read(context).get("allow_hiding"));
+
+    Map<String, String> preferences = applied(context, Map.of("allow_hiding", false));
+    assertEquals(false, SearchFieldSettings.parse(preferences.get("settings")).getAllowHiding());
+    verify(hiddenApplicationService, never()).isHideAllowed(any(), any());
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
   }
 
   @Test

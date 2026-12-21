@@ -90,6 +90,21 @@ class WelcomeMessageSettingsPluginTest {
     lenient().when(localeConfigService.getLocalConfigs()).thenReturn(List.of(english, brazilian));
     lenient().when(localeConfigService.getDefaultLocaleConfig()).thenReturn(english);
     lenient().when(windowKindService.canEditPageWindowSettings(PAGE, USERNAME)).thenReturn(true);
+    lenient().when(windowKindService.canEditSettings(TYPE, NAME, USERNAME)).thenReturn(true);
+  }
+
+  /** A page editor can write another window's name in a preference: its option is neither read nor changed */
+  @Test
+  void theHidingOfAWindowTheUserCannotEditIsLeftAlone() throws Exception {
+    when(windowKindService.canEditSettings(TYPE, NAME, USERNAME)).thenReturn(false);
+    lenient().when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
+    ApplicationSettingsContext context = context("{\"allowHiding\":false}");
+    assertEquals(false, plugin.read(context).get("allow_hiding"));
+
+    Map<String, String> preferences = applied(context, Map.of("allow_hiding", true));
+    assertEquals(true, WelcomeMessageSettings.parse(preferences.get("settings")).getAllowHiding());
+    verify(hiddenApplicationService, never()).isHideAllowed(any(), any());
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
   }
 
   @Test

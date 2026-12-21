@@ -132,8 +132,8 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
     }
     // The settings carry Allow hiding to a copy of the window, which takes it at its first display
     applicationSettingsService.updatePreferences(context, Map.of(SETTINGS_PREFERENCE, JsonUtils.toJsonString(changed)));
-    String name = context.getPreferences().get(NAME_PREFERENCE);
-    if (StringUtils.isNotBlank(name) && isHidingAllowed(changed) != isHidingAllowed(stored)) {
+    String name = getEditableName(context);
+    if (name != null && isHidingAllowed(changed) != isHidingAllowed(stored)) {
       // Turned off, every user's choice is cleared, so the window is back for everyone
       hiddenApplicationService.setHideAllowed(getHiddenApplicationType(), name, isHidingAllowed(changed));
     }
@@ -168,11 +168,21 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
       LOG.warn("Unreadable settings of application {}, the default ones are used", context.getApplicationId(), e);
       stored = parse(null);
     }
-    String name = context.getPreferences().get(NAME_PREFERENCE);
-    if (StringUtils.isNotBlank(name)) {
+    String name = getEditableName(context);
+    if (name != null) {
       setHidingAllowed(stored, hiddenApplicationService.isHideAllowed(getHiddenApplicationType(), name));
     }
     return stored;
+  }
+
+  /**
+   * @return the window's name when the user can edit the window it names, as
+   *         its drawer requires: a page editor can write any name in a preference
+   */
+  private String getEditableName(ApplicationSettingsContext context) {
+    String name = context.getPreferences().get(NAME_PREFERENCE);
+    return StringUtils.isNotBlank(name)
+        && windowKindService.canEditSettings(getHiddenApplicationType(), name, context.getUsername()) ? name : null;
   }
 
   private void checkEditor(ApplicationSettingsContext context) throws IllegalAccessException {
