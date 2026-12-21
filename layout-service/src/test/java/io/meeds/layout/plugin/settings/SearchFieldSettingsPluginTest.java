@@ -30,6 +30,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Locale;
@@ -57,6 +58,7 @@ import org.exoplatform.social.core.space.spi.SpaceService;
 import io.meeds.layout.model.ApplicationSettingsContext;
 import io.meeds.layout.service.ApplicationSettingsService;
 import io.meeds.social.cms.service.WindowKindService;
+import io.meeds.social.hidden.service.HiddenApplicationService;
 import io.meeds.social.search.model.SearchFieldSettings;
 
 @ExtendWith(MockitoExtension.class)
@@ -80,6 +82,9 @@ class SearchFieldSettingsPluginTest {
 
   @Mock
   private SearchService              searchService;
+
+  @Mock
+  private HiddenApplicationService   hiddenApplicationService;
 
   @InjectMocks
   private SearchFieldSettingsPlugin  plugin;
@@ -203,12 +208,29 @@ class SearchFieldSettingsPluginTest {
                  SearchFieldSettings.parse(preferences.get("settings")));
   }
 
+  /**
+   * Kept by the window's name, which a draft shares with its live window, the
+   * option applies to users at once; the window keeps its name, and its
+   * settings carry the option to a copy
+   */
   @Test
-  void theWindowKeepsItsNameWhenHidingChanges() throws Exception {
+  void theWindowKeepsItsNameWhenHidingChangesByItsName() throws Exception {
     Map<String, String> preferences = applied(context("{\"spaceIds\":[6]}"), Map.of("allow_hiding", true));
     assertEquals(Map.of("settings", preferences.get("settings")), preferences);
     assertEquals(new SearchFieldSettings(List.of(6L), List.of(), null, true, true),
                  SearchFieldSettings.parse(preferences.get("settings")));
+    verify(hiddenApplicationService).setHideAllowed("searchField", "Untitled-1", true);
+  }
+
+  /** The option kept by name wins over the one the settings still carry */
+  @Test
+  void readsAndTurnsOffTheHidingKeptByTheWindowName() throws Exception {
+    ApplicationSettingsContext context = context("{\"spaceIds\":[6],\"allowHiding\":false}");
+    when(hiddenApplicationService.isHideAllowed("searchField", "Untitled-1")).thenReturn(true);
+    assertEquals(true, plugin.read(context).get("allow_hiding"));
+
+    applied(context, Map.of("allow_hiding", false));
+    verify(hiddenApplicationService).setHideAllowed("searchField", "Untitled-1", false);
   }
 
   @Test

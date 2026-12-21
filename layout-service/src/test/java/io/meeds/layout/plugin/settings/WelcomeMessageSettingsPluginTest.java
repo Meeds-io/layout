@@ -24,11 +24,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Locale;
@@ -49,6 +52,7 @@ import org.exoplatform.services.resources.LocaleConfigService;
 import io.meeds.layout.model.ApplicationSettingsContext;
 import io.meeds.layout.service.ApplicationSettingsService;
 import io.meeds.social.cms.service.WindowKindService;
+import io.meeds.social.hidden.service.HiddenApplicationService;
 import io.meeds.social.welcome.model.WelcomeMessageSettings;
 
 import jakarta.annotation.PostConstruct;
@@ -60,6 +64,10 @@ class WelcomeMessageSettingsPluginTest {
 
   private static final String        PAGE     = "portal::classic::home";
 
+  private static final String        TYPE     = "welcomeMessage";
+
+  private static final String        NAME     = "Untitled-1";
+
   @Mock
   private WindowKindService          windowKindService;
 
@@ -68,6 +76,9 @@ class WelcomeMessageSettingsPluginTest {
 
   @Mock
   private ApplicationSettingsService applicationSettingsService;
+
+  @Mock
+  private HiddenApplicationService   hiddenApplicationService;
 
   @InjectMocks
   private WelcomeMessageSettingsPlugin plugin;
@@ -180,6 +191,7 @@ class WelcomeMessageSettingsPluginTest {
 
   @Test
   void changesOnlyTheGivenOptions() throws Exception {
+    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
     ApplicationSettingsContext context = context("{\"allowHiding\":true,\"desktop\":{\"avatarSize\":80,\"text\":\"hi\",\"showDate\":false,\"showSubtitle\":true,"
         + "\"subtitle\":{\"en\":\"Ready?\"},\"alignment\":\"right\"},\"mobile\":{\"showText\":false}}");
     Map<?, ?> desktop = (Map<?, ?>) plugin.read(context).get("desktop");
@@ -208,11 +220,42 @@ class WelcomeMessageSettingsPluginTest {
     assertEquals(expected, WelcomeMessageSettings.parse(preferences.get("settings")));
   }
 
+  /**
+   * Kept by the window's name, which a draft shares with its live window, the
+   * option applies to users at once; the window keeps its name, and its
+   * settings carry the option to a copy
+   */
   @Test
-  void changingTheHidingKeepsTheWindowName() throws Exception {
+  void changingTheHidingAppliesItByTheWindowName() throws Exception {
+    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
     Map<String, String> preferences = applied(context("{\"allowHiding\":true}"), Map.of("allow_hiding", false));
     assertEquals(Map.of("settings", preferences.get("settings")), preferences);
     assertEquals(false, WelcomeMessageSettings.parse(preferences.get("settings")).getAllowHiding());
+    verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, false);
+  }
+
+  /** The option kept by name wins over the one the settings still carry */
+  @Test
+  void readsAndChangesTheHidingKeptByTheWindowName() throws Exception {
+    ApplicationSettingsContext context = context("{\"allowHiding\":true}");
+    assertEquals(false, plugin.read(context).get("allow_hiding"));
+
+    applied(context, Map.of("allow_hiding", true));
+    verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, true);
+  }
+
+  @Test
+  void otherOptionsLeaveTheHidingAsItIs() throws Exception {
+    applied(context("{\"allowHiding\":true}"), Map.of("mobile", Map.of("show_date", true)));
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
+  }
+
+  /** A window not displayed yet has no name: it takes the option its settings carry at its first display */
+  @Test
+  void aWindowWithNoNameKeepsTheHidingInItsSettings() throws Exception {
+    Map<String, String> preferences = applied(context(null), Map.of("allow_hiding", true));
+    assertEquals(true, WelcomeMessageSettings.parse(preferences.get("settings")).getAllowHiding());
+    verifyNoInteractions(hiddenApplicationService);
   }
 
   @Test

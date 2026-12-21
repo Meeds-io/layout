@@ -35,6 +35,7 @@ import io.meeds.layout.model.ApplicationSettingsContext;
 import io.meeds.layout.plugin.ApplicationSettingsPlugin;
 import io.meeds.layout.service.ApplicationSettingsService;
 import io.meeds.social.cms.service.WindowKindService;
+import io.meeds.social.hidden.service.HiddenApplicationService;
 import io.meeds.social.util.JsonUtils;
 
 import jakarta.annotation.PostConstruct;
@@ -42,7 +43,9 @@ import jakarta.annotation.PostConstruct;
 /**
  * Configures a window that keeps its whole settings as JSON in its
  * {@code settings} preference: a draft window has its own, so the live one
- * never changes before the publication
+ * never changes before the publication. Allow hiding is the exception: kept
+ * by the window's name, which a draft shares with its live window, it applies
+ * to users at once, as the window's drawer applies it.
  *
  * @param <T> the settings, compared by value
  */
@@ -51,6 +54,9 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
   public static final String           SETTINGS_PREFERENCE = "settings";
 
   public static final String           ALLOW_HIDING        = "allow_hiding";
+
+  /** The window's preference holding its setting name */
+  public static final String           NAME_PREFERENCE     = "name";
 
   public static final String           SITE_WITHOUT_PAGE   = "not configurable before the site has a page: application";
 
@@ -64,6 +70,9 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
 
   @Autowired
   private ApplicationSettingsService   applicationSettingsService;
+
+  @Autowired
+  private HiddenApplicationService     hiddenApplicationService;
 
   /**
    * @param  json the stored settings, null for the default ones
@@ -80,6 +89,15 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
    * @return new settings, the stored ones with the given options changed
    */
   protected abstract T merge(T stored, Map<String, Object> options, String username) throws ObjectNotFoundException;
+
+  /**
+   * @return the type the window keeps Allow hiding under, its CMS content type
+   */
+  protected abstract String getHiddenApplicationType();
+
+  protected abstract boolean isHidingAllowed(T settings);
+
+  protected abstract void setHidingAllowed(T settings, boolean allowed);
 
   @PostConstruct
   public void init() {
@@ -112,8 +130,13 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
     if (changed.equals(stored)) {
       return;
     }
-    // Allow hiding is one of the settings: the window keeps its name, and its users' choices
+    // The settings carry Allow hiding to a copy of the window, which takes it at its first display
     applicationSettingsService.updatePreferences(context, Map.of(SETTINGS_PREFERENCE, JsonUtils.toJsonString(changed)));
+    String name = context.getPreferences().get(NAME_PREFERENCE);
+    if (StringUtils.isNotBlank(name) && isHidingAllowed(changed) != isHidingAllowed(stored)) {
+      // Turned off, every user's choice is cleared, so the window is back for everyone
+      hiddenApplicationService.setHideAllowed(getHiddenApplicationType(), name, isHidingAllowed(changed));
+    }
   }
 
   /**
@@ -133,14 +156,23 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
     return localeConfigService.getDefaultLocaleConfig().getLocale().toLanguageTag();
   }
 
-  /** As the portlet does, unreadable settings are the default ones */
+  /**
+   * As the portlet does, unreadable settings are the default ones, and Allow
+   * hiding is the one kept by the window's name once the window has one
+   */
   private T getStored(ApplicationSettingsContext context) {
+    T stored;
     try {
-      return parse(context.getPreferences().get(SETTINGS_PREFERENCE));
+      stored = parse(context.getPreferences().get(SETTINGS_PREFERENCE));
     } catch (IllegalArgumentException e) {
       LOG.warn("Unreadable settings of application {}, the default ones are used", context.getApplicationId(), e);
-      return parse(null);
+      stored = parse(null);
     }
+    String name = context.getPreferences().get(NAME_PREFERENCE);
+    if (StringUtils.isNotBlank(name)) {
+      setHidingAllowed(stored, hiddenApplicationService.isHideAllowed(getHiddenApplicationType(), name));
+    }
+    return stored;
   }
 
   private void checkEditor(ApplicationSettingsContext context) throws IllegalAccessException {

@@ -49,6 +49,7 @@ import org.springframework.stereotype.Component;
 
 import io.meeds.social.welcome.model.WelcomeMessageDeviceSettings;
 import io.meeds.social.welcome.model.WelcomeMessageSettings;
+import io.meeds.social.welcome.plugin.WelcomeMessageHiddenApplicationPlugin;
 
 /**
  * Configures a Welcome Message window as its settings drawer does
@@ -111,6 +112,21 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
   @Override
   protected WelcomeMessageSettings parse(String json) {
     return WelcomeMessageSettings.parse(json);
+  }
+
+  @Override
+  protected String getHiddenApplicationType() {
+    return WelcomeMessageHiddenApplicationPlugin.APPLICATION_TYPE;
+  }
+
+  @Override
+  protected boolean isHidingAllowed(WelcomeMessageSettings settings) {
+    return settings.getAllowHiding();
+  }
+
+  @Override
+  protected void setHidingAllowed(WelcomeMessageSettings settings, boolean allowed) {
+    settings.setAllowHiding(allowed);
   }
 
   @Override

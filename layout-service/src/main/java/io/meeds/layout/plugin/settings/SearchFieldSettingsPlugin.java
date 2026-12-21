@@ -51,6 +51,7 @@ import org.exoplatform.social.core.space.spi.SpaceService;
 
 import io.meeds.social.search.model.SearchFieldSettings;
 import io.meeds.social.search.model.SearchFieldSpace;
+import io.meeds.social.search.plugin.SearchFieldHiddenApplicationPlugin;
 
 /**
  * Configures a Search field window as its settings drawer does
@@ -121,6 +122,21 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
   @Override
   protected SearchFieldSettings parse(String json) {
     return SearchFieldSettings.parse(json);
+  }
+
+  @Override
+  protected String getHiddenApplicationType() {
+    return SearchFieldHiddenApplicationPlugin.APPLICATION_TYPE;
+  }
+
+  @Override
+  protected boolean isHidingAllowed(SearchFieldSettings settings) {
+    return settings.getAllowHiding();
+  }
+
+  @Override
+  protected void setHidingAllowed(SearchFieldSettings settings, boolean allowed) {
+    settings.setAllowHiding(allowed);
   }
 
   @Override
