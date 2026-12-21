@@ -561,6 +561,67 @@ public class PageLayoutServiceTest {
     verify(layoutService).save(any(PageContext.class), eq(page));
   }
 
+  /**
+   * A draft made for another user carries that user's name, and the caller's
+   * right to write the page is the one asked: the owner's own changes nothing
+   */
+  @Test
+  public void clonePageForAnotherUserNamesTheDraftForThemAndChecksTheCaller() throws Exception {
+    String owner = "bob";
+    when(layoutService.getPage(PAGE_KEY)).thenReturn(page);
+    lenient().when(aclService.canEditPage(PAGE_KEY, owner)).thenReturn(true);
+    assertThrows(IllegalAccessException.class, () -> pageLayoutService.clonePage(PAGE_KEY, owner, TEST_USER));
+    verify(layoutService, never()).save(any(PageContext.class), any(Page.class));
+
+    when(aclService.canEditPage(PAGE_KEY, TEST_USER)).thenReturn(true);
+
+    pageLayoutService.clonePage(PAGE_KEY, owner, TEST_USER);
+    verify(page).resetStorage();
+    verify(page).setName(PAGE_KEY.getName() + "_draft_" + owner);
+    verify(page, never()).setName(PAGE_KEY.getName() + "_draft_" + TEST_USER);
+    verify(page).setAccessPermissions(null);
+    verify(layoutService).save(any(PageContext.class), eq(page));
+  }
+
+  /**
+   * A draft is the stored page copied as it is, no preference plugin run: a
+   * window that names no setting yet keeps its import preferences, so it
+   * gets its own setting at its first render in the draft
+   */
+  @Test
+  public void clonePageKeepsTheImportPreferencesOfAWindowThatNamesNoSetting() throws Exception {
+    Page livePage = new Page(SITE_KEY.getTypeName(), SITE_KEY.getName(), PAGE_KEY.getName());
+    livePage.setTitle("Test");
+    Container container = new Container();
+    container.setStorageId("300");
+    container.setChildren(new ArrayList<>(List.of(window("500"))));
+    livePage.setChildren(new ArrayList<>(List.of(container)));
+    when(layoutService.getPage(PAGE_KEY)).thenReturn(livePage);
+    when(aclService.canEditPage(PAGE_KEY, TEST_USER)).thenReturn(true);
+    Portlet stored = new Portlet();
+    stored.setValue("data.init", "the block's first content");
+    when(layoutService.load(any(ApplicationState.class))).thenReturn(stored);
+    when(layoutService.getId(any(ApplicationState.class))).thenReturn("notes/NotePageView");
+
+    // The window state is resolved through the container
+    try (MockedStatic<ExoContainerContext> exoContainerContext = mockStatic(ExoContainerContext.class)) {
+      exoContainerContext.when(() -> ExoContainerContext.getService(LayoutService.class)).thenReturn(layoutService);
+      pageLayoutService.clonePage(PAGE_KEY, "bob", TEST_USER);
+    }
+
+    ArgumentCaptor<Page> savedPage = ArgumentCaptor.forClass(Page.class);
+    verify(layoutService).save(any(PageContext.class), savedPage.capture());
+    assertEquals("test_draft_bob", savedPage.getValue().getName());
+    List<Application> windows = new ArrayList<>();
+    collectWindows(savedPage.getValue(), windows);
+    assertEquals(1, windows.size());
+    assertNull(windows.get(0).getStorageId());
+    TransientApplicationState draftWindow = (TransientApplicationState) windows.get(0).getState();
+    assertEquals("notes/NotePageView", draftWindow.getContentId());
+    assertEquals("the block's first content", draftWindow.getContentState().getValue("data.init"));
+    assertNull(draftWindow.getContentState().getValue("name"));
+  }
+
   @Test
   public void clonePageWithDynamicContainer() throws IllegalAccessException, ObjectNotFoundException {
     when(layoutService.getPage(PAGE_KEY)).thenReturn(page);
