@@ -28,7 +28,13 @@
         :node="node"
         :node-labels="nodeLabels" />
       <v-divider />
+      <layout-editor-content
+        v-if="$root.hasGivenDraft"
+        :page="pageContext"
+        :node="draftNode"
+        :layout="draftLayout" />
       <coediting
+        v-else
         v-model="draftNodeId"
         :object-id="nodeId"
         :messages="{
@@ -181,6 +187,11 @@ export default {
   },
   created() {
     this.$root.$on('layout-draft-refresh', this.setDraftLayout);
+    if (this.$root.hasGivenDraft) {
+      // The mode made the draft and holds its own lock: no co-editing dialog
+      this.draftNodeId = this.$root.givenDraftNodeId;
+      this.initDraftPage();
+    }
     if (this.pageTemplateId) {
       this.$root.$on('page-templates-saved', this.deleteDraft);
     } else {
