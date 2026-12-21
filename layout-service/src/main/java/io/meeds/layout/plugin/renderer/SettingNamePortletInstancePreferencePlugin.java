@@ -27,6 +27,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.pom.spi.portlet.Portlet;
+import org.exoplatform.portal.pom.spi.portlet.Preference;
 
 import io.meeds.layout.model.PortletInstanceContext;
 import io.meeds.layout.model.PortletInstancePreference;
@@ -47,11 +48,27 @@ public abstract class SettingNamePortletInstancePreferencePlugin implements Port
     if (preferences == null) {
       return Collections.emptyList();
     }
-    boolean keepName = isNameKeptInDraft() && isDraft(portletInstanceContext);
+    boolean draft = isDraft(portletInstanceContext);
+    boolean keepName = isNameKeptInDraft() && draft;
+    String sourceName = StreamSupport.stream(preferences.spliterator(), false)
+                                     .filter(p -> StringUtils.equals(SETTING_PREFERENCE_NAME, p.getName()))
+                                     .map(Preference::getValue)
+                                     .findFirst()
+                                     .orElse(null);
     return StreamSupport.stream(preferences.spliterator(), false)
                         .filter(p -> keepName || !StringUtils.equals(SETTING_PREFERENCE_NAME, p.getName()))
                         .map(p -> new PortletInstancePreference(p.getName(), p.getValue()))
+                        .map(p -> draft ? p : toCopy(p, sourceName))
                         .toList();
+  }
+
+  /**
+   * @param  preference a preference of the source window
+   * @param  sourceName the source's setting name, null when it has none
+   * @return            the preference as a copy, a template or a clone takes it
+   */
+  protected PortletInstancePreference toCopy(PortletInstancePreference preference, String sourceName) {
+    return preference;
   }
 
   /**

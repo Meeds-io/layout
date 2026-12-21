@@ -19,14 +19,47 @@
  */
 package io.meeds.layout.plugin.renderer;
 
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+
+import io.meeds.layout.model.PortletInstancePreference;
+import io.meeds.social.hidden.service.HiddenApplicationService;
+import io.meeds.social.util.JsonUtils;
+import io.meeds.social.welcome.model.WelcomeMessageSettings;
+import io.meeds.social.welcome.plugin.WelcomeMessageHiddenApplicationPlugin;
 
 @Service
 public class WelcomeMessagePortletInstancePreferencePlugin extends SettingNamePortletInstancePreferencePlugin {
 
+  private static final String      SETTINGS_PREFERENCE = "settings";
+
+  @Autowired
+  private HiddenApplicationService hiddenApplicationService;
+
   @Override
   public String getPortletName() {
     return "WelcomeMessage";
+  }
+
+  @Override
+  protected PortletInstancePreference toCopy(PortletInstancePreference preference, String sourceName) {
+    if (StringUtils.isBlank(sourceName) || !StringUtils.equals(SETTINGS_PREFERENCE, preference.getName())) {
+      return preference;
+    }
+    WelcomeMessageSettings settings;
+    try {
+      settings = WelcomeMessageSettings.parse(preference.getValue());
+    } catch (IllegalArgumentException e) {
+      return preference;
+    }
+    // The source keeps Allow hiding by its name, which a copy does not take: its settings carry it to the copy
+    boolean allowed = hiddenApplicationService.isHideAllowed(WelcomeMessageHiddenApplicationPlugin.APPLICATION_TYPE, sourceName);
+    if (settings.getAllowHiding() == allowed) {
+      return preference;
+    }
+    settings.setAllowHiding(allowed);
+    return new PortletInstancePreference(preference.getName(), JsonUtils.toJsonString(settings));
   }
 
   @Override

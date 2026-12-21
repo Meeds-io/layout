@@ -21,6 +21,8 @@ package io.meeds.layout.plugin.renderer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
 import java.util.List;
@@ -30,6 +32,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import org.exoplatform.portal.pom.spi.portlet.Portlet;
 import org.exoplatform.portal.pom.spi.portlet.Preference;
@@ -39,6 +42,9 @@ import org.exoplatform.services.security.Identity;
 import io.meeds.layout.model.PortletInstanceContext;
 import io.meeds.layout.model.PortletInstancePreference;
 import io.meeds.layout.plugin.PortletInstancePreferencePlugin;
+import io.meeds.social.hidden.service.HiddenApplicationService;
+import io.meeds.social.search.plugin.SearchFieldHiddenApplicationPlugin;
+import io.meeds.social.welcome.plugin.WelcomeMessageHiddenApplicationPlugin;
 
 @SpringBootTest(classes = {
   WelcomeMessagePortletInstancePreferencePlugin.class,
@@ -47,8 +53,52 @@ import io.meeds.layout.plugin.PortletInstancePreferencePlugin;
 })
 class SettingNamePortletInstancePreferencePluginTest {
 
+  @MockitoBean
+  private HiddenApplicationService              hiddenApplicationService;
+
   @Autowired
   private List<PortletInstancePreferencePlugin> plugins;
+
+  /** A draft changing Allow hiding leaves the source's settings behind: a copy takes it from the source's name */
+  @Test
+  void copyTakesTheAllowHidingKeptByTheSourceName() {
+    when(hiddenApplicationService.isHideAllowed(WelcomeMessageHiddenApplicationPlugin.APPLICATION_TYPE, "Untitled-1")).thenReturn(true);
+    when(hiddenApplicationService.isHideAllowed(SearchFieldHiddenApplicationPlugin.APPLICATION_TYPE, "Untitled-1")).thenReturn(true);
+    PortletInstanceContext draft = new PortletInstanceContext(false, Map.of(PortletInstanceContext.DRAFT_PROPERTY, "true"));
+    for (String portletName : List.of("WelcomeMessage", "SearchField")) {
+      PortletInstancePreferencePlugin plugin = plugin(portletName);
+      String settings = "{\"allowHiding\":false}";
+      assertTrue(generate(plugin, new PortletInstanceContext(true, null), settings).get("settings").contains("\"allowHiding\":true"),
+                 portletName);
+      assertEquals(settings, generate(plugin, draft, settings).get("settings"), portletName);
+    }
+  }
+
+  @Test
+  void copyTurnsOffTheAllowHidingTheSourceNameTurnedOff() {
+    for (String portletName : List.of("WelcomeMessage", "SearchField")) {
+      String copied = generate(plugin(portletName), null, "{\"allowHiding\":true}").get("settings");
+      assertTrue(copied.contains("\"allowHiding\":false"), portletName + ": " + copied);
+    }
+  }
+
+  @Test
+  void copyOfASourceWithNoNameKeepsTheAllowHidingOfItsSettings() {
+    Portlet preferences = new Portlet(Map.of("settings", new Preference("settings", "{\"allowHiding\":true}", false)));
+    for (String portletName : List.of("WelcomeMessage", "SearchField")) {
+      assertEquals(List.of("{\"allowHiding\":true}"),
+                   plugin(portletName).generatePreferences(null, preferences, null)
+                                      .stream()
+                                      .map(PortletInstancePreference::getValue)
+                                      .toList(),
+                   portletName);
+    }
+    verifyNoInteractions(hiddenApplicationService);
+  }
+
+  private PortletInstancePreferencePlugin plugin(String portletName) {
+    return plugins.stream().filter(plugin -> plugin.getPortletName().equals(portletName)).findFirst().orElseThrow();
+  }
 
   @Test
   void pluginsAreRegisteredForTheirPortlet() {

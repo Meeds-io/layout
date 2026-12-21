@@ -22,20 +22,22 @@ package io.meeds.layout.plugin.renderer;
 import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import org.exoplatform.portal.config.model.Application;
-import org.exoplatform.portal.pom.spi.portlet.Portlet;
-
-import io.meeds.layout.model.PortletInstanceContext;
 import io.meeds.layout.model.PortletInstancePreference;
+import io.meeds.social.hidden.service.HiddenApplicationService;
 import io.meeds.social.search.model.SearchFieldSettings;
+import io.meeds.social.search.plugin.SearchFieldHiddenApplicationPlugin;
 import io.meeds.social.util.JsonUtils;
 
 @Service
 public class SearchFieldPortletInstancePreferencePlugin extends SettingNamePortletInstancePreferencePlugin {
 
-  private static final String SETTINGS_PREFERENCE = "settings";
+  private static final String      SETTINGS_PREFERENCE = "settings";
+
+  @Autowired
+  private HiddenApplicationService hiddenApplicationService;
 
   @Override
   public String getPortletName() {
@@ -43,38 +45,36 @@ public class SearchFieldPortletInstancePreferencePlugin extends SettingNamePortl
   }
 
   @Override
-  public List<PortletInstancePreference> generatePreferences(Application application,
-                                                             Portlet preferences,
-                                                             PortletInstanceContext portletInstanceContext) {
-    List<PortletInstancePreference> generated = super.generatePreferences(application, preferences, portletInstanceContext);
-    if (isDraft(portletInstanceContext)) {
-      return generated;
+  protected PortletInstancePreference toCopy(PortletInstancePreference preference, String sourceName) {
+    if (!StringUtils.equals(SETTINGS_PREFERENCE, preference.getName())) {
+      return preference;
     }
+    SearchFieldSettings settings;
+    try {
+      settings = SearchFieldSettings.parse(preference.getValue());
+    } catch (IllegalArgumentException e) {
+      return new PortletInstancePreference(preference.getName(), "{}");
+    }
+    boolean changed = false;
     // A copy, a template or a clone may be read by people outside the selected spaces, and cannot be told apart
-    return generated.stream()
-                    .map(p -> StringUtils.equals(SETTINGS_PREFERENCE, p.getName()) ? new PortletInstancePreference(p.getName(),
-                                                                                                                   withoutSpaces(p.getValue())) :
-                                                                                   p)
-                    .toList();
+    if (!settings.getSpaceIds().isEmpty()) {
+      settings.setSpaceIds(List.of());
+      changed = true;
+    }
+    // The source keeps Allow hiding by its name, which a copy does not take: its settings carry it to the copy
+    if (StringUtils.isNotBlank(sourceName)) {
+      boolean allowed = hiddenApplicationService.isHideAllowed(SearchFieldHiddenApplicationPlugin.APPLICATION_TYPE, sourceName);
+      if (settings.getAllowHiding() != allowed) {
+        settings.setAllowHiding(allowed);
+        changed = true;
+      }
+    }
+    return changed ? new PortletInstancePreference(preference.getName(), JsonUtils.toJsonString(settings)) : preference;
   }
 
   @Override
   protected boolean isNameKeptInDraft() {
     return true;
-  }
-
-  private String withoutSpaces(String json) {
-    SearchFieldSettings settings;
-    try {
-      settings = SearchFieldSettings.parse(json);
-    } catch (IllegalArgumentException e) {
-      return "{}";
-    }
-    if (settings.getSpaceIds().isEmpty()) {
-      return json;
-    }
-    settings.setSpaceIds(List.of());
-    return JsonUtils.toJsonString(settings);
   }
 
 }
