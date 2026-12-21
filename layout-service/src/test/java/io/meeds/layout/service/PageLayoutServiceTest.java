@@ -943,6 +943,36 @@ public class PageLayoutServiceTest {
     verify(layoutService).save(storedPage);
   }
 
+  /**
+   * A publication reads from storage the preferences of a window submitted
+   * with a state that names a stored one; a window submitted with a state
+   * that carries its preferences is published with them. A window of the
+   * publisher's draft submitted that way is admitted by its id, and what the
+   * draft stores for it is not read: a caller that checked preferences
+   * publishes the ones it checked.
+   */
+  @Test
+  public void updatePageLayoutPublishesThePreferencesADraftWindowCarries() throws Exception {
+    Page storedPage = storedPage();
+    draftPage(TEST_USER, container("30", window("40")));
+    Portlet carried = new Portlet();
+    carried.setValue("name", "checked");
+    TransientApplicationState state = new TransientApplicationState("content/Image", carried);
+    Application window = new Application("40");
+    window.setState(state);
+    Page submittedPage = new Page();
+    submittedPage.setChildren(new ArrayList<ModelObject>(List.of(container("30", window))));
+
+    pageLayoutService.updatePageLayout(PAGE_KEY.format(), submittedPage, true, TEST_USER);
+
+    assertSame(state, window.getState());
+    assertEquals("checked", state.getContentState().getValue("name"));
+    assertNull(window.getStorageId());
+    verify(layoutService, never()).load(any(ApplicationState.class));
+    assertSame(submittedPage.getChildren(), storedPage.getChildren());
+    verify(layoutService).save(storedPage);
+  }
+
   @Test
   public void updatePageLayoutPublishesElementsHeldByPage() throws Exception {
     Page storedPage = storedPage();
