@@ -145,6 +145,9 @@ public class SiteLayoutServiceTest {
   @MockitoBean
   private TranslationService      translationService;
 
+  @MockitoBean
+  private PortletService          portletService;
+
   @Autowired
   private SiteLayoutService       siteLayoutService;
 
@@ -896,6 +899,30 @@ public class SiteLayoutServiceTest {
 
   @Test
   @SneakyThrows
+  public void updateSiteLayoutStripsTheProtectedPreferencesBeforeTheStorageReset() {
+    PortalConfig site = mock(PortalConfig.class);
+    SiteLayout siteLayout = new SiteLayout();
+    when(site.getPortalLayout()).thenReturn(siteLayout);
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(portalConfig);
+    when(aclService.canEditSite(SITE_KEY, TEST_USER)).thenReturn(true);
+
+    for (boolean publish : new boolean[] { true, false }) {
+      org.mockito.Mockito.clearInvocations(portletService, portalConfig, layoutService);
+      siteLayoutService.updateSiteLayout(SITE_KEY, site, publish, TEST_USER);
+
+      org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(portletService, portalConfig, layoutService);
+      inOrder.verify(portletService).stripProtectedPreferences(List.of(siteLayout));
+      if (publish) {
+        inOrder.verify(portalConfig).resetStorage();
+      } else {
+        inOrder.verify(portalConfig).checkStorage();
+      }
+      inOrder.verify(layoutService).save(portalConfig);
+    }
+  }
+
+  @Test
+  @SneakyThrows
   public void updateSiteLayoutAcceptsStickySectionScrollColors() {
     // a sticky Topbar or Sidebar stores its two on-scroll colours as one "<top>@<middle>" background value
     PortalConfig site = mock(PortalConfig.class);
@@ -1262,6 +1289,42 @@ public class SiteLayoutServiceTest {
     assertNull(saved.getAllValues().get(1).getPreference("viewTemplate"));
     assertEquals("6", saved.getAllValues().get(1).getPreference("limit").getValue());
     verifyNoInteractions(listenerService);
+  }
+
+  @Test
+  public void updateSiteApplicationPreferencesRefusesAProtectedPreferenceAndKeepsTheStoredOne() throws Exception {
+    PortalConfig site = new PortalConfig(PortalConfig.PORTAL_TYPE, "test");
+    Application window = new Application("31");
+    window.setState(new PersistentApplicationState("31"));
+    Container layout = new Container();
+    layout.setChildren(new ArrayList<>(List.of(nested(window))));
+    site.setPortalLayout(layout);
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(site);
+    when(aclService.canEditSite(SITE_KEY, TEST_USER)).thenReturn(true);
+    when(layoutService.getId(window.getState())).thenReturn("social/PeopleList");
+    when(portletService.getProtectedPreferences("social/PeopleList")).thenReturn(Set.of("groupIds"));
+    List<PortletInstancePreference> posted = List.of(new PortletInstancePreference("pageSize", "20"),
+                                                     new PortletInstancePreference("groupIds", "[\"/spaces/hidden\"]"));
+
+    assertThrows(IllegalAccessException.class,
+                 () -> siteLayoutService.updateSiteApplicationPreferences(SITE_KEY, 31, posted, TEST_USER, true));
+    assertThrows(IllegalAccessException.class,
+                 () -> siteLayoutService.updateSiteApplicationPreferences(SITE_KEY, 31, posted, TEST_USER, false));
+    verify(layoutService, never()).save(eq(window.getState()), any(Portlet.class));
+
+    Portlet stored = new Portlet();
+    stored.setValue("groupIds", "[{\"groupId\":\"/platform/x\"}]");
+    stored.setValue("headerTranslations", "{\"en\":\"Team\"}");
+    when(layoutService.load(window.getState())).thenReturn(stored);
+    siteLayoutService.updateSiteApplicationPreferences(SITE_KEY,
+                                                       31,
+                                                       List.of(new PortletInstancePreference("pageSize", "20")),
+                                                       TEST_USER,
+                                                       false);
+    verify(layoutService).save(eq(window.getState()),
+                               argThat(prefs -> "20".equals(prefs.getValue("pageSize"))
+                                                && "[{\"groupId\":\"/platform/x\"}]".equals(prefs.getValue("groupIds"))
+                                                && prefs.getPreference("headerTranslations") == null));
   }
 
   private Container nested(ModelObject child) {
