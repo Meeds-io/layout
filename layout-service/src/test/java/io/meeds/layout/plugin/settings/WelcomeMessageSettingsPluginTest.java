@@ -164,6 +164,24 @@ class WelcomeMessageSettingsPluginTest {
     assertRefused(context, Map.of("mobile", Map.of("alignment", "justify")), "mobile.alignment");
   }
 
+  /**
+   * One range per device, the drawer's, through social's check: the drawer and
+   * the tools accept the same sizes, and a size stored off the picker's steps
+   * is sent back as it is
+   */
+  @Test
+  void acceptsTheAvatarSizesOfTheDevicePicker() throws Exception {
+    ApplicationSettingsContext context = context(null);
+    plugin.validate(context, Map.of("mobile", Map.of("avatar_size", 24)));
+    assertRefused(context, Map.of("mobile", Map.of("avatar_size", 72)), "mobile.avatar_size");
+
+    ApplicationSettingsContext storedMobile = context("{\"mobile\":{\"avatarSize\":24}}");
+    plugin.validate(storedMobile, Map.of("mobile", Map.of("avatar_size", 24, "alignment", "left")));
+    ApplicationSettingsContext offStep = context("{\"desktop\":{\"avatarSize\":44}}");
+    plugin.validate(offStep, Map.of("desktop", Map.of("avatar_size", 44, "alignment", "left")));
+    assertRefused(offStep, Map.of("desktop", Map.of("avatar_size", 52)), "desktop.avatar_size");
+  }
+
   @Test
   void customTextShownNeedsTheDefaultLanguage() throws Exception {
     ApplicationSettingsContext context = context(null);

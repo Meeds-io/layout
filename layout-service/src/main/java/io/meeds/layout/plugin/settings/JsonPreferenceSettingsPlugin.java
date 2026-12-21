@@ -19,7 +19,6 @@
  */
 package io.meeds.layout.plugin.settings;
 
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -37,6 +36,7 @@ import io.meeds.layout.service.ApplicationSettingsService;
 import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.hidden.service.HiddenApplicationService;
 import io.meeds.social.util.JsonUtils;
+import io.meeds.social.util.SettingsTranslationUtils;
 
 import jakarta.annotation.PostConstruct;
 
@@ -139,21 +139,12 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
     }
   }
 
-  /**
-   * @return the languages a text can be given in: the platform's, and those
-   *         already stored, so that a value read is accepted when sent back
-   */
-  protected Set<String> getLanguages(Map<String, String> stored) {
-    Set<String> languages = new HashSet<>();
-    localeConfigService.getLocalConfigs().forEach(config -> languages.add(config.getLocale().toLanguageTag()));
-    if (stored != null) {
-      languages.addAll(stored.keySet());
-    }
-    return languages;
+  protected Set<String> getPlatformLanguages() {
+    return SettingsTranslationUtils.getPlatformLanguages(localeConfigService);
   }
 
   protected String getDefaultLanguage() {
-    return localeConfigService.getDefaultLocaleConfig().getLocale().toLanguageTag();
+    return SettingsTranslationUtils.getDefaultLanguage(localeConfigService);
   }
 
   /**

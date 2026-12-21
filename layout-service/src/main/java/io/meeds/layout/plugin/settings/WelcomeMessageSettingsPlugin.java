@@ -27,19 +27,23 @@ import static io.meeds.layout.util.ApplicationSettingsUtils.objectSchema;
 import static io.meeds.layout.util.ApplicationSettingsUtils.toBoolean;
 import static io.meeds.layout.util.ApplicationSettingsUtils.toInt;
 import static io.meeds.layout.util.ApplicationSettingsUtils.toObject;
+import static io.meeds.layout.util.ApplicationSettingsUtils.toText;
 import static io.meeds.layout.util.ApplicationSettingsUtils.toTranslations;
-import static io.meeds.layout.util.ApplicationSettingsUtils.toValue;
 import static io.meeds.layout.util.ApplicationSettingsUtils.translationsSchema;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.ALIGNMENT_CENTER;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.ALIGNMENT_LEFT;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.ALIGNMENT_RIGHT;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.AVATAR_ABOVE;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.AVATAR_BEFORE;
+import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.AVATAR_SIZE_STEP;
+import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.CUSTOM;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.DEFAULT_TEXT;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.MAX_AVATAR_SIZE;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.MAX_CUSTOM_TEXT_LENGTH;
+import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.MAX_MOBILE_AVATAR_SIZE;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.MAX_SUBTITLE_LENGTH;
 import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.MIN_AVATAR_SIZE;
+import static io.meeds.social.welcome.model.WelcomeMessageDeviceSettings.MIN_MOBILE_AVATAR_SIZE;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -83,11 +87,6 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
 
   public static final String        ALIGNMENT        = "alignment";
 
-  /** The step of the drawer's avatar size */
-  private static final int          AVATAR_SIZE_STEP = 8;
-
-  private static final String       CUSTOM           = "custom";
-
   private static final List<String> AVATAR_POSITIONS = List.of(AVATAR_ABOVE, AVATAR_BEFORE);
 
   private static final List<String> TEXTS            = List.of(DEFAULT_TEXT, "hi", "welcome", CUSTOM);
@@ -104,8 +103,8 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
     Map<String, Object> properties = new LinkedHashMap<>();
     properties.put(ALLOW_HIDING,
                    booleanSchema("Lets each user hide the message for themselves; false shows it again to those who hid it"));
-    properties.put(DESKTOP, deviceSchema("What the message shows on a desktop, an option omitted keeping its value"));
-    properties.put(MOBILE, deviceSchema("What the message shows on a mobile, an option omitted keeping its value"));
+    properties.put(DESKTOP, deviceSchema("What the message shows on a desktop, an option omitted keeping its value", false));
+    properties.put(MOBILE, deviceSchema("What the message shows on a mobile, an option omitted keeping its value", true));
     return objectSchema(properties, null);
   }
 
@@ -149,6 +148,11 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
       default -> throw notAccepted(option);
       }
     });
+    try {
+      settings.check(stored, getPlatformLanguages(), getDefaultLanguage());
+    } catch (IllegalArgumentException e) {
+      throw notAccepted(e);
+    }
     return settings;
   }
 
@@ -168,35 +172,20 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
       String option = device + "." + key;
       switch (key) {
       case SHOW_AVATAR -> settings.setShowAvatar(toBoolean(item, option));
-      case AVATAR_SIZE -> settings.setAvatarSize(toAvatarSize(item, option, stored.getAvatarSize()));
-      case AVATAR_POSITION -> settings.setAvatarPosition(toValue(item, option, AVATAR_POSITIONS));
+      case AVATAR_SIZE -> settings.setAvatarSize(toInt(item, option, Integer.MIN_VALUE, Integer.MAX_VALUE));
+      case AVATAR_POSITION -> settings.setAvatarPosition(toText(item, option));
       case SHOW_TEXT -> settings.setShowText(toBoolean(item, option));
-      case TEXT -> settings.setText(toValue(item, option, TEXTS));
-      case CUSTOM_TEXT ->
-        settings.setCustomText(toTranslations(item, option, MAX_CUSTOM_TEXT_LENGTH, getLanguages(stored.getCustomText())));
+      case TEXT -> settings.setText(toText(item, option));
+      case CUSTOM_TEXT -> settings.setCustomText(toTranslations(item, option));
       case SHOW_FIRST_NAME -> settings.setShowFirstName(toBoolean(item, option));
       case SHOW_DATE -> settings.setShowDate(toBoolean(item, option));
       case SHOW_SUBTITLE -> settings.setShowSubtitle(toBoolean(item, option));
-      case SUBTITLE ->
-        settings.setSubtitle(toTranslations(item, option, MAX_SUBTITLE_LENGTH, getLanguages(stored.getSubtitle())));
-      case ALIGNMENT -> settings.setAlignment(toValue(item, option, ALIGNMENTS));
+      case SUBTITLE -> settings.setSubtitle(toTranslations(item, option));
+      case ALIGNMENT -> settings.setAlignment(toText(item, option));
       default -> throw notAccepted(option);
       }
     });
-    // The text in the default language is the one shown when a translation is missing
-    if (!settings.equals(stored) && Boolean.TRUE.equals(settings.getShowText()) && CUSTOM.equals(settings.getText())
-        && !settings.getCustomText().containsKey(getDefaultLanguage())) {
-      throw notAccepted(device + "." + CUSTOM_TEXT);
-    }
     return settings;
-  }
-
-  private int toAvatarSize(Object value, String option, int stored) {
-    int size = toInt(value, option, MIN_AVATAR_SIZE, MAX_AVATAR_SIZE);
-    if (size != stored && size % AVATAR_SIZE_STEP != 0) {
-      throw notAccepted(option);
-    }
-    return size;
   }
 
   private Map<String, Object> toOptions(WelcomeMessageDeviceSettings settings) {
@@ -215,10 +204,14 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
     return options;
   }
 
-  private Map<String, Object> deviceSchema(String description) {
+  private Map<String, Object> deviceSchema(String description, boolean mobile) {
     Map<String, Object> properties = new LinkedHashMap<>();
     properties.put(SHOW_AVATAR, booleanSchema("Shows the user's avatar"));
-    properties.put(AVATAR_SIZE, integerSchema(MIN_AVATAR_SIZE, MAX_AVATAR_SIZE, "Avatar size in pixels, a multiple of " + AVATAR_SIZE_STEP));
+    properties.put(AVATAR_SIZE,
+                   integerSchema(mobile ? MIN_MOBILE_AVATAR_SIZE : MIN_AVATAR_SIZE,
+                                 mobile ? MAX_MOBILE_AVATAR_SIZE : MAX_AVATAR_SIZE,
+                                 "Avatar size in pixels, a multiple of " + AVATAR_SIZE_STEP
+                                     + "; a size already stored may be sent back as it is"));
     properties.put(AVATAR_POSITION, enumSchema(AVATAR_POSITIONS, "Avatar above all the lines of the message or before them"));
     properties.put(SHOW_TEXT, booleanSchema("Shows the welcome text"));
     properties.put(TEXT, enumSchema(TEXTS, "Welcome text, translated by the platform but for custom, which shows custom_text"));

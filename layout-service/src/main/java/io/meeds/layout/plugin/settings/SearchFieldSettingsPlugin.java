@@ -27,9 +27,9 @@ import static io.meeds.layout.util.ApplicationSettingsUtils.notAccepted;
 import static io.meeds.layout.util.ApplicationSettingsUtils.objectSchema;
 import static io.meeds.layout.util.ApplicationSettingsUtils.toBoolean;
 import static io.meeds.layout.util.ApplicationSettingsUtils.toIds;
+import static io.meeds.layout.util.ApplicationSettingsUtils.toTexts;
 import static io.meeds.layout.util.ApplicationSettingsUtils.toTranslations;
 import static io.meeds.layout.util.ApplicationSettingsUtils.toValue;
-import static io.meeds.layout.util.ApplicationSettingsUtils.toValues;
 import static io.meeds.layout.util.ApplicationSettingsUtils.translationsSchema;
 import static io.meeds.social.search.model.SearchFieldSettings.MAX_FILTER_VALUES;
 import static io.meeds.social.search.model.SearchFieldSettings.MAX_PLACEHOLDER_LENGTH;
@@ -38,7 +38,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -173,9 +172,8 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
       case SPACE_IDS -> chosenSpaceIds = toSpaceIds(value, username);
       case OTHER_SPACES -> otherSpaces = toValue(value, option, List.of(KEEP, REMOVE));
       case OTHER_SPACES_COUNT -> checkOtherSpacesCount(value, otherSpaceIds.size());
-      case CONTENT_TYPES ->
-        settings.setContentTypes(toValues(value, option, MAX_FILTER_VALUES, getContentTypes(stored.getContentTypes(), username)));
-      case PLACEHOLDER -> settings.setPlaceholder(toPlaceholder(stored.getPlaceholder(), value));
+      case CONTENT_TYPES -> settings.setContentTypes(toTexts(value, option, MAX_FILTER_VALUES));
+      case PLACEHOLDER -> settings.setPlaceholder(toPlaceholder(value));
       case SHOW_FILTER_ICON -> settings.setShowFilterIcon(toBoolean(value, option));
       case ALLOW_HIDING -> settings.setAllowHiding(toBoolean(value, option));
       default -> throw notAccepted(option);
@@ -190,6 +188,11 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
           throw notAccepted(SPACE_IDS);
         }
       }
+    }
+    try {
+      settings.check(stored, getEnabledContentTypes(username), getPlatformLanguages(), getDefaultLanguage());
+    } catch (IllegalArgumentException e) {
+      throw notAccepted(e);
     }
     return settings;
   }
@@ -215,20 +218,15 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
     return spaceIds;
   }
 
-  private Set<String> getContentTypes(List<String> stored, String username) {
-    Set<String> contentTypes = new HashSet<>(stored);
+  private Set<String> getEnabledContentTypes(String username) {
+    Set<String> contentTypes = new HashSet<>();
     searchService.getEnabledConnectors(username).forEach(connector -> contentTypes.add(connector.getName()));
     return contentTypes;
   }
 
-  private Map<String, String> toPlaceholder(Map<String, String> stored, Object value) {
-    Map<String, String> placeholder = toTranslations(value, PLACEHOLDER, MAX_PLACEHOLDER_LENGTH, getLanguages(stored));
-    if (placeholder.isEmpty()) {
-      return null; // NOSONAR the settings hold null for the default placeholder
-    } else if (!Objects.equals(placeholder, stored) && !placeholder.containsKey(getDefaultLanguage())) {
-      throw notAccepted(PLACEHOLDER);
-    }
-    return placeholder;
+  private Map<String, String> toPlaceholder(Object value) {
+    Map<String, String> placeholder = toTranslations(value, PLACEHOLDER);
+    return placeholder.isEmpty() ? null : placeholder; // NOSONAR the settings hold null for the default placeholder
   }
 
 }

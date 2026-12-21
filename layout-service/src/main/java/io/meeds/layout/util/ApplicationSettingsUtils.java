@@ -86,28 +86,44 @@ public class ApplicationSettingsUtils {
     });
   }
 
+  public static String toText(Object value, String option) {
+    if (value instanceof String text) {
+      return text;
+    }
+    throw notAccepted(option);
+  }
+
   /**
-   * @return the texts of the list, in their order, each among the accepted ones
+   * @return the texts of the list, in their order, none repeated
    */
-  public static List<String> toValues(Object value, String option, int maxSize, Collection<String> values) {
-    return toDistinctList(value, option, maxSize, item -> toValue(item, option, values));
+  public static List<String> toTexts(Object value, String option, int maxSize) {
+    return toDistinctList(value, option, maxSize, item -> toText(item, option));
   }
 
   /**
    * @return the text per language tag, an empty text removing the translation
-   *         of its language
+   *         of its language; which languages and lengths are accepted is the
+   *         application's own check
    */
-  public static Map<String, String> toTranslations(Object value, String option, int maxLength, Collection<String> languages) {
+  public static Map<String, String> toTranslations(Object value, String option) {
     Map<String, String> translations = new LinkedHashMap<>();
     toObject(value, option).forEach((language, text) -> {
-      if (!languages.contains(language) || !(text instanceof String translation) || translation.length() > maxLength) {
-        throw notAccepted(option);
-      }
-      if (StringUtils.isNotBlank(translation)) {
-        translations.put(language, translation);
+      if (StringUtils.isNotBlank(toText(text, option))) {
+        translations.put(language, (String) text);
       }
     });
     return translations;
+  }
+
+  /**
+   * @param refused the refusal of an application's own check, naming its
+   *          setting as social's model does: {@code desktop.avatarSize}
+   * @return the same refusal, naming the option as the tools do:
+   *         {@code desktop.avatar_size}
+   */
+  public static IllegalArgumentException notAccepted(IllegalArgumentException refused) {
+    String setting = StringUtils.defaultString(refused.getMessage());
+    return notAccepted(setting.replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase());
   }
 
   public static Map<String, Object> objectSchema(Map<String, Object> properties, String description) {

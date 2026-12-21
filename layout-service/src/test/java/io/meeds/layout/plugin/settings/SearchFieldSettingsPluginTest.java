@@ -155,6 +155,14 @@ class SearchFieldSettingsPluginTest {
     assertRefused(context, Map.of("other_spaces_count", 3), "other_spaces_count");
   }
 
+  /** As in the drawer: a content type stored before it was disabled is kept when sent back */
+  @Test
+  void keepsAStoredContentTypeNoLongerEnabled() throws Exception {
+    ApplicationSettingsContext context = context("{\"contentTypes\":[\"former\"]}");
+    plugin.validate(context, Map.of("content_types", List.of("news", "former")));
+    assertRefused(context, Map.of("content_types", List.of("other")), "content_types");
+  }
+
   /** The selected spaces the user is not a member of are counted, never listed */
   @Test
   void readsOnlyTheSpacesOfTheUser() {
