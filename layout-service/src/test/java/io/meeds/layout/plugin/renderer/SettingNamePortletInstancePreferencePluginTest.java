@@ -74,6 +74,17 @@ class SettingNamePortletInstancePreferencePluginTest {
     }
   }
 
+  /** A source with unreadable settings shows the default ones, with the Allow hiding kept by its name */
+  @Test
+  void copyOfUnreadableSettingsTakesTheDefaultsWithTheAllowHidingOfTheSourceName() {
+    when(hiddenApplicationService.isHideAllowed(WelcomeMessageHiddenApplicationPlugin.APPLICATION_TYPE, "Untitled-1")).thenReturn(true);
+    when(hiddenApplicationService.isHideAllowed(SearchFieldHiddenApplicationPlugin.APPLICATION_TYPE, "Untitled-1")).thenReturn(true);
+    for (String portletName : List.of("WelcomeMessage", "SearchField")) {
+      String copied = generate(plugin(portletName), null, "not json").get("settings");
+      assertTrue(copied.contains("\"allowHiding\":true"), portletName + ": " + copied);
+    }
+  }
+
   @Test
   void copyTurnsOffTheAllowHidingTheSourceNameTurnedOff() {
     for (String portletName : List.of("WelcomeMessage", "SearchField")) {
@@ -142,7 +153,8 @@ class SettingNamePortletInstancePreferencePluginTest {
     });
     PortletInstanceContext draft = new PortletInstanceContext(false, Map.of(PortletInstanceContext.DRAFT_PROPERTY, "true"));
     assertEquals(settings, generate(searchField, draft, settings).get("settings"));
-    assertEquals("{}", generate(searchField, null, "not json").get("settings"));
+    String unreadable = generate(searchField, null, "not json").get("settings");
+    assertTrue(unreadable.contains("\"spaceIds\":[]"), unreadable);
   }
 
   /** A copy cannot be told from a template or a clone, read by anyone: it keeps no space, even its author's */

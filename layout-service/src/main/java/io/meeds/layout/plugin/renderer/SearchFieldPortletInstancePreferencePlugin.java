@@ -50,12 +50,14 @@ public class SearchFieldPortletInstancePreferencePlugin extends SettingNamePortl
       return preference;
     }
     SearchFieldSettings settings;
+    boolean changed = false;
     try {
       settings = SearchFieldSettings.parse(preference.getValue());
     } catch (IllegalArgumentException e) {
-      return new PortletInstancePreference(preference.getName(), "{}");
+      // As the source shows them: the default settings
+      settings = SearchFieldSettings.parse(null);
+      changed = true;
     }
-    boolean changed = false;
     // A copy, a template or a clone may be read by people outside the selected spaces, and cannot be told apart
     if (!settings.getSpaceIds().isEmpty()) {
       settings.setSpaceIds(List.of());

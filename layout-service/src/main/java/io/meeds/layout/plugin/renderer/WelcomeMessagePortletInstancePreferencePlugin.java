@@ -48,14 +48,17 @@ public class WelcomeMessagePortletInstancePreferencePlugin extends SettingNamePo
       return preference;
     }
     WelcomeMessageSettings settings;
+    boolean readable = true;
     try {
       settings = WelcomeMessageSettings.parse(preference.getValue());
     } catch (IllegalArgumentException e) {
-      return preference;
+      // As the source shows them: the default settings
+      settings = WelcomeMessageSettings.parse(null);
+      readable = false;
     }
     // The source keeps Allow hiding by its name, which a copy does not take: its settings carry it to the copy
     boolean allowed = hiddenApplicationService.isHideAllowed(WelcomeMessageHiddenApplicationPlugin.APPLICATION_TYPE, sourceName);
-    if (settings.getAllowHiding() == allowed) {
+    if (readable && settings.getAllowHiding() == allowed) {
       return preference;
     }
     settings.setAllowHiding(allowed);
