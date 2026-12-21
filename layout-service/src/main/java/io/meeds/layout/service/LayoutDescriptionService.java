@@ -1634,10 +1634,17 @@ public class LayoutDescriptionService {
     return new TextBlock(enabled, title, header, content, subtitle, model.getIconColor());
   }
 
+  /**
+   * A weight or a style left unset reads as null, not false: false is a stored
+   * normal, which overrides the element's own default, while unset lets it
+   * apply. A role holding nothing but a normal weight or style is no role, as
+   * the editor shows its Text options off without a colour
+   */
   private TextRoleBlock toTextRole(String color, String fontSize, String fontWeight, String fontStyle, TextBackgroundBlock background) {
-    boolean bold = "bold".equals(fontWeight);
-    boolean italic = "italic".equals(fontStyle);
-    if (StringUtils.isBlank(color) && StringUtils.isBlank(fontSize) && !bold && !italic && background == null) {
+    Boolean bold = StringUtils.isBlank(fontWeight) ? null : "bold".equals(fontWeight);
+    Boolean italic = StringUtils.isBlank(fontStyle) ? null : "italic".equals(fontStyle);
+    if (StringUtils.isBlank(color) && StringUtils.isBlank(fontSize) && !Boolean.TRUE.equals(bold) && !Boolean.TRUE.equals(italic)
+        && background == null) {
       return null;
     }
     return new TextRoleBlock(color, parsePixels(fontSize), bold, italic, background);
