@@ -44,7 +44,7 @@ export function init() {
     .then(i18n => {
       // init Vue app when locale ressources are ready
       Vue.createApp({
-        template: `<portlet-editor id="${appId}"/>`,
+        template: `<portlet-editor v-if="portletModeResolved" id="${appId}"/>`,
         vuetify: Vue.prototype.vuetifyOptions,
         i18n,
         data: {
@@ -52,6 +52,7 @@ export function init() {
           portletInstance: null,
           portletInstanceEmpty: true,
           portletMode: 'view',
+          portletModeResolved: false,
         },
         computed: {
           editablePortlet() {
@@ -74,10 +75,28 @@ export function init() {
         },
         created() {
           this.portletInstanceId = this.getQueryParam('id');
-          this.portletMode = this.getQueryParam('portletMode') || 'view';
+          const requestedMode = this.getQueryParam('portletMode') || 'view';
+          // Any mode but view renders once the instance is loaded and supports it, else the editor falls back to view
+          const waitForInstance = requestedMode !== 'view';
+          this.portletModeResolved = !waitForInstance;
+          if (waitForInstance) {
+            // The editor stays unrendered until the instance is loaded: show the top bar loading meanwhile
+            document.dispatchEvent(new CustomEvent('displayTopBarLoading'));
+          }
           this.$portletInstanceService.getPortletInstance(this.portletInstanceId)
-            .then(data => this.portletInstance = data)
-            .finally(() => this.$applicationLoaded());
+            .then(data => {
+              this.portletInstance = data;
+              if (data?.supportedModes?.includes?.(requestedMode)) {
+                this.portletMode = requestedMode;
+              }
+            })
+            .finally(() => {
+              this.portletModeResolved = true;
+              if (waitForInstance) {
+                document.dispatchEvent(new CustomEvent('hideTopBarLoading'));
+              }
+              this.$applicationLoaded();
+            });
         },
         methods: {
           getQueryParam(paramName) {

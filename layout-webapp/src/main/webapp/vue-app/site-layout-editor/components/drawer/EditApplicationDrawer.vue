@@ -320,7 +320,9 @@ export default {
       return this.$root.portlets?.find?.(a => a?.contentId === this.applicationContentId);
     },
     supportedModes() {
-      return this.application?.supportedModes || [];
+      // A window placed in a site layout belongs to no page, so a portlet that withholds its EDIT mode from its instances
+      // (instanceSupportedModes) has no edit form to offer here
+      return this.application?.instanceSupportedModes || this.application?.supportedModes || [];
     },
     canEditPortletProperties() {
       return this.supportedModes.find(m => m === 'edit');

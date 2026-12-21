@@ -42,6 +42,7 @@ import org.exoplatform.commons.exception.ObjectNotFoundException;
 
 import io.meeds.layout.dao.PortletInstanceDAO;
 import io.meeds.layout.entity.PortletInstanceEntity;
+import io.meeds.layout.model.PortletDescriptor;
 import io.meeds.layout.model.PortletInstance;
 
 @SpringBootTest(classes = {
@@ -95,6 +96,20 @@ public class PortletInstanceStorageTest {
     PortletInstance retrievedPortletInstance = portletInstanceStorage.getPortletInstance(2l);
     assertEquals(portletInstanceEntity.getId(), retrievedPortletInstance.getId());
     assertEquals(portletInstanceEntity.getContentId(), retrievedPortletInstance.getContentId());
+  }
+
+  @Test
+  public void getPortletInstanceOffersTheModesOfTheInstanceNotTheOnesOfThePortlet() {
+    PortletDescriptor portletDescriptor = new PortletDescriptor();
+    portletDescriptor.setSupportedModes(List.of("view", "edit"));
+    portletDescriptor.setInstanceSupportedModes(List.of("view"));
+    when(portletStorage.getPortletDescriptor(CONTENT_ID)).thenReturn(portletDescriptor);
+    when(portletInstanceDAO.findById(2l)).thenReturn(Optional.of(portletInstanceEntity));
+    when(portletInstanceEntity.getId()).thenReturn(2l);
+    when(portletInstanceEntity.getContentId()).thenReturn(CONTENT_ID);
+
+    PortletInstance retrievedPortletInstance = portletInstanceStorage.getPortletInstance(2l);
+    assertEquals(List.of("view"), retrievedPortletInstance.getSupportedModes());
   }
 
   @Test

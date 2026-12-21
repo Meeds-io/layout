@@ -39,6 +39,14 @@ public class PortletDescriptor {
 
   private List<String> supportedModes;
 
+  /**
+   * The modes the Portlets administration and the site layout editor offer on
+   * an instance of the portlet: its supported modes, but the EDIT one when the
+   * portlet withholds it from its instances. The page editor keeps reading the
+   * supported modes.
+   */
+  private List<String> instanceSupportedModes;
+
   private boolean      editable;
 
   /**
