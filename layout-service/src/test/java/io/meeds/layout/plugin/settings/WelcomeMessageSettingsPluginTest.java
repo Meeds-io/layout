@@ -94,17 +94,16 @@ class WelcomeMessageSettingsPluginTest {
     lenient().when(windowKindService.canEditSettings(TYPE, NAME, USERNAME)).thenReturn(true);
   }
 
-  /** A page editor can write another window's name in a preference: its option is neither read nor changed */
+  /** Every reader gets the option the block applies; a window the user cannot edit keeps it unchanged */
   @Test
-  void theHidingOfAWindowTheUserCannotEditIsLeftAlone() throws Exception {
+  void theHidingOfAWindowTheUserCannotEditIsReadButLeftAlone() throws Exception {
     when(windowKindService.canEditSettings(TYPE, NAME, USERNAME)).thenReturn(false);
-    lenient().when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
+    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
     ApplicationSettingsContext context = context("{\"allowHiding\":false}");
-    assertEquals(false, plugin.read(context).get("allow_hiding"));
+    assertEquals(true, plugin.read(context).get("allow_hiding"));
 
-    Map<String, String> preferences = applied(context, Map.of("allow_hiding", true));
-    assertEquals(true, WelcomeMessageSettings.parse(preferences.get("settings")).getAllowHiding());
-    verify(hiddenApplicationService, never()).isHideAllowed(any(), any());
+    Map<String, String> preferences = applied(context, Map.of("allow_hiding", false));
+    assertEquals(false, WelcomeMessageSettings.parse(preferences.get("settings")).getAllowHiding());
     verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
   }
 

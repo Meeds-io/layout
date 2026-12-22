@@ -243,16 +243,16 @@ class SearchFieldSettingsPluginTest {
     verify(hiddenApplicationService).setHideAllowed("searchField", "Untitled-1", false);
   }
 
-  /** A page editor can write another window's name in a preference: its option is neither read nor changed */
+  /** Every reader gets the option the block applies; a window the user cannot edit keeps it unchanged */
   @Test
-  void theHidingOfAWindowTheUserCannotEditIsLeftAlone() throws Exception {
+  void theHidingOfAWindowTheUserCannotEditIsReadButLeftAlone() throws Exception {
     when(windowKindService.canEditSettings("searchField", "Untitled-1", USERNAME)).thenReturn(false);
+    when(hiddenApplicationService.isHideAllowed("searchField", "Untitled-1")).thenReturn(false);
     ApplicationSettingsContext context = context("{\"spaceIds\":[6],\"allowHiding\":true}");
-    assertEquals(true, plugin.read(context).get("allow_hiding"));
+    assertEquals(false, plugin.read(context).get("allow_hiding"));
 
-    Map<String, String> preferences = applied(context, Map.of("allow_hiding", false));
-    assertEquals(false, SearchFieldSettings.parse(preferences.get("settings")).getAllowHiding());
-    verify(hiddenApplicationService, never()).isHideAllowed(any(), any());
+    Map<String, String> preferences = applied(context, Map.of("allow_hiding", true));
+    assertEquals(true, SearchFieldSettings.parse(preferences.get("settings")).getAllowHiding());
     verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
   }
 

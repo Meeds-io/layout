@@ -150,7 +150,8 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
 
   /**
    * As the portlet does, unreadable settings are the default ones, and Allow
-   * hiding is the one kept by the window's name once the window has one
+   * hiding is the one kept by the window's name once the window has one, for
+   * every reader: the settings only carry it to a copy
    */
   private T getStored(ApplicationSettingsContext context) {
     T stored;
@@ -160,8 +161,8 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
       LOG.warn("Unreadable settings of application {}, the default ones are used", context.getApplicationId(), e);
       stored = parse(null);
     }
-    String name = getEditableName(context);
-    if (name != null) {
+    String name = context.getPreferences().get(NAME_PREFERENCE);
+    if (StringUtils.isNotBlank(name)) {
       setHidingAllowed(stored, hiddenApplicationService.isHideAllowed(getHiddenApplicationType(), name));
     }
     return stored;
