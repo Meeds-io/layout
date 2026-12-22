@@ -773,20 +773,20 @@ public class LayoutStylingService {
       target.setIconColor(null);
       target.setTextTitleColor(null);
       target.setTextTitleFontSize(null);
-      target.setTextTitleFontWeight(NORMAL);
-      target.setTextTitleFontStyle(NORMAL);
+      target.setTextTitleFontWeight(null);
+      target.setTextTitleFontStyle(null);
       target.setTextHeaderColor(null);
       target.setTextHeaderFontSize(null);
-      target.setTextHeaderFontWeight(NORMAL);
-      target.setTextHeaderFontStyle(NORMAL);
+      target.setTextHeaderFontWeight(null);
+      target.setTextHeaderFontStyle(null);
       target.setTextColor(null);
       target.setTextFontSize(null);
-      target.setTextFontWeight(NORMAL);
-      target.setTextFontStyle(NORMAL);
+      target.setTextFontWeight(null);
+      target.setTextFontStyle(null);
       target.setTextSubtitleColor(null);
       target.setTextSubtitleFontSize(null);
-      target.setTextSubtitleFontWeight(NORMAL);
-      target.setTextSubtitleFontStyle(NORMAL);
+      target.setTextSubtitleFontWeight(null);
+      target.setTextSubtitleFontStyle(null);
       clearTitleBackground(target);
       clearHeaderBackground(target);
       return;
@@ -877,7 +877,8 @@ public class LayoutStylingService {
   /**
    * @return the colour, the size in pixels, the weight and the style a role
    *         stores, as the editor's text input writes them: a weight or a
-   *         style not chosen is normal
+   *         style set to false is normal, one left null is not stored, so the
+   *         element's own default applies
    */
   private String[] roleValues(TextRoleBlock role, String path) {
     if (role == null) {
@@ -885,8 +886,15 @@ public class LayoutStylingService {
     }
     return new String[] { role.color() == null ? null : hex(role.color(), path + ".color"),
                           role.size() == null ? null : range(role.size(), 1, TEXT_SIZE_MAX, path + ".size") + "px",
-                          Boolean.TRUE.equals(role.bold()) ? BOLD : NORMAL,
-                          Boolean.TRUE.equals(role.italic()) ? ITALIC : NORMAL };
+                          keyword(role.bold(), BOLD),
+                          keyword(role.italic(), ITALIC) };
+  }
+
+  private static String keyword(Boolean value, String keyword) {
+    if (value == null) {
+      return null;
+    }
+    return value.booleanValue() ? keyword : NORMAL;
   }
 
   private void clearTitleBackground(LayoutModel target) {

@@ -1273,6 +1273,53 @@ public class LayoutDescriptionServiceTest {
     assertNull(description.styling().text().subtitle());
   }
 
+  /**
+   * A text role reads an unset weight or style as null and a stored normal as
+   * false: read back and merged, null keeps the element's own default (a title
+   * bold by default) where false would store normal over it.
+   */
+  @Test
+  public void textRoleReadsAnUnsetWeightAsNullAndANormalOneAsFalse() {
+    ModelStyle style = new ModelStyle();
+    style.setTextTitleColor("#123456");
+    style.setTextHeaderColor("#654321");
+    style.setTextHeaderFontWeight("normal");
+    style.setTextHeaderFontStyle("normal");
+    Application application = application("42", null, style);
+    when(layoutService.getId(application.getState())).thenReturn("content/NewsListView");
+
+    ApplicationDescription description = firstApplication(application);
+
+    assertNull(description.styling().text().title().bold());
+    assertNull(description.styling().text().title().italic());
+    assertEquals(Boolean.FALSE, description.styling().text().header().bold());
+    assertEquals(Boolean.FALSE, description.styling().text().header().italic());
+  }
+
+  /**
+   * Text whose roles hold nothing but a normal weight or style, and no colour,
+   * reads as off, as the editor shows it.
+   */
+  @Test
+  public void textHoldingOnlyNormalWeightsAndStylesReadsAsOff() {
+    ModelStyle style = new ModelStyle();
+    style.setTextTitleFontWeight("normal");
+    style.setTextTitleFontStyle("normal");
+    style.setTextHeaderFontWeight("normal");
+    style.setTextHeaderFontStyle("normal");
+    style.setTextFontWeight("normal");
+    style.setTextFontStyle("normal");
+    style.setTextSubtitleFontWeight("normal");
+    style.setTextSubtitleFontStyle("normal");
+    Application application = application("42", null, style);
+    when(layoutService.getId(application.getState())).thenReturn("content/NewsListView");
+
+    ApplicationDescription description = firstApplication(application);
+
+    assertFalse(description.styling().text().enabled());
+    assertNull(description.styling().text().title());
+  }
+
   @Test
   public void customHeightReadsItsPixels() {
     Application application = application("42", null, null);
