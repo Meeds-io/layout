@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -60,6 +61,7 @@ import io.meeds.layout.model.ApplicationSettingsContext;
 import io.meeds.layout.service.ApplicationSettingsService;
 import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.hidden.service.HiddenApplicationService;
+import io.meeds.social.hidden.service.HiddenApplicationService.WindowWrite;
 import io.meeds.social.search.model.SearchFieldSettings;
 
 @ExtendWith(MockitoExtension.class)
@@ -99,6 +101,11 @@ class SearchFieldSettingsPluginTest {
     lenient().when(windowKindService.canEditPageWindowSettings(PAGE, USERNAME)).thenReturn(true);
     lenient().when(windowKindService.canEditSettings("searchField", "Untitled-1", USERNAME)).thenReturn(true);
     lenient().when(hiddenApplicationService.canView("searchField", "Untitled-1", USERNAME)).thenReturn(true);
+    // The service runs the window write inside its transaction
+    lenient().doAnswer(invocation -> {
+      invocation.getArgument(3, WindowWrite.class).write();
+      return null;
+    }).when(hiddenApplicationService).setHideAllowed(any(), any(), anyBoolean(), any());
     Space own = new Space();
     own.setId("5");
     Space other = new Space();
@@ -230,7 +237,7 @@ class SearchFieldSettingsPluginTest {
     assertEquals(Map.of("settings", preferences.get("settings")), preferences);
     assertEquals(new SearchFieldSettings(List.of(6L), List.of(), null, true, true),
                  SearchFieldSettings.parse(preferences.get("settings")));
-    verify(hiddenApplicationService).setHideAllowed("searchField", "Untitled-1", true);
+    verify(hiddenApplicationService).setHideAllowed(eq("searchField"), eq("Untitled-1"), eq(true), any());
   }
 
   /** The option kept by name wins over the one the settings still carry */
@@ -241,7 +248,7 @@ class SearchFieldSettingsPluginTest {
     assertEquals(true, plugin.read(context).get("allow_hiding"));
 
     applied(context, Map.of("allow_hiding", false));
-    verify(hiddenApplicationService).setHideAllowed("searchField", "Untitled-1", false);
+    verify(hiddenApplicationService).setHideAllowed(eq("searchField"), eq("Untitled-1"), eq(false), any());
   }
 
   /** A viewer gets the option the block applies, and changing it needs the right to edit that block */
@@ -254,7 +261,7 @@ class SearchFieldSettingsPluginTest {
 
     Map<String, Object> settings = Map.of("allow_hiding", true);
     assertThrows(IllegalAccessException.class, () -> plugin.apply(context, settings));
-    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean(), any());
     verify(applicationSettingsService, never()).updatePreferences(any(), any());
   }
 

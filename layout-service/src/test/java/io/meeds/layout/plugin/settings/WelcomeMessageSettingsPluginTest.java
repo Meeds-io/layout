@@ -26,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -54,6 +56,7 @@ import io.meeds.layout.model.ApplicationSettingsContext;
 import io.meeds.layout.service.ApplicationSettingsService;
 import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.hidden.service.HiddenApplicationService;
+import io.meeds.social.hidden.service.HiddenApplicationService.WindowWrite;
 import io.meeds.social.welcome.model.WelcomeMessageSettings;
 
 import jakarta.annotation.PostConstruct;
@@ -93,6 +96,11 @@ class WelcomeMessageSettingsPluginTest {
     lenient().when(windowKindService.canEditPageWindowSettings(PAGE, USERNAME)).thenReturn(true);
     lenient().when(windowKindService.canEditSettings(TYPE, NAME, USERNAME)).thenReturn(true);
     lenient().when(hiddenApplicationService.canView(TYPE, NAME, USERNAME)).thenReturn(true);
+    // The service runs the window write inside its transaction
+    lenient().doAnswer(invocation -> {
+      invocation.getArgument(3, WindowWrite.class).write();
+      return null;
+    }).when(hiddenApplicationService).setHideAllowed(any(), any(), anyBoolean(), any());
   }
 
   /** A viewer gets the option the block applies, and changing it needs the right to edit that block */
@@ -105,7 +113,7 @@ class WelcomeMessageSettingsPluginTest {
 
     Map<String, Object> settings = Map.of("allow_hiding", false);
     assertThrows(IllegalAccessException.class, () -> plugin.apply(context, settings));
-    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean(), any());
     verify(applicationSettingsService, never()).updatePreferences(any(), any());
   }
 
@@ -275,19 +283,41 @@ class WelcomeMessageSettingsPluginTest {
     Map<String, String> preferences = applied(context("{\"allowHiding\":true}"), Map.of("allow_hiding", false));
     assertEquals(Map.of("settings", preferences.get("settings")), preferences);
     assertEquals(false, WelcomeMessageSettings.parse(preferences.get("settings")).getAllowHiding());
-    verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, false);
+    verify(hiddenApplicationService).setHideAllowed(eq(TYPE), eq(NAME), eq(false), any());
   }
 
   /** A failing hiding write leaves the settings unwritten */
   @Test
   void aFailingHidingWriteWritesNoSetting() throws Exception {
     when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
-    doThrow(new IllegalStateException("Cannot write the setting")).when(hiddenApplicationService).setHideAllowed(TYPE, NAME, false);
+    doThrow(new IllegalStateException("Cannot write the setting")).when(hiddenApplicationService)
+                                                                    .setHideAllowed(eq(TYPE), eq(NAME), eq(false), any());
     ApplicationSettingsContext context = context("{\"allowHiding\":true}");
 
     assertThrows(IllegalStateException.class, () -> plugin.apply(context, Map.of("allow_hiding", false, "mobile", Map.of("show_date", true))));
 
     verify(applicationSettingsService, never()).updatePreferences(any(), any());
+  }
+
+  /** The window is written inside the hiding service's transaction, never beside it */
+  @Test
+  void theWindowIsWrittenInTheTransactionOfTheHiding() throws Exception {
+    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
+    doNothing().when(hiddenApplicationService).setHideAllowed(eq(TYPE), eq(NAME), eq(false), any());
+
+    plugin.apply(context("{\"allowHiding\":true}"), Map.of("allow_hiding", false));
+
+    verify(applicationSettingsService, never()).updatePreferences(any(), any());
+  }
+
+  /** A refused window write fails the save with its own error, which rolls the hiding back */
+  @Test
+  void aRefusedWindowWriteFailsTheSaveWithItsError() throws Exception {
+    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
+    ApplicationSettingsContext context = context("{\"allowHiding\":true}");
+    doThrow(new IllegalAccessException("not allowed")).when(applicationSettingsService).updatePreferences(eq(context), any());
+
+    assertThrows(IllegalAccessException.class, () -> plugin.apply(context, Map.of("allow_hiding", false)));
   }
 
   /** The option kept by name wins over the one the settings still carry */
@@ -297,13 +327,13 @@ class WelcomeMessageSettingsPluginTest {
     assertEquals(false, plugin.read(context).get("allow_hiding"));
 
     applied(context, Map.of("allow_hiding", true));
-    verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, true);
+    verify(hiddenApplicationService).setHideAllowed(eq(TYPE), eq(NAME), eq(true), any());
   }
 
   @Test
   void otherOptionsLeaveTheHidingAsItIs() throws Exception {
     applied(context("{\"allowHiding\":true}"), Map.of("mobile", Map.of("show_date", true)));
-    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean(), any());
   }
 
   /** A window not displayed yet has no name: it takes the option its settings carry at its first display */

@@ -35,6 +35,7 @@ import io.meeds.layout.plugin.ApplicationSettingsPlugin;
 import io.meeds.layout.service.ApplicationSettingsService;
 import io.meeds.social.cms.service.WindowKindService;
 import io.meeds.social.hidden.service.HiddenApplicationService;
+import io.meeds.social.hidden.service.HiddenApplicationService.WindowWrite;
 import io.meeds.social.util.JsonUtils;
 import io.meeds.social.util.SettingsTranslationUtils;
 
@@ -135,13 +136,31 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
     if (hidingChanged && name == null && StringUtils.isNotBlank(context.getPreferences().get(NAME_PREFERENCE))) {
       // The block applies the hiding service's option only: its JSON key alone would report a change it does not make
       throw new IllegalAccessException(ApplicationSettingsService.APPLICATION_NOT_ALLOWED);
-    } else if (hidingChanged && name != null) {
-      // Written first, as the drawers do: a failed hiding write leaves the settings unwritten.
-      // Turned off, every user's choice is cleared, so the window is back for everyone
-      hiddenApplicationService.setHideAllowed(getHiddenApplicationType(), name, isHidingAllowed(changed));
     }
     // The settings carry Allow hiding to a copy of the window, which takes it at its first display
-    applicationSettingsService.updatePreferences(context, Map.of(SETTINGS_PREFERENCE, JsonUtils.toJsonString(changed)));
+    Map<String, String> preferences = Map.of(SETTINGS_PREFERENCE, JsonUtils.toJsonString(changed));
+    if (hidingChanged && name != null) {
+      // Turned off, every user's choice is cleared, so the window is back for everyone
+      setHidingAllowed(name, isHidingAllowed(changed), () -> applicationSettingsService.updatePreferences(context, preferences));
+    } else {
+      applicationSettingsService.updatePreferences(context, preferences);
+    }
+  }
+
+  /**
+   * Writes the option and the window in one transaction, as the drawers do: a
+   * failed window write rolls back the option and the choices a turn off cleared
+   */
+  private void setHidingAllowed(String name, boolean allowed, WindowWrite<Exception> windowWrite) throws IllegalAccessException,
+                                                                                                  ObjectNotFoundException {
+    try {
+      hiddenApplicationService.setHideAllowed(getHiddenApplicationType(), name, allowed, windowWrite);
+    } catch (IllegalAccessException | ObjectNotFoundException | RuntimeException e) {
+      throw e;
+    } catch (Exception e) {
+      // The window write throws nothing else
+      throw new IllegalStateException(e);
+    }
   }
 
   protected Set<String> getPlatformLanguages() {
