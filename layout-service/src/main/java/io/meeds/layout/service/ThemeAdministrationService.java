@@ -371,9 +371,12 @@ public class ThemeAdministrationService {
    * @throws IllegalArgumentException when an option is not one of the area
    *                                    or its value is refused, when an
    *                                    option is both set and reset, when a
-   *                                    value would be stored without the one
-   *                                    the Theme Edition saves it with, or a
-   *                                    configured sticky top bar turned off,
+   *                                    border size or shadow would be stored
+   *                                    without its color or a background size,
+   *                                    position, repeat or attachment other
+   *                                    than unset or no-repeat without its
+   *                                    image file, or when a configured
+   *                                    sticky top bar is turned off,
    *                                    when the name is too long or already
    *                                    used, or when nothing is asked
    * @throws IllegalStateException    when the theme could not be saved
