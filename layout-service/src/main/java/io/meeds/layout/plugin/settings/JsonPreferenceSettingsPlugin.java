@@ -130,13 +130,14 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
     if (changed.equals(stored)) {
       return;
     }
-    // The settings carry Allow hiding to a copy of the window, which takes it at its first display
-    applicationSettingsService.updatePreferences(context, Map.of(SETTINGS_PREFERENCE, JsonUtils.toJsonString(changed)));
     String name = getEditableName(context);
     if (name != null && isHidingAllowed(changed) != isHidingAllowed(stored)) {
+      // Written first, as the drawers do: a failed hiding write leaves the settings unwritten.
       // Turned off, every user's choice is cleared, so the window is back for everyone
       hiddenApplicationService.setHideAllowed(getHiddenApplicationType(), name, isHidingAllowed(changed));
     }
+    // The settings carry Allow hiding to a copy of the window, which takes it at its first display
+    applicationSettingsService.updatePreferences(context, Map.of(SETTINGS_PREFERENCE, JsonUtils.toJsonString(changed)));
   }
 
   protected Set<String> getPlatformLanguages() {

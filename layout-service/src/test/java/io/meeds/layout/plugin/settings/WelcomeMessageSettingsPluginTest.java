@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -265,6 +266,18 @@ class WelcomeMessageSettingsPluginTest {
     assertEquals(Map.of("settings", preferences.get("settings")), preferences);
     assertEquals(false, WelcomeMessageSettings.parse(preferences.get("settings")).getAllowHiding());
     verify(hiddenApplicationService).setHideAllowed(TYPE, NAME, false);
+  }
+
+  /** A failing hiding write leaves the settings unwritten */
+  @Test
+  void aFailingHidingWriteWritesNoSetting() throws Exception {
+    when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
+    doThrow(new IllegalStateException("Cannot write the setting")).when(hiddenApplicationService).setHideAllowed(TYPE, NAME, false);
+    ApplicationSettingsContext context = context("{\"allowHiding\":true}");
+
+    assertThrows(IllegalStateException.class, () -> plugin.apply(context, Map.of("allow_hiding", false, "mobile", Map.of("show_date", true))));
+
+    verify(applicationSettingsService, never()).updatePreferences(any(), any());
   }
 
   /** The option kept by name wins over the one the settings still carry */
