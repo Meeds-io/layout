@@ -107,7 +107,8 @@ public class PageLayoutService {
 
   private static final String    PAGE_NOT_EDITABLE_MESSAGE       = "Page with ref %s isn't editable for user %s";
 
-  private static final String    PAGE_OUTDATED_ERROR             = "layout.pageOutdatedError";
+  /** The refusal of a layout naming elements its page no longer holds */
+  public static final String     PAGE_OUTDATED_ERROR             = "layout.pageOutdatedError";
 
   @Autowired
   private LayoutService          layoutService;
