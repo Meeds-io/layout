@@ -25,6 +25,7 @@ import static org.mockito.Mockito.*;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,11 +37,13 @@ import java.util.zip.ZipOutputStream;
 
 import io.meeds.layout.model.LayoutModel;
 import io.meeds.layout.model.SiteTemplate;
+import io.meeds.layout.plugin.translation.SiteTemplateTranslationPlugin;
 import io.meeds.layout.service.NavigationLayoutService;
 import io.meeds.layout.service.PageLayoutService;
 import io.meeds.layout.service.PortletInstanceService;
 import io.meeds.layout.service.SiteTemplateService;
 import io.meeds.layout.util.JsonUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.portal.config.model.ApplicationState;
@@ -325,6 +328,107 @@ class SiteTemplateDatabindPluginTest {
     return tempFile;
   }
 
+  @Test
+  void deserializeNamesTheTemplateInTheOnlyLanguageOfItsExport() {
+    SiteTemplate created = importSiteTemplate("{\"fr\":\"Intranet démo\"}", "{\"fr\":\"Une description\"}");
+
+    assertEquals("Intranet démo", created.getName());
+    assertEquals("Une description", created.getDescription());
+    assertTrue(StringUtils.isNotBlank(created.getLayout()));
+    verifySavedNames(Map.of(Locale.FRENCH, "Intranet démo"));
+    verifySavedDescriptions(Map.of(Locale.FRENCH, "Une description"));
+  }
+
+  @Test
+  void deserializePrefersTheEnglishNameAndKeepsEveryTranslation() {
+    SiteTemplate created = importSiteTemplate("{\"fr\":\"Démo\",\"en\":\"Demo\"}", "{\"fr\":\"Texte\",\"en\":\"Text\"}");
+
+    assertEquals("Demo", created.getName());
+    assertEquals("Text", created.getDescription());
+    verifySavedNames(Map.of(Locale.FRENCH, "Démo", Locale.ENGLISH, "Demo"));
+    verifySavedDescriptions(Map.of(Locale.FRENCH, "Texte", Locale.ENGLISH, "Text"));
+  }
+
+  @Test
+  void deserializeIgnoresBlankLabels() {
+    SiteTemplate created = importSiteTemplate("{\"en\":\"\",\"fr\":\"Démo\"}", "{\"en\":null,\"fr\":\" \"}");
+
+    assertEquals("Démo", created.getName());
+    assertNull(created.getDescription());
+    verifySavedNames(Map.of(Locale.FRENCH, "Démo"));
+    verifyNoSavedDescription();
+  }
+
+  @Test
+  void deserializeNamesTheTemplateAfterItsSiteWhenTheExportHasNoLabel() {
+    for (String labels : List.of("null", "{}")) {
+      clearInvocations(siteTemplateService, translationService);
+
+      SiteTemplate created = importSiteTemplate(labels, labels);
+
+      assertEquals("name1", created.getName());
+      assertNull(created.getDescription());
+      verifySavedNames(Map.of(Locale.ENGLISH, "name1"));
+      verifyNoSavedDescription();
+    }
+  }
+
+  @SneakyThrows
+  @SuppressWarnings("unchecked")
+  private SiteTemplate importSiteTemplate(String names, String descriptions) {
+    File zipFile = File.createTempFile("test", ".zip");
+    try (FileOutputStream fos = new FileOutputStream(zipFile); ZipOutputStream zos = new ZipOutputStream(fos)) {
+      addJsonToZip(zos,
+                   "site1/config.json",
+                   "{\"names\":" + names + ",\"descriptions\":" + descriptions
+                       + ",\"siteDefinition\":{\"name\":\"name1\",\"type\":\"PORTAL\",\"layout\":"
+                       + JsonUtils.toJsonString(new LayoutModel()) + "}}");
+    }
+    PortalConfig portalConfig = mock(PortalConfig.class);
+    when(portalConfig.getSiteKey()).thenReturn(SiteKey.portal("name1"));
+    when(layoutService.getPortalConfig(anyString(), anyString())).thenReturn(portalConfig);
+    when(navigationService.loadNode(any(SiteKey.class))).thenReturn(mock(NodeContext.class));
+    SiteTemplate storedSiteTemplate = new SiteTemplate();
+    storedSiteTemplate.setId(12l);
+    when(siteTemplateService.createSiteTemplate(any(SiteTemplate.class),
+                                                any(SiteKey.class),
+                                                anyString(),
+                                                anyBoolean())).thenReturn(storedSiteTemplate);
+
+    DatabindReport report = siteTemplateDatabindPlugin.deserialize(zipFile, null, "admin").thenApply(Pair::getLeft).join();
+
+    assertTrue(report.isSuccess());
+    ArgumentCaptor<SiteTemplate> created = ArgumentCaptor.forClass(SiteTemplate.class);
+    verify(siteTemplateService).createSiteTemplate(created.capture(), any(SiteKey.class), eq("admin"), eq(true));
+    return created.getValue();
+  }
+
+  @SneakyThrows
+  private void verifySavedNames(Map<Locale, String> names) {
+    verify(translationService).saveTranslationLabels(SiteTemplateTranslationPlugin.OBJECT_TYPE,
+                                                     12l,
+                                                     SiteTemplateTranslationPlugin.TITLE_FIELD_NAME,
+                                                     names);
+  }
+
+  @SneakyThrows
+  private void verifySavedDescriptions(Map<Locale, String> descriptions) {
+    verify(translationService).saveTranslationLabels(SiteTemplateTranslationPlugin.OBJECT_TYPE,
+                                                     "12",
+                                                     SiteTemplateTranslationPlugin.DESCRIPTION_FIELD_NAME,
+                                                     descriptions,
+                                                     true);
+  }
+
+  @SneakyThrows
+  private void verifyNoSavedDescription() {
+    verify(translationService, never()).saveTranslationLabels(nullable(String.class),
+                                                              nullable(String.class),
+                                                              eq(SiteTemplateTranslationPlugin.DESCRIPTION_FIELD_NAME),
+                                                              nullable(Map.class),
+                                                              anyBoolean());
+  }
+
   private File createZipFileWithTwoJsonFiles() throws IOException {
     File tempFile = File.createTempFile("test", ".zip");
     try (FileOutputStream fos = new FileOutputStream(tempFile); ZipOutputStream zos = new ZipOutputStream(fos)) {
@@ -356,7 +460,7 @@ class SiteTemplateDatabindPluginTest {
   private void addJsonToZip(ZipOutputStream zos, String fileName, String jsonContent) throws IOException {
     ZipEntry entry = new ZipEntry(fileName);
     zos.putNextEntry(entry);
-    zos.write(jsonContent.getBytes());
+    zos.write(jsonContent.getBytes(StandardCharsets.UTF_8));
     zos.closeEntry();
   }
 }
