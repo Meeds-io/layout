@@ -20,6 +20,7 @@
 package io.meeds.layout.plugin.renderer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -157,7 +158,21 @@ class SettingNamePortletInstancePreferencePluginTest {
     assertTrue(unreadable.contains("\"spaceIds\":[]"), unreadable);
   }
 
-  /** A copy cannot be told from a template or a clone, read by anyone: it keeps no space, even its author's */
+  /** A duplicated section or site keeps its spaces, as People list keeps its groups; it still takes no setting name */
+  @Test
+  void searchFieldOnADuplicatedSectionOrSiteKeepsItsSpaces() {
+    PortletInstancePreferencePlugin searchField = plugin("SearchField");
+    String settings = "{\"spaceIds\":[3,5],\"contentTypes\":[\"notes\"]}";
+    Map<String, String> copied = generate(searchField,
+                                          new PortletInstanceContext(false, Map.of(PortletInstanceContext.COPY_PROPERTY, "true")),
+                                          settings);
+    assertTrue(copied.get("settings").contains("\"spaceIds\":[3,5]"), copied.toString());
+    assertFalse(copied.containsKey("name"), copied.toString());
+    PortletInstanceContext notACopy = new PortletInstanceContext(false, Map.of(PortletInstanceContext.COPY_PROPERTY, "false"));
+    assertTrue(generate(searchField, notACopy, settings).get("settings").contains("\"spaceIds\":[]"));
+  }
+
+  /** A page copy or a template, read by anyone: it keeps no space, even its author's */
   @Test
   void searchFieldCopyKeepsNoSpace() {
     PortletInstancePreferencePlugin searchField = plugins.stream()

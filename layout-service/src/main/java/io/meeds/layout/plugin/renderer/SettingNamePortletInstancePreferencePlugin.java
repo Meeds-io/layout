@@ -49,6 +49,7 @@ public abstract class SettingNamePortletInstancePreferencePlugin implements Port
       return Collections.emptyList();
     }
     boolean draft = isDraft(portletInstanceContext);
+    boolean copy = isCopy(portletInstanceContext);
     boolean keepName = isNameKeptInDraft() && draft;
     String sourceName = StreamSupport.stream(preferences.spliterator(), false)
                                      .filter(p -> StringUtils.equals(SETTING_PREFERENCE_NAME, p.getName()))
@@ -58,7 +59,7 @@ public abstract class SettingNamePortletInstancePreferencePlugin implements Port
     return StreamSupport.stream(preferences.spliterator(), false)
                         .filter(p -> keepName || !StringUtils.equals(SETTING_PREFERENCE_NAME, p.getName()))
                         .map(p -> new PortletInstancePreference(p.getName(), p.getValue()))
-                        .map(p -> draft ? p : toCopy(p, sourceName))
+                        .map(p -> draft ? p : toCopy(p, sourceName, copy))
                         .toList();
   }
 
@@ -72,6 +73,18 @@ public abstract class SettingNamePortletInstancePreferencePlugin implements Port
   }
 
   /**
+   * @param  preference a preference of the source window
+   * @param  sourceName the source's setting name, null when it has none
+   * @param  copy       whether it is a copy of a duplicated section or site,
+   *                      which a template is not
+   * @return            the preference as the copy, the template or the clone
+   *                    takes it
+   */
+  protected PortletInstancePreference toCopy(PortletInstancePreference preference, String sourceName, boolean copy) {
+    return toCopy(preference, sourceName);
+  }
+
+  /**
    * @return whether a draft, which is published back over the same window,
    *         keeps the name, and with it what users recorded on the window
    */
@@ -82,6 +95,11 @@ public abstract class SettingNamePortletInstancePreferencePlugin implements Port
   protected boolean isDraft(PortletInstanceContext context) {
     return context != null && context.getProperties() != null
         && Boolean.parseBoolean(context.getProperties().get(PortletInstanceContext.DRAFT_PROPERTY));
+  }
+
+  protected boolean isCopy(PortletInstanceContext context) {
+    return context != null && context.getProperties() != null
+        && Boolean.parseBoolean(context.getProperties().get(PortletInstanceContext.COPY_PROPERTY));
   }
 
 }

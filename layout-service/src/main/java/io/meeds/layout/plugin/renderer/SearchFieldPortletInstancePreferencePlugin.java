@@ -45,7 +45,7 @@ public class SearchFieldPortletInstancePreferencePlugin extends SettingNamePortl
   }
 
   @Override
-  protected PortletInstancePreference toCopy(PortletInstancePreference preference, String sourceName) {
+  protected PortletInstancePreference toCopy(PortletInstancePreference preference, String sourceName, boolean copy) {
     if (!StringUtils.equals(SETTINGS_PREFERENCE, preference.getName())) {
       return preference;
     }
@@ -58,8 +58,9 @@ public class SearchFieldPortletInstancePreferencePlugin extends SettingNamePortl
       settings = SearchFieldSettings.parse(null);
       changed = true;
     }
-    // A copy, a template or a clone may be read by people outside the selected spaces, and cannot be told apart
-    if (!settings.getSpaceIds().isEmpty()) {
+    // A template or a page copy may be read by people outside the selected spaces; a duplicated section or site keeps them,
+    // as People list keeps its groups (PO, 2026-12-22)
+    if (!copy && !settings.getSpaceIds().isEmpty()) {
       settings.setSpaceIds(List.of());
       changed = true;
     }
