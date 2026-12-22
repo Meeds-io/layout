@@ -633,6 +633,8 @@ export function getStyle(container, options) {
     // The shared Topbar is opaque in this display mode: what the page wrote on the body while it was transparent in
     // the other one goes, and the page body paints the page background again
     removeSharedTopBarPageBody();
+  } else if (options.pageStyle) {
+    readPageCallBodyValues();
   }
   if (!options.noBackgroundStyle
     && !backgroundLayerValues
@@ -935,12 +937,24 @@ function removeSharedTopBarPageImage() {
 // The body-level properties the page wrote under a transparent shared Topbar: the value written and the one it
 // replaced, so that the body gets the replaced value back once that Topbar is opaque, in the other display mode
 const sharedTopBarPageBodyProperties = {};
+const SHARED_TOP_BAR_PAGE_BODY_PROPERTIES = ['--allPagesBackgroundColor', '--allPagesBackgroundImage'];
+// Their body values when the page's getStyle call starts: under a transparent top banner the same call first writes
+// the page's own image there, which is not the value the shared Topbar write replaces
+let pageCallBodyValues = {};
+
+function readPageCallBodyValues() {
+  pageCallBodyValues = {};
+  SHARED_TOP_BAR_PAGE_BODY_PROPERTIES.forEach(property => pageCallBodyValues[property] = {
+    value: document.body.style.getPropertyValue(property),
+    priority: document.body.style.getPropertyPriority(property),
+  });
+}
 
 function setSharedTopBarPageBodyProperty(property, value, priority) {
   if (!sharedTopBarPageBodyProperties[property]) {
     sharedTopBarPageBodyProperties[property] = {
-      replaced: document.body.style.getPropertyValue(property),
-      replacedPriority: document.body.style.getPropertyPriority(property),
+      replaced: pageCallBodyValues[property].value,
+      replacedPriority: pageCallBodyValues[property].priority,
     };
   }
   sharedTopBarPageBodyProperties[property].value = value;
