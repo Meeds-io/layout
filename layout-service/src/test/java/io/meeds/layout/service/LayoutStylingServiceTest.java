@@ -508,6 +508,65 @@ public class LayoutStylingServiceTest {
     assertNull(cell.getTextTitleBackgroundRadius());
   }
 
+  /**
+   * A call that sets only a role's colour keeps its weight and style unset when
+   * none is stored, so the element's own default (a title bold by default)
+   * applies; a weight or a style the call or the element states is written.
+   */
+  @Test
+  public void textRoleWithoutBoldNorItalicStoresNoFontWeightNorStyle() {
+    LayoutModel cell = new LayoutModel();
+    StylingDescription stored = styling(null, null, null, null, text(new TextRoleBlock("#111111", null, null, null, null), null, null), null);
+    StylingDescription merged = LayoutStylingService.merge(stored,
+                                                           styling(null, null, null, null, text(new TextRoleBlock("#FF0000", null, null, null, null), null, null), null),
+                                                           false);
+    service.applyStyling(cell, merged, StylingDestination.SIDEBAR, false, false);
+    assertEquals("#FF0000", cell.getTextTitleColor());
+    assertNull(cell.getTextTitleFontWeight());
+    assertNull(cell.getTextTitleFontStyle());
+
+    stored = styling(null, null, null, null, text(new TextRoleBlock("#111111", null, false, true, null), null, null), null);
+    merged = LayoutStylingService.merge(stored,
+                                        styling(null, null, null, null, text(new TextRoleBlock("#FF0000", null, null, null, null), null, null), null),
+                                        false);
+    service.applyStyling(cell, merged, StylingDestination.SIDEBAR, false, false);
+    assertEquals("normal", cell.getTextTitleFontWeight());
+    assertEquals("italic", cell.getTextTitleFontStyle());
+  }
+
+  /**
+   * Text switched off stores no weight and no style on any role: a stored
+   * 'normal' would override the application's own default (a title bold by
+   * default rendered in normal weight).
+   */
+  @Test
+  public void disabledTextStoresNoFontWeightNorStyle() {
+    LayoutModel cell = new LayoutModel();
+    TextBlock text = new TextBlock(true,
+                                   new TextRoleBlock("#111111", 20, true, true, null),
+                                   new TextRoleBlock("#222222", 18, true, true, null),
+                                   new TextRoleBlock("#333333", 16, true, true, null),
+                                   new TextRoleBlock("#444444", 12, true, true, null),
+                                   null);
+    service.applyStyling(cell, styling(null, null, null, null, text, null), StylingDestination.SIDEBAR, false, false);
+    assertEquals("bold", cell.getTextTitleFontWeight());
+    assertEquals("italic", cell.getTextSubtitleFontStyle());
+
+    service.applyStyling(cell,
+                         styling(null, null, null, null, new TextBlock(false, null, null, null, null, null), null),
+                         StylingDestination.SIDEBAR,
+                         false,
+                         false);
+    assertNull(cell.getTextTitleFontWeight());
+    assertNull(cell.getTextTitleFontStyle());
+    assertNull(cell.getTextHeaderFontWeight());
+    assertNull(cell.getTextHeaderFontStyle());
+    assertNull(cell.getTextFontWeight());
+    assertNull(cell.getTextFontStyle());
+    assertNull(cell.getTextSubtitleFontWeight());
+    assertNull(cell.getTextSubtitleFontStyle());
+  }
+
   @Test
   public void textRolesStoreTheirSizeInPixelsAndTheirStyleAsAKeyword() {
     LayoutModel cell = new LayoutModel();
@@ -532,7 +591,7 @@ public class LayoutStylingServiceTest {
     assertEquals("#111111", cell.getTextTitleColor());
     assertEquals("20px", cell.getTextTitleFontSize());
     assertEquals("bold", cell.getTextTitleFontWeight());
-    assertEquals("normal", cell.getTextTitleFontStyle());
+    assertNull(cell.getTextTitleFontStyle());
     assertEquals("#FFFFFFFF", cell.getTextTitleBackgroundColor());
     assertNull(cell.getTextTitleBackgroundEffect());
     assertEquals("4px 0px 4px 8px", cell.getTextTitleBackgroundPadding());
@@ -550,15 +609,15 @@ public class LayoutStylingServiceTest {
     service.applyStyling(cell, styling(null, null, null, null, text(new TextRoleBlock(null, 24, null, null, null), null, null), null),
                          StylingDestination.SIDEBAR, false, false);
     assertEquals("24px", cell.getTextTitleFontSize());
-    assertEquals("normal", cell.getTextTitleFontWeight());
+    assertNull(cell.getTextTitleFontWeight());
     assertEquals("4px 0px 4px 8px", cell.getTextTitleBackgroundPadding());
     assertEquals("italic", cell.getTextHeaderFontStyle());
 
     service.applyStyling(cell, styling(null, null, null, null, new TextBlock(false, null, null, null, null, null), null), StylingDestination.SIDEBAR, false, false);
     assertNull(cell.getTextTitleColor());
-    assertEquals("normal", cell.getTextTitleFontWeight());
-    assertEquals("normal", cell.getTextHeaderFontStyle());
-    assertEquals("normal", cell.getTextSubtitleFontWeight());
+    assertNull(cell.getTextTitleFontWeight());
+    assertNull(cell.getTextHeaderFontStyle());
+    assertNull(cell.getTextSubtitleFontWeight());
     assertNull(cell.getTextTitleBackgroundPadding());
     assertNull(cell.getIconColor());
 
