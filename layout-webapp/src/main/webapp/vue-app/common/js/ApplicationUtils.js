@@ -25,6 +25,9 @@ import {computeDarkColors} from './PageLayoutService.js';
 // of a failed update and, while the mode is Automatic, the change of the device preference dispatch.
 const displayModeState = Vue.observable({
   mode: readInitialDisplayMode(),
+  // counts the displayModeChanged events, the mode changed or not: the Branding preview sends one with the same mode
+  // after applying the edited colours
+  changes: 0,
 });
 
 function readInitialDisplayMode() {
@@ -41,6 +44,7 @@ document.addEventListener('displayModeChanged', event => {
   const detail = event?.detail;
   const mode = typeof detail === 'string' ? detail : detail?.mode;
   displayModeState.mode = mode === 'dark' ? 'dark' : 'light';
+  displayModeState.changes++;
 });
 
 export function getDisplayMode() {
@@ -214,11 +218,16 @@ export function isTransparentColor(color) {
  * the body-level image behind both, the scroller none (platform-ui globalLayout.less).
  *
  * @param {object} layout the displayed layout (site layout or page layout)
- * @returns {{topBanner: boolean, sharedTopBar: boolean}} for each displayed Topbar, true when one of its colours has
- *   an alpha below 1
+ * @returns {{topBanner: boolean, sharedTopBar: boolean, displayMode: string, displayModeChanges: number}} for each
+ *   displayed Topbar, true when one of its colours has an alpha below 1, and the display mode state they were read in
  */
 export function getTopBarTransparency(layout) {
   const topBanner = findTopBanner(layout);
+  // The colours are read from the computed style, which Vue does not track: reading the display mode state has a
+  // computed calling this re-evaluated on each displayModeChanged event, sent when the mode switches the Topbar colours
+  // to the other version and when the Branding preview applies edited colours
+  const displayMode = getDisplayMode();
+  const displayModeChanges = displayModeState.changes;
   // The On Scroll colour paints only on a sticky Topbar: the shared layout one always is, a top banner when it has the
   // sticky option of its own or the platform-wide one (body.topbar-sticky)
   return {
@@ -227,6 +236,8 @@ export function getTopBarTransparency(layout) {
         isStickySection(topBanner) || document.body.classList.contains('topbar-sticky')),
     sharedTopBar: !!document.getElementById('UITopBarContainerParent')
       && hasTransparentColor(getBrandingTopBarColors(), true),
+    displayMode,
+    displayModeChanges,
   };
 }
 
@@ -618,6 +629,11 @@ export function getStyle(container, options) {
   // The body colour is written with the important priority: a skin may set a default page colour on body as important
   // (the white of the login related pages, social SidebarLogin skin), and the colour of the site or of the page wins over it.
   const bodyBackground = options.siteStyle || options.pageBodyBackground;
+  if (options.pageStyle && !options.pageBodyBackgroundColor) {
+    // The shared Topbar is opaque in this display mode: what the page wrote on the body while it was transparent in
+    // the other one goes, and the page body paints the page background again
+    removeSharedTopBarPageBody();
+  }
   if (!options.noBackgroundStyle
     && !backgroundLayerValues
     && (container.backgroundImage
@@ -635,7 +651,7 @@ export function getStyle(container, options) {
         // transparent one inside the page width
         if (options.pageBodyBackgroundColor && getColorAlpha(container.backgroundColor) === 1) {
           overrideSiteBackground();
-          document.body.style.setProperty('--allPagesBackgroundColor', container.backgroundColor, 'important');
+          setSharedTopBarPageBodyProperty('--allPagesBackgroundColor', container.backgroundColor, 'important');
         }
       } else if (options.isApplicationBackground) {
         style['--appBackgroundColor'] = container.backgroundColor;
@@ -909,11 +925,42 @@ function setSharedTopBarPageImage(container, style, topBannerTransparency) {
   document.body.style.setProperty('background-repeat', layerValues.map(layer => layer.repeat).join(','));
   document.body.style.setProperty('background-size', layerValues.map(layer => layer.size).join(','));
   document.body.style.setProperty('background-position', layerValues.map(layer => layer.position).join(','));
-  document.body.style.setProperty('--allPagesBackgroundImage', 'none');
+  setSharedTopBarPageBodyProperty('--allPagesBackgroundImage', 'none');
 }
 
 function removeSharedTopBarPageImage() {
   SHARED_TOP_BAR_PAGE_IMAGE_PROPERTIES.forEach(property => document.body.style.removeProperty(property));
+}
+
+// The body-level properties the page wrote under a transparent shared Topbar: the value written and the one it
+// replaced, so that the body gets the replaced value back once that Topbar is opaque, in the other display mode
+const sharedTopBarPageBodyProperties = {};
+
+function setSharedTopBarPageBodyProperty(property, value, priority) {
+  if (!sharedTopBarPageBodyProperties[property]) {
+    sharedTopBarPageBodyProperties[property] = {
+      replaced: document.body.style.getPropertyValue(property),
+      replacedPriority: document.body.style.getPropertyPriority(property),
+    };
+  }
+  sharedTopBarPageBodyProperties[property].value = value;
+  document.body.style.setProperty(property, value, priority);
+}
+
+function removeSharedTopBarPageBody() {
+  removeSharedTopBarPageImage();
+  Object.keys(sharedTopBarPageBodyProperties).forEach(property => {
+    const written = sharedTopBarPageBodyProperties[property];
+    // Left as is when the site container has written its own value since, in the display mode now shown
+    if (document.body.style.getPropertyValue(property) === written.value) {
+      if (written.replaced) {
+        document.body.style.setProperty(property, written.replaced, written.replacedPriority);
+      } else {
+        document.body.style.removeProperty(property);
+      }
+    }
+    delete sharedTopBarPageBodyProperties[property];
+  });
 }
 
 function hasBodyBackgroundImage() {
