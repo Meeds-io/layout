@@ -127,7 +127,8 @@ export default {
       this.$nextTick().then(() => this.$refs.drawer.open());
       this.loading = true;
       try {
-        this.sectionTemplates = await this.$sectionTemplateService.getSectionTemplates();
+        // In a newsletter, only the templates of the applications offered for newsletters
+        this.sectionTemplates = await this.$sectionTemplateService.getSectionTemplates(this.$root.newsletterMode);
       } finally {
         this.loading = false;
       }
