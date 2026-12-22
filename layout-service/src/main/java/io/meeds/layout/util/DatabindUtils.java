@@ -126,6 +126,22 @@ public class DatabindUtils {
     }
   }
 
+  /**
+   * @param  layout a section, a page or a site layout
+   * @return        whether it, or an element it holds, carries a background
+   *                  image: its own, the one of its applications or the one
+   *                  of a text
+   */
+  public static boolean hasBackgroundImage(LayoutModel layout) {
+    if (layout == null) {
+      return false;
+    }
+    return StringUtils.isNotBlank(layout.getBackgroundImage())
+           || StringUtils.isNotBlank(layout.getAppBackgroundImage())
+           || TEXT_BACKGROUND_IMAGE_FIELDS.stream().anyMatch(field -> StringUtils.isNotBlank(field.getter().apply(layout)))
+           || (layout.getChildren() != null && layout.getChildren().stream().anyMatch(DatabindUtils::hasBackgroundImage));
+  }
+
   @SneakyThrows
   public static void saveAppBackgroundImages(long pageTemplateId,
                                              LayoutModel layout,
@@ -134,12 +150,23 @@ public class DatabindUtils {
     if (layout == null) {
       return;
     }
-    attachmentService.deleteAttachments(LayoutBackgroundAttachmentPlugin.OBJECT_TYPE,
-                                        String.valueOf(pageTemplateId));
-    for (TextBackgroundImageField field : TEXT_BACKGROUND_IMAGE_FIELDS) {
-      attachmentService.deleteAttachments(field.objectType(), String.valueOf(pageTemplateId));
-    }
+    deleteAppBackgroundImages(pageTemplateId, attachmentService);
     saveAppBackgroundImagesInternal(pageTemplateId, layout, attachmentService, userIdentityId);
+  }
+
+  /**
+   * Deletes the background images {@link #saveAppBackgroundImages} saved
+   * under an identifier.
+   *
+   * @param templateId        the identifier the images were saved under
+   * @param attachmentService the attachments
+   */
+  @SneakyThrows
+  public static void deleteAppBackgroundImages(long templateId, AttachmentService attachmentService) {
+    attachmentService.deleteAttachments(LayoutBackgroundAttachmentPlugin.OBJECT_TYPE, String.valueOf(templateId));
+    for (TextBackgroundImageField field : TEXT_BACKGROUND_IMAGE_FIELDS) {
+      attachmentService.deleteAttachments(field.objectType(), String.valueOf(templateId));
+    }
   }
 
   private static void saveAppBackgroundImagesInternal(long pageTemplateId,

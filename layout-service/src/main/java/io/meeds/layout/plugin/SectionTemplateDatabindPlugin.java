@@ -224,6 +224,40 @@ public class SectionTemplateDatabindPlugin implements DatabindPlugin {
     return processedSectionTemplates;
   }
 
+  /**
+   * Stores a section that embeds its background images, as an exported or a
+   * shipped section template carries them: each image becomes a file, then the
+   * section is written on the system page of the section templates, in the
+   * global site, and read back from it with the preferences of its apps. That
+   * page is shared: one section is stored at a time.
+   *
+   * @param  section the section, never null, each of its background images in
+   *                   Base64
+   * @return         the content a section template keeps for it
+   */
+  @Synchronized
+  public String storeSectionContent(LayoutModel section) {
+    String content = null;
+    long imagesId = RANDOM.nextLong();
+    if (section != null) {
+      saveAppBackgroundImages(imagesId, section, attachmentService, getSuperUserIdentityId());
+      content = toJsonString(section);
+    }
+    Page systemPage = createSectionTemplateSystemPage(toJsonString(section));
+    if (CollectionUtils.isNotEmpty(systemPage.getChildren())) {
+      Container storedSection = (Container) ((Container) systemPage.getChildren().getFirst()).getChildren().getFirst();
+      containerLayoutService.exportPortletPreferences(storedSection);
+      LayoutModel sectionLayoutModel = new LayoutModel(storedSection);
+      sectionLayoutModel.resetStorage();
+      content = toJsonString(sectionLayoutModel);
+      if (!StringUtils.contains(content, "/" + imagesId + "/")) {
+        // The stored section names the copies made on the system page
+        deleteAppBackgroundImages(imagesId, attachmentService);
+      }
+    }
+    return content;
+  }
+
   private Map<String, SectionTemplateDatabind> extractTemplates(File zipFile) {
     Map<String, SectionTemplateDatabind> templateDatabindMap = new HashMap<>();
 
@@ -328,21 +362,10 @@ public class SectionTemplateDatabindPlugin implements DatabindPlugin {
 
     if (page != null) {
       page.setChildren(sectionTemplateDatabind.getPage().getChildren());
-      saveAppBackgroundImages(RANDOM.nextLong(), page, attachmentService, getSuperUserIdentityId());
-      sectionTemplate.setContent(toJsonString(page));
     }
+    sectionTemplate.setContent(storeSectionContent(page));
     sectionTemplate.setSystem(false);
     sectionTemplate.setCategory("custom");
-
-    Page systemPage = createSectionTemplateSystemPage(toJsonString(page));
-
-    if (CollectionUtils.isNotEmpty(systemPage.getChildren())) {
-      Container section = (Container) ((Container) systemPage.getChildren().getFirst()).getChildren().getFirst();
-      containerLayoutService.exportPortletPreferences(section);
-      LayoutModel sectionLayoutModel = new LayoutModel(section);
-      sectionLayoutModel.resetStorage();
-      sectionTemplate.setContent(toJsonString(sectionLayoutModel));
-    }
 
     SectionTemplate createdSectionTemplate = sectionTemplateService.createSectionTemplate(sectionTemplate);
     saveNames(sectionTemplateDatabind, createdSectionTemplate);
