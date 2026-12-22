@@ -208,8 +208,10 @@ export function isTransparentColor(color) {
  * the shared Topbar while a site layout may also render without it, and a site layout may have no top banner. The top
  * banner shows its own colours when it has some, the Branding Topbar colours otherwise, as the shared Topbar always
  * does. A stored banner gradient is resolved as the banner renders it (getStyle).
- * The two are told apart because the body paints different layers behind them: the top banner is inside the site
- * scroller, which paints the body-level image, while the shared Topbar is above it, where only the body colour shows.
+ * The two are told apart because different layers paint behind them: the top banner is inside the site scroller, which
+ * paints the body-level image, while the shared Topbar is above it, where the body shows its colour. When the Branding
+ * Topbar colours let it through, the shared Topbar is laid over the top of the scroller instead, and the body paints
+ * the body-level image behind both, the scroller none (platform-ui globalLayout.less).
  *
  * @param {object} layout the displayed layout (site layout or page layout)
  * @returns {{topBanner: boolean, sharedTopBar: boolean}} for each displayed Topbar, true when one of its colours has
@@ -611,8 +613,8 @@ export function getStyle(container, options) {
   // the Topbar and the banners, which sit outside the page body, so the Topbar shows the background of the current page.
   // The page containers render after the site container, so a page background overrides the site one.
   // Under a transparent shared Topbar (pageBodyBackgroundColor), an opaque page colour is written to the body as well:
-  // that Topbar is above the site scroller, where the body-level image never paints. A page image or gradient is
-  // painted by the body itself then (setSharedTopBarPageImage).
+  // that Topbar is above the site scroller. A page image or gradient is painted by the body itself then, and an opaque
+  // page colour hides the body-level image the body paints there (setSharedTopBarPageImage).
   // The body colour is written with the important priority: a skin may set a default page colour on body as important
   // (the white of the login related pages, social SidebarLogin skin), and the colour of the site or of the page wins over it.
   const bodyBackground = options.siteStyle || options.pageBodyBackground;
@@ -861,20 +863,28 @@ function siteBackgroundAttachment(attachment) {
 const SHARED_TOP_BAR_PAGE_IMAGE_PROPERTIES = ['background-image', 'background-repeat', 'background-size', 'background-position'];
 
 // Under a transparent shared Topbar the page image and gradient are painted by the body element itself: the shared
-// Topbar is above the site scroller, which paints the body-level image (--allPagesBackgroundImage) only below it.
+// Topbar is laid over the top of the site scroller, whose top padding paints nothing (platform-ui globalLayout.less),
+// so before the page is scrolled only what the body paints shows behind it, and the body-level image
+// (--allPagesBackgroundImage) gives way to the page one.
 // The scroller and the page body then paint no image over it, and the page colour moves under it to the body: an
 // opaque one as the body colour (getStyle), a partly transparent one as the lowest layer, over the site or Branding
 // colour as the page body painted it. The layer is sized and positioned against the viewport, whatever the page's
 // attachment: it stays fixed on a desktop, where the body does not scroll, and scrolls with the content on a tablet
 // or a phone. A partly transparent page colour without an image or a gradient moves to the body the same way, unless
-// the scroller paints a site or Branding image or gradient, which would cover it there. Any other page background
-// removes the layer an earlier page container wrote.
+// a site or Branding image or gradient is painted: the body, which paints it under a transparent Branding Topbar
+// (platform-ui globalLayout.less), would lose it to the colour's inline layer. An opaque page colour without an image
+// or a gradient sets no image on the body: the site or Branding image the body paints under a transparent Branding
+// Topbar (platform-ui globalLayout.less) would cover the page colour there. Any other page background removes the
+// layer an earlier page container wrote.
 function setSharedTopBarPageImage(container, style, topBannerTransparency) {
   const layers = getPageImageLayers(container);
   const colorAlpha = !topBannerTransparency && container.backgroundColor && getColorAlpha(container.backgroundColor);
   const colorLayer = colorAlpha > 0 && colorAlpha < 1 && (layers.length > 0 || !hasBodyBackgroundImage());
   if (!layers.length && !colorLayer) {
     removeSharedTopBarPageImage();
+    if (colorAlpha === 1) {
+      document.body.style.setProperty('background-image', 'none');
+    }
     return;
   }
   const repeat = container.backgroundImage && container.backgroundRepeat || 'no-repeat';
