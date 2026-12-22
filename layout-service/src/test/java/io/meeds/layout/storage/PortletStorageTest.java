@@ -25,7 +25,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.gatein.common.i18n.LocalizedString;
 import org.gatein.pc.api.Portlet;
@@ -56,6 +58,8 @@ import lombok.SneakyThrows;
 public class PortletStorageTest {
 
   private static final String MODE             = "edit";
+
+  private static final String VIEW_MODE        = "view";
 
   private static final String NAME             = "name";
 
@@ -124,6 +128,33 @@ public class PortletStorageTest {
     assertEquals(PORTLET_NAME, portletDescriptor.getDescription());
     assertEquals(NAME, portletDescriptor.getName());
     assertEquals(Collections.singletonList(MODE), portletDescriptor.getSupportedModes());
+    assertEquals(Collections.singletonList(MODE), portletDescriptor.getInstanceSupportedModes());
+  }
+
+  @Test
+  public void instanceEditModeIsWithheldWhenThePortletDeclaresItsParameterFalse() {
+    PortletDescriptor portletDescriptor = describeContainerPortlet("false");
+
+    // the page editor reads the supported modes: it keeps the EDIT mode
+    assertEquals(List.of(VIEW_MODE, MODE), portletDescriptor.getSupportedModes());
+    // the Portlets administration and the site layout editor read the instance modes: they lose it
+    assertEquals(List.of(VIEW_MODE), portletDescriptor.getInstanceSupportedModes());
+  }
+
+  @Test
+  public void instanceEditModeIsKeptWhenThePortletDeclaresNoParameter() {
+    PortletDescriptor portletDescriptor = describeContainerPortlet(null);
+
+    assertEquals(List.of(VIEW_MODE, MODE), portletDescriptor.getSupportedModes());
+    assertEquals(List.of(VIEW_MODE, MODE), portletDescriptor.getInstanceSupportedModes());
+  }
+
+  @Test
+  public void instanceEditModeIsKeptWhenThePortletDeclaresItsParameterTrue() {
+    PortletDescriptor portletDescriptor = describeContainerPortlet("true");
+
+    assertEquals(List.of(VIEW_MODE, MODE), portletDescriptor.getSupportedModes());
+    assertEquals(List.of(VIEW_MODE, MODE), portletDescriptor.getInstanceSupportedModes());
   }
 
   @Test
@@ -148,6 +179,7 @@ public class PortletStorageTest {
     assertEquals(PORTLET_NAME, portletDescriptor.getDescription());
     assertEquals(NAME, portletDescriptor.getName());
     assertEquals(Collections.singletonList(MODE), portletDescriptor.getSupportedModes());
+    assertEquals(Collections.singletonList(MODE), portletDescriptor.getInstanceSupportedModes());
 
     when(portlet.isRemote()).thenReturn(true);
     portletStorage.setPortletDescriptors(null);
@@ -175,4 +207,29 @@ public class PortletStorageTest {
     portletStorage.setPortletDescriptors(null);
     assertEquals(List.of(), portletStorage.getPortletDescriptor(PORTLET_NAME).getProtectedPreferences());
   }
+
+  @SneakyThrows
+  private PortletDescriptor describeContainerPortlet(String instanceEditModeParameter) {
+    ContainerPortletInfo containerPortletInfo = mock(ContainerPortletInfo.class);
+    ContainerMetaInfo containerMetaInfo = mock(ContainerMetaInfo.class);
+    ContainerCapabilitiesInfo containerCapabilitiesInfo = mock(ContainerCapabilitiesInfo.class);
+    ModeInfo viewModeInfo = mock(ModeInfo.class);
+    ModeInfo editModeInfo = mock(ModeInfo.class);
+    Set<ModeInfo> modes = new LinkedHashSet<>(List.of(viewModeInfo, editModeInfo));
+    when(viewModeInfo.getModeName()).thenReturn(VIEW_MODE);
+    when(editModeInfo.getModeName()).thenReturn(MODE);
+    when(portletInvoker.getPortlets()).thenReturn(Collections.singleton(portlet));
+    when(portlet.getInfo()).thenReturn(containerPortletInfo);
+    when(containerPortletInfo.getApplicationName()).thenReturn(APPLICATION_NAME);
+    when(containerPortletInfo.getName()).thenReturn(PORTLET_NAME);
+    when(containerPortletInfo.getMeta()).thenReturn(containerMetaInfo);
+    when(containerPortletInfo.getCapabilities()).thenReturn(containerCapabilitiesInfo);
+    when(containerPortletInfo.getInitParameter("layout-content-editable")).thenReturn(null);
+    when(containerPortletInfo.getInitParameter(PortletStorage.PROTECTED_PREFERENCES_PARAM)).thenReturn(null);
+    when(containerPortletInfo.getInitParameter("layout-instance-edit-mode")).thenReturn(instanceEditModeParameter);
+    when(containerCapabilitiesInfo.getModes(org.gatein.common.net.media.MediaType.create("text/html"))).thenReturn(modes);
+
+    return portletStorage.getPortletDescriptor(PORTLET_NAME);
+  }
+
 }
