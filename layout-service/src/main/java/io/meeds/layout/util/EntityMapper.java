@@ -296,7 +296,7 @@ public class EntityMapper {
                                entity.getPermissions()
                                    == null ? Collections.emptyList() :
                                            entity.getPermissions().stream().filter(StringUtils::isNotBlank).toList(),
-                               portlet == null ? null : portlet.getSupportedModes(),
+                               portlet == null ? null : portlet.getInstanceSupportedModes(),
                                entity.isSystem(),
                                entity.isDisabled(),
                                false);
