@@ -131,7 +131,11 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
       return;
     }
     String name = getEditableName(context);
-    if (name != null && isHidingAllowed(changed) != isHidingAllowed(stored)) {
+    boolean hidingChanged = isHidingAllowed(changed) != isHidingAllowed(stored);
+    if (hidingChanged && name == null && StringUtils.isNotBlank(context.getPreferences().get(NAME_PREFERENCE))) {
+      // The block applies the hiding service's option only: its JSON key alone would report a change it does not make
+      throw new IllegalAccessException(ApplicationSettingsService.APPLICATION_NOT_ALLOWED);
+    } else if (hidingChanged && name != null) {
       // Written first, as the drawers do: a failed hiding write leaves the settings unwritten.
       // Turned off, every user's choice is cleared, so the window is back for everyone
       hiddenApplicationService.setHideAllowed(getHiddenApplicationType(), name, isHidingAllowed(changed));
@@ -150,8 +154,9 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
 
   /**
    * As the portlet does, unreadable settings are the default ones, and Allow
-   * hiding is the one kept by the window's name once the window has one, for
-   * every reader: the settings only carry it to a copy
+   * hiding is the one kept by the window's name for a reader who can view
+   * that window, as Hidden content decides it: the settings only carry it to a
+   * copy, and any other reader gets the settings' key
    */
   private T getStored(ApplicationSettingsContext context) {
     T stored;
@@ -162,7 +167,8 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
       stored = parse(null);
     }
     String name = context.getPreferences().get(NAME_PREFERENCE);
-    if (StringUtils.isNotBlank(name)) {
+    if (StringUtils.isNotBlank(name)
+        && hiddenApplicationService.canView(getHiddenApplicationType(), name, context.getUsername())) {
       setHidingAllowed(stored, hiddenApplicationService.isHideAllowed(getHiddenApplicationType(), name));
     }
     return stored;

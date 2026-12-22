@@ -98,6 +98,7 @@ class SearchFieldSettingsPluginTest {
     lenient().when(localeConfigService.getDefaultLocaleConfig()).thenReturn(english);
     lenient().when(windowKindService.canEditPageWindowSettings(PAGE, USERNAME)).thenReturn(true);
     lenient().when(windowKindService.canEditSettings("searchField", "Untitled-1", USERNAME)).thenReturn(true);
+    lenient().when(hiddenApplicationService.canView("searchField", "Untitled-1", USERNAME)).thenReturn(true);
     Space own = new Space();
     own.setId("5");
     Space other = new Space();
@@ -243,17 +244,26 @@ class SearchFieldSettingsPluginTest {
     verify(hiddenApplicationService).setHideAllowed("searchField", "Untitled-1", false);
   }
 
-  /** Every reader gets the option the block applies; a window the user cannot edit keeps it unchanged */
+  /** A viewer gets the option the block applies, and changing it needs the right to edit that block */
   @Test
-  void theHidingOfAWindowTheUserCannotEditIsReadButLeftAlone() throws Exception {
+  void theHidingOfAWindowTheUserCannotEditIsReadButNotChanged() throws Exception {
     when(windowKindService.canEditSettings("searchField", "Untitled-1", USERNAME)).thenReturn(false);
     when(hiddenApplicationService.isHideAllowed("searchField", "Untitled-1")).thenReturn(false);
     ApplicationSettingsContext context = context("{\"spaceIds\":[6],\"allowHiding\":true}");
     assertEquals(false, plugin.read(context).get("allow_hiding"));
 
-    Map<String, String> preferences = applied(context, Map.of("allow_hiding", true));
-    assertEquals(true, SearchFieldSettings.parse(preferences.get("settings")).getAllowHiding());
+    Map<String, Object> settings = Map.of("allow_hiding", true);
+    assertThrows(IllegalAccessException.class, () -> plugin.apply(context, settings));
     verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
+    verify(applicationSettingsService, never()).updatePreferences(any(), any());
+  }
+
+  /** A reader who cannot view the block its name designates gets the settings' key */
+  @Test
+  void aReaderWhoCannotViewTheBlockGetsTheSettingsKey() {
+    when(hiddenApplicationService.canView("searchField", "Untitled-1", USERNAME)).thenReturn(false);
+    assertEquals(true, plugin.read(context("{\"spaceIds\":[6],\"allowHiding\":true}")).get("allow_hiding"));
+    verify(hiddenApplicationService, never()).isHideAllowed(any(), any());
   }
 
   @Test

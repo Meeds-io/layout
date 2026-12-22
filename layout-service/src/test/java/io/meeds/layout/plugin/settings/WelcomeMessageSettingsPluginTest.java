@@ -92,19 +92,30 @@ class WelcomeMessageSettingsPluginTest {
     lenient().when(localeConfigService.getDefaultLocaleConfig()).thenReturn(english);
     lenient().when(windowKindService.canEditPageWindowSettings(PAGE, USERNAME)).thenReturn(true);
     lenient().when(windowKindService.canEditSettings(TYPE, NAME, USERNAME)).thenReturn(true);
+    lenient().when(hiddenApplicationService.canView(TYPE, NAME, USERNAME)).thenReturn(true);
   }
 
-  /** Every reader gets the option the block applies; a window the user cannot edit keeps it unchanged */
+  /** A viewer gets the option the block applies, and changing it needs the right to edit that block */
   @Test
-  void theHidingOfAWindowTheUserCannotEditIsReadButLeftAlone() throws Exception {
+  void theHidingOfAWindowTheUserCannotEditIsReadButNotChanged() throws Exception {
     when(windowKindService.canEditSettings(TYPE, NAME, USERNAME)).thenReturn(false);
     when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
     ApplicationSettingsContext context = context("{\"allowHiding\":false}");
     assertEquals(true, plugin.read(context).get("allow_hiding"));
 
-    Map<String, String> preferences = applied(context, Map.of("allow_hiding", false));
-    assertEquals(false, WelcomeMessageSettings.parse(preferences.get("settings")).getAllowHiding());
+    Map<String, Object> settings = Map.of("allow_hiding", false);
+    assertThrows(IllegalAccessException.class, () -> plugin.apply(context, settings));
     verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
+    verify(applicationSettingsService, never()).updatePreferences(any(), any());
+  }
+
+  /** A reader who cannot view the block its name designates gets the settings' key */
+  @Test
+  void aReaderWhoCannotViewTheBlockGetsTheSettingsKey() {
+    when(hiddenApplicationService.canView(TYPE, NAME, USERNAME)).thenReturn(false);
+    lenient().when(hiddenApplicationService.isHideAllowed(TYPE, NAME)).thenReturn(true);
+    assertEquals(false, plugin.read(context("{\"allowHiding\":false}")).get("allow_hiding"));
+    verify(hiddenApplicationService, never()).isHideAllowed(any(), any());
   }
 
   @Test
