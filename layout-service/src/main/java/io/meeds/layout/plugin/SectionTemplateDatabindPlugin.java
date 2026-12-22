@@ -231,8 +231,8 @@ public class SectionTemplateDatabindPlugin implements DatabindPlugin {
    * global site, and read back from it with the preferences of its apps. That
    * page is shared: one section is stored at a time.
    *
-   * @param  section the section, never null, each of its background images in
-   *                   Base64
+   * @param  section the section, each of its background images in Base64;
+   *                   an archive with no content gives none
    * @return         the content a section template keeps for it
    */
   @Synchronized

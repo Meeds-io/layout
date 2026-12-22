@@ -130,7 +130,8 @@ public class DatabindUtils {
    * @param  layout a section, a page or a site layout
    * @return        whether it, or an element it holds, carries a background
    *                  image: its own, the one of its applications or the one
-   *                  of a text
+   *                  of a text. An exported or a shipped layout carries it
+   *                  in Base64, never as an address.
    */
   public static boolean hasBackgroundImage(LayoutModel layout) {
     if (layout == null) {
