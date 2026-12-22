@@ -111,6 +111,16 @@ public class ThemeAdministrationService {
 
   public static final String       NOTHING_TO_CHANGE    = "value is not accepted: nothing to change";
 
+  public static final String       BORDER_WITHOUT_COLOR = OPTIONS_NOT_ACCEPTED
+      + ": %s: a border size or shadow must be set with its color, appBorderColor";
+
+  public static final String       BACKGROUND_WITHOUT_IMAGE = OPTIONS_NOT_ACCEPTED
+      + ": %s: a background size, position, repeat or attachment must be set with a background image, "
+      + "which is uploaded in the Theme Edition (a gradient is not one)";
+
+  public static final String       STICKY_TOP_BAR_CONFIGURED = OPTIONS_NOT_ACCEPTED
+      + ": topBarSticky: the sticky top bar is set by the configuration and can't be turned off";
+
   public static final String       REMOVE_NOT_ACCEPTED  = "value is not accepted for remove";
 
   public static final String       UPLOAD_NOT_ACCEPTED  = "value is not accepted for %s: no complete upload of yours, "
@@ -167,6 +177,11 @@ public class ThemeAdministrationService {
 
   /** The values a drawer writes for a setting nobody set. */
   private static final Set<String> NEUTRAL_VALUES       = Set.of("unset", "no-repeat");
+
+  private static final String      APP_BORDER_COLOR     = "appBorderColor";
+
+  /** The border settings the Theme Edition saves only with a border color */
+  private static final Set<String> BORDER_COMPANIONS    = Set.of("appBorderSize", "appBoxShadow");
 
   /** The colors a drawer shows with their calculated value. */
   private static final Set<String> DISPLAYED_COLORS     = Set.of("primaryColor",
@@ -326,8 +341,13 @@ public class ThemeAdministrationService {
    * background, border, title and header background colours and a gradient
    * background image set the light version, and the dark one resolves as if only the light one
    * were set, unless it stores the option or the theme's own configuration
-   * sets a dark value for it, where it takes the value sent; and an option the drawer saves only with its group is
-   * stored alone.
+   * sets a dark value for it, where it takes the value sent. Three states the
+   * drawer cannot set are refused before anything is written: a border size
+   * or shadow left without a border color, whether the call sets them or
+   * removes the color; a background size, position, repeat or attachment
+   * other than unset or no-repeat without a background image file; and the
+   * sticky top bar turned off where the configuration turns it on. Any other
+   * value the drawer saves only with another one is stored alone.
    * The theme may also be renamed, the Default Theme excepted, and made the
    * theme in use.
    *
@@ -348,9 +368,12 @@ public class ThemeAdministrationService {
    * @throws ObjectNotFoundException  when no theme has this id
    * @throws IllegalArgumentException when an option is not one of the area
    *                                    or its value is refused, when an
-   *                                    option is both set and reset, when the
-   *                                    name is too long or already used, or
-   *                                    when nothing is asked
+   *                                    option is both set and reset, when a
+   *                                    value would be stored without the one
+   *                                    the Theme Edition saves it with, or a
+   *                                    configured sticky top bar turned off,
+   *                                    when the name is too long or already
+   *                                    used, or when nothing is asked
    * @throws IllegalStateException    when the theme could not be saved
    */
   public ThemeDescription updateTheme(Long themeId, // NOSONAR the tool's arguments
@@ -420,6 +443,7 @@ public class ThemeAdministrationService {
           }
         }
       }
+      checkTheDrawerCanSave(inputs, effectiveVersion, changes, resets);
       ThemePublication theme = new ThemePublication(id, null, newName, shared, light, dark, null);
       return new BrandingPublication(stateVersion,
                                      null,
@@ -704,6 +728,106 @@ public class ThemeAdministrationService {
   }
 
   /**
+   * Refuses, before anything is written, three states the Theme Edition
+   * cannot set (social's ThemeStylingMixin.js and BackgroundInput.vue), whose
+   * next Apply drops the border size and shadow, the size, position and
+   * repeat of the application, title and header backgrounds, and the sticky
+   * top bar turned off: a border size or shadow
+   * left without a border color
+   * in a version the call writes, whether the call sets them or removes the
+   * color; a background size, position, repeat or attachment other than a
+   * neutral value without a background image file in its version (a gradient
+   * is not one); and the sticky top bar turned off where the configuration
+   * turns it on, which the drawer never sends.
+   */
+  private static void checkTheDrawerCanSave(ThemeDrawerInputs inputs,
+                                            ThemeVersion version,
+                                            Map<String, String> changes,
+                                            Set<String> resets) {
+    ThemeSettings edited = inputs.edited();
+    List<ThemeVersion> written = Stream.of(ThemeVersion.LIGHT, ThemeVersion.DARK)
+                                       .filter(decided -> decided.isLight() ? version.isLight() : version.isDark())
+                                       .toList();
+    Set<String> borders = new HashSet<>(changes.keySet());
+    if (changes.containsKey(APP_BORDER_COLOR) || resets.contains(APP_BORDER_COLOR)) {
+      borders.addAll(BORDER_COMPANIONS);
+    }
+    borders.retainAll(BORDER_COMPANIONS);
+    for (String option : borders) {
+      for (ThemeVersion decided : storing(edited, written, option)) {
+        if (isMissing(valueIn(inputs, decided, APP_BORDER_COLOR))) {
+          throw new IllegalArgumentException(String.format(BORDER_WITHOUT_COLOR, option));
+        }
+      }
+    }
+    for (Map.Entry<String, String> change : changes.entrySet()) {
+      String option = change.getKey();
+      String value = change.getValue().trim();
+      List<ThemeVersion> storing = storing(edited, written, option);
+      if (ThemeVariables.TOP_BAR_STICKY.equals(option)
+          && !storing.isEmpty()
+          && "false".equalsIgnoreCase(value)
+          && Boolean.parseBoolean(StringUtils.trim(defaultOf(inputs, ThemeVersion.LIGHT, option)))) {
+        throw new IllegalArgumentException(STICKY_TOP_BAR_CONFIGURED);
+      }
+      String imageFile = backgroundImageFileOf(option);
+      if (imageFile != null && !NEUTRAL_VALUES.contains(value.toLowerCase(Locale.ROOT))) {
+        for (ThemeVersion decided : storing) {
+          if (isMissing(valueIn(inputs, decided, imageFile))) {
+            throw new IllegalArgumentException(String.format(BACKGROUND_WITHOUT_IMAGE, option));
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * @return the versions the call writes whose edited settings store the
+   *         option, in their own map or, for a shared option, in the shared one
+   */
+  private static List<ThemeVersion> storing(ThemeSettings edited, List<ThemeVersion> written, String option) {
+    boolean shared = ThemeVariables.isShared(option);
+    return written.stream()
+                  .filter(decided -> (shared ? edited.getShared() : mapOf(edited, decided)).containsKey(option))
+                  .toList();
+  }
+
+  /**
+   * @return the background image file key an image option goes with, null
+   *         for an option that goes with none
+   */
+  private static String backgroundImageFileOf(String option) {
+    return Stream.of("BackgroundSize", "BackgroundPosition", "BackgroundRepeat", "BackgroundAttachment")
+                 .filter(option::endsWith)
+                 .findFirst()
+                 .map(suffix -> option.substring(0, option.length() - suffix.length()) + ThemeOptions.BACKGROUND_IMAGE_SUFFIX
+                     + ThemeVariables.FILE_SUFFIX)
+                 .orElse(null);
+  }
+
+  /**
+   * The value a version resolves for an option once the call is applied, as
+   * the drawer reads it: the version's value, the light one's for the dark
+   * version, else the configured value, else the platform default.
+   */
+  private static String valueIn(ThemeDrawerInputs inputs, ThemeVersion version, String option) {
+    ThemeSettings edited = inputs.edited();
+    return Stream.of(edited.getShared().get(option),
+                     mapOf(edited, version).get(option),
+                     edited.getLight().get(option),
+                     defaultOf(inputs, version, option),
+                     inputs.configured().getLight().get(option))
+                 .filter(value -> !isMissing(value))
+                 .findFirst()
+                 .orElse(null);
+  }
+
+  private static boolean isMissing(String value) {
+    return StringUtils.isBlank(value) || NEVER_STORED.contains(value.trim().toLowerCase(Locale.ROOT))
+           || "unset".equalsIgnoreCase(value.trim());
+  }
+
+  /**
    * The value the drawer of a version starts from for an option the map does
    * not store: the value the theme service calculates, the rest of the call
    * applied, for a color the drawer shows calculated (in the dark version, and
@@ -924,6 +1048,10 @@ public class ThemeAdministrationService {
     LOG.debug("Theme change refused to {}", username, e);
     if (ThemeService.DEFAULT_THEME_RENAME_MESSAGE.equals(code)) {
       throw new IllegalAccessException(DEFAULT_THEME_RENAME);
+    }
+    if (code.startsWith(OPTIONS_NOT_ACCEPTED + ": ")) {
+      // a refusal of this service's own, already worded for the agent
+      return new IllegalArgumentException(code);
     }
     String message = switch (code) {
       case ThemeService.NAME_ALREADY_EXISTS_MESSAGE -> NAME_ALREADY_USED;
