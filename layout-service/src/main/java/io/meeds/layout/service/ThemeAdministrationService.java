@@ -344,8 +344,10 @@ public class ThemeAdministrationService {
    * sets a dark value for it, where it takes the value sent. Three states the
    * drawer cannot set are refused before anything is written: a border size
    * or shadow left without a border color, whether the call sets them or
-   * removes the color; a background size, position, repeat or attachment
-   * other than unset or no-repeat without a background image file; and the
+   * removes the color, which the dark version reads when it has none; a
+   * background size, position, repeat or attachment other than unset or
+   * no-repeat without a background image file, which the dark version reads
+   * from the light one when it has none; and the
    * sticky top bar turned off where the configuration turns it on. Any other
    * value the drawer saves only with another one is stored alone.
    * The theme may also be renamed, the Default Theme excepted, and made the
@@ -733,11 +735,12 @@ public class ThemeAdministrationService {
    * next Apply drops the border size and shadow, the size, position and
    * repeat of the application, title and header backgrounds, and the sticky
    * top bar turned off: a border size or shadow
-   * left without a border color
-   * in a version the call writes, whether the call sets them or removes the
-   * color; a background size, position, repeat or attachment other than a
-   * neutral value without a background image file in its version (a gradient
-   * is not one); and the sticky top bar turned off where the configuration
+   * left without a border color, whether the call sets them in a version it
+   * writes or removes the color, which the dark version reads when it has none
+   * of its own; a background size, position, repeat or attachment other than a
+   * neutral value without a background image file in its version, the dark
+   * version reading the light one's when it has none (a gradient is not one);
+   * and the sticky top bar turned off where the configuration
    * turns it on, which the drawer never sends.
    */
   private static void checkTheDrawerCanSave(ThemeDrawerInputs inputs,
@@ -748,13 +751,14 @@ public class ThemeAdministrationService {
     List<ThemeVersion> written = Stream.of(ThemeVersion.LIGHT, ThemeVersion.DARK)
                                        .filter(decided -> decided.isLight() ? version.isLight() : version.isDark())
                                        .toList();
-    Set<String> borders = new HashSet<>(changes.keySet());
-    if (changes.containsKey(APP_BORDER_COLOR) || resets.contains(APP_BORDER_COLOR)) {
-      borders.addAll(BORDER_COMPANIONS);
-    }
-    borders.retainAll(BORDER_COMPANIONS);
-    for (String option : borders) {
-      for (ThemeVersion decided : storing(edited, written, option)) {
+    boolean colorChanged = changes.containsKey(APP_BORDER_COLOR) || resets.contains(APP_BORDER_COLOR);
+    // the dark version reads the light color when it has none of its own
+    List<ThemeVersion> reached = colorChanged && version.isLight() ? List.of(ThemeVersion.LIGHT, ThemeVersion.DARK) : written;
+    for (String option : BORDER_COMPANIONS) {
+      if (!colorChanged && !changes.containsKey(option)) {
+        continue;
+      }
+      for (ThemeVersion decided : storing(edited, reached, option)) {
         if (isMissing(valueIn(inputs, decided, APP_BORDER_COLOR))) {
           throw new IllegalArgumentException(String.format(BORDER_WITHOUT_COLOR, option));
         }
@@ -807,19 +811,29 @@ public class ThemeAdministrationService {
 
   /**
    * The value a version resolves for an option once the call is applied, as
-   * the drawer reads it: the version's value, the light one's for the dark
-   * version, else the configured value, else the platform default.
+   * the drawer merges it: for the dark version its stored then configured
+   * value, then for both versions the light stored then configured value,
+   * the shared stored then configured value, else the platform default. The
+   * first of these that holds the option decides, a blank value included.
+   *
+   * @return the value, null when it is missing
    */
   private static String valueIn(ThemeDrawerInputs inputs, ThemeVersion version, String option) {
     ThemeSettings edited = inputs.edited();
-    return Stream.of(edited.getShared().get(option),
-                     mapOf(edited, version).get(option),
-                     edited.getLight().get(option),
-                     defaultOf(inputs, version, option),
-                     inputs.configured().getLight().get(option))
-                 .filter(value -> !isMissing(value))
-                 .findFirst()
-                 .orElse(null);
+    ThemeSettings configured = inputs.configured();
+    Stream<Map<String, String>> layers = Stream.of(edited.getLight(),
+                                                   configured.getLight(),
+                                                   edited.getShared(),
+                                                   configured.getShared(),
+                                                   inputs.defaults());
+    if (version.isDark()) {
+      layers = Stream.concat(Stream.of(edited.getDark(), configured.getDark()), layers);
+    }
+    String value = layers.filter(layer -> layer != null && layer.containsKey(option))
+                         .map(layer -> layer.get(option))
+                         .findFirst()
+                         .orElse(null);
+    return isMissing(value) ? null : value;
   }
 
   private static boolean isMissing(String value) {

@@ -1092,6 +1092,89 @@ public class ThemeAdministrationServiceTest {
   }
 
   @Test
+  public void removingTheLightBorderColorADarkShadowReadsIsRefusedBeforeAnyWrite() throws Exception {
+    night.getSettings().getLight().put("appBorderColor", "#cccccc");
+    night.getSettings().getDark().put("appBoxShadow", "0px 2px 4px #00000033");
+
+    IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+                                                    () -> service.updateTheme(2L,
+                                                                              ThemePart.PAGE_AND_APPS,
+                                                                              ThemeVersion.LIGHT,
+                                                                              null,
+                                                                              List.of("appBorderColor"),
+                                                                              null,
+                                                                              false,
+                                                                              USER));
+    assertEquals(String.format(ThemeAdministrationService.BORDER_WITHOUT_COLOR, "appBoxShadow"), refusal.getMessage());
+    verify(themeService, never()).publish(any(), any());
+  }
+
+  @Test
+  public void aBlankConfiguredLightBorderColorHidesTheDefaultOneFromTheDarkVersion() throws Exception {
+    Map<String, String> defaults = DECLARED.stream().collect(Collectors.toMap(Function.identity(), key -> ""));
+    defaults.put("appBorderColor", "#cccccc");
+    when(brandingService.getDefaultThemeStyle()).thenReturn(defaults);
+    when(themeService.getConfiguredSettings(night)).thenReturn(new ThemeSettings(new HashMap<>(),
+                                                                                 new HashMap<>(Map.of("appBorderColor", "")),
+                                                                                 new HashMap<>()));
+
+    IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+                                                    () -> service.updateTheme(2L,
+                                                                              ThemePart.PAGE_AND_APPS,
+                                                                              ThemeVersion.DARK,
+                                                                              Map.of("appBoxShadow", "0px 2px 4px #00000033"),
+                                                                              null,
+                                                                              null,
+                                                                              false,
+                                                                              USER));
+    assertEquals(String.format(ThemeAdministrationService.BORDER_WITHOUT_COLOR, "appBoxShadow"), refusal.getMessage());
+  }
+
+  @Test
+  public void aConfiguredBorderColorOrImageFileIsTheOneTheCheckReads() throws Exception {
+    when(themeService.getConfiguredSettings(night)).thenReturn(new ThemeSettings(new HashMap<>(),
+                                                                                 new HashMap<>(Map.of("appBorderColor",
+                                                                                                      "#cccccc",
+                                                                                                      "sideBarBackgroundImageFile",
+                                                                                                      "43")),
+                                                                                 new HashMap<>()));
+
+    BrandingPublication border = update(ThemePart.PAGE_AND_APPS, ThemeVersion.LIGHT, Map.of("appBorderSize", "2px"), null);
+    assertEquals("2px", border.getThemes().get(0).getShared().get("appBorderSize"));
+
+    clearInvocations(themeService);
+    BrandingPublication size = update(ThemePart.SIDEBARS, ThemeVersion.LIGHT, Map.of("sideBarBackgroundSize", "cover"), null);
+    assertEquals("cover", size.getThemes().get(0).getLight().get("sideBarBackgroundSize"));
+  }
+
+  @Test
+  public void aBackgroundSizeWithoutAnImageFileIsRefusedInTheDarkVersionAndWithBoth() throws Exception {
+    for (ThemeVersion version : List.of(ThemeVersion.DARK, ThemeVersion.BOTH)) {
+      IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+                                                      () -> service.updateTheme(2L,
+                                                                                ThemePart.SIDEBARS,
+                                                                                version,
+                                                                                Map.of("sideBarBackgroundSize", "cover"),
+                                                                                null,
+                                                                                null,
+                                                                                false,
+                                                                                USER));
+      assertEquals(String.format(ThemeAdministrationService.BACKGROUND_WITHOUT_IMAGE, "sideBarBackgroundSize"), refusal.getMessage());
+    }
+    verify(themeService, never()).publish(any(), any());
+  }
+
+  @Test
+  public void aBackgroundSizeSetWithBothIsAcceptedOnALightImageFileAndStoredInTheLightVersionOnly() throws Exception {
+    night.getSettings().getLight().put("sideBarBackgroundImageFile", "42");
+
+    BrandingPublication publication = update(ThemePart.SIDEBARS, ThemeVersion.BOTH, Map.of("sideBarBackgroundSize", "cover"), null);
+
+    assertEquals("cover", publication.getThemes().get(0).getLight().get("sideBarBackgroundSize"));
+    assertFalse(publication.getThemes().get(0).getDark().containsKey("sideBarBackgroundSize"));
+  }
+
+  @Test
   public void aBackgroundSizePositionRepeatOrAttachmentWithoutAnImageFileIsRefusedBeforeAnyWrite() throws Exception {
     List<Map.Entry<ThemePart, Map<String, String>>> calls =
                                                           List.of(Map.entry(ThemePart.SIDEBARS,
