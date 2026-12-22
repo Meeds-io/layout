@@ -102,7 +102,7 @@ public class WelcomeMessageSettingsPlugin extends JsonPreferenceSettingsPlugin<W
   public Map<String, Object> getSettingsSchema() {
     Map<String, Object> properties = new LinkedHashMap<>();
     properties.put(ALLOW_HIDING,
-                   booleanSchema("Lets each user hide the message for themselves; false shows it again to those who hid it"));
+                   booleanSchema("Lets each user hide the message for themselves. Applies to the published block at once, even from a draft; false clears every user's choice to hide it, which neither publish_layout nor discard_layout_draft brings back"));
     properties.put(DESKTOP, deviceSchema("What the message shows on a desktop, an option omitted keeping its value", false));
     properties.put(MOBILE, deviceSchema("What the message shows on a mobile, an option omitted keeping its value", true));
     return objectSchema(properties, null);

@@ -114,7 +114,7 @@ public class SearchFieldSettingsPlugin extends JsonPreferenceSettingsPlugin<Sear
                                           + " platform's default language; {} restores the one that follows the filters"));
     properties.put(SHOW_FILTER_ICON, booleanSchema("Shows the filter icon in the field"));
     properties.put(ALLOW_HIDING,
-                   booleanSchema("Lets each user hide the search for themselves; false shows it again to those who hid it"));
+                   booleanSchema("Lets each user hide the search for themselves. Applies to the published block at once, even from a draft; false clears every user's choice to hide it, which neither publish_layout nor discard_layout_draft brings back"));
     return objectSchema(properties, null);
   }
 
