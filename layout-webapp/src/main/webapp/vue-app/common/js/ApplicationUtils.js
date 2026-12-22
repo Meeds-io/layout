@@ -257,26 +257,50 @@ function hasTransparentColor(colors, sticky) {
 // margin or radius values is an inset layer (getBackgroundLayerStyle) painted over the banner element, which keeps the
 // Branding Topbar colours of the skin: those are the ones that can let the page through.
 function getTopBannerColors(topBanner) {
+  const colors = topBanner && parseSectionColors(topBanner.backgroundColor);
   if (!topBanner || parseBackgroundLayerValues(topBanner.cssClass)) {
     return null;
-  } else if (topBanner.backgroundColor) {
-    if (topBanner.backgroundEffect) {
-      const color = getTopBannerGradientColor(topBanner) || getThemeColor('--allPagesTopBarBackgroundColor');
-      return [color, color];
-    }
-    const [color, scrollColor] = topBanner.backgroundColor.split('@');
-    return [color, scrollColor || color];
-  } else if (topBanner.backgroundEffect || topBanner.backgroundImage) {
+  } else if (topBanner.backgroundColor && topBanner.backgroundEffect) {
+    const color = getTopBannerGradientColor(topBanner) || getThemeColor('--allPagesTopBarBackgroundColor');
+    return [color, color];
+  } else if (colors) {
+    // with no colour of its own at rest, the skin paints the Branding Topbar colour at rest
+    return [colors.color || getThemeColor('--allPagesTopBarBackgroundColor'), colors.scrollColor];
+  } else if (!topBanner.backgroundColor && (topBanner.backgroundEffect || topBanner.backgroundImage)) {
+    // as getStyle: a stored colour with no half set ('null@null') paints no colour of its own, and only an absent one
+    // paints the banner transparent, under its image or with a gradient, which the Topbar does not paint
     return ['transparent'];
   }
   return null;
+}
+
+/**
+ * The background colours a stored container colour paints, for the background renderers and the transparent Topbar
+ * check: '<colour>', or '<colour at rest>@<colour on scroll>' for a section that keeps a colour of its own once fixed
+ * on scroll. Each half is read on its own, a half that is null, empty or the text 'null' (an earlier background input
+ * could store one) being unset:
+ * - an unset colour at rest is no background colour at rest ('null@#123456': none at rest, '#123456' on scroll);
+ * - an unset colour on scroll is the colour at rest ('#123456@null': '#123456' at rest and on scroll);
+ * - both unset is no background colour of its own ('null@null');
+ * - both set are painted as stored ('#123456@#ABCDEF').
+ *
+ * @param {string} value the stored backgroundColor
+ * @returns {{color: ?string, scrollColor: string}|null} the background colours at rest (null when unset) and on
+ *   scroll, null when the container has no background colour of its own
+ */
+function parseSectionColors(value) {
+  const [color, scrollColor] = `${value ?? ''}`.split('@').map(half => {
+    const trimmed = half?.trim();
+    return trimmed && trimmed !== 'null' ? trimmed : null;
+  });
+  return color || scrollColor ? {color, scrollColor: scrollColor || color} : null;
 }
 
 // The Topbar background offers no gradient option. A stored gradient is ignored, never rewritten: its first colour is
 // shown, otherwise the Topbar colour (its colour at rest, when an On Scroll one is stored with it), null when neither
 // is usable (the platform Topbar colour is shown then)
 function getTopBannerGradientColor(topBanner) {
-  const color = topBanner.backgroundColor?.split?.('@')?.[0];
+  const color = parseSectionColors(topBanner.backgroundColor)?.color;
   return firstGradientColor(topBanner.backgroundEffect)
     || (color && !isTransparentColor(color) && color)
     || null;
@@ -658,15 +682,14 @@ export function getStyle(container, options) {
       } else if (options.isApplicationBackground) {
         style['--appBackgroundColor'] = container.backgroundColor;
       } else if (options.sectionStyle) {
-        if (container.backgroundColor?.includes?.('@')) {
-          const colors = container.backgroundColor.split('@');
-          style['background-color'] = colors[0];
-          style['--sectionBackgroundColorScroll'] = colors[1];
-        } else {
-          style['background-color'] = container.backgroundColor;
+        const colors = parseSectionColors(container.backgroundColor);
+        if (colors) {
+          if (colors.color) {
+            style['background-color'] = colors.color;
+          }
           // Colour kept once the section is fixed on scroll: the section's own, whether it is fixed by its
           // own option or by the platform-wide Topbar default (body.topbar-sticky); a no-op when nothing is sticky
-          style['--sectionBackgroundColorScroll'] = container.backgroundColor;
+          style['--sectionBackgroundColorScroll'] = colors.scrollColor;
         }
         if (isTopBanner(container) && container.backgroundEffect) {
           const fallbackColor = getTopBannerGradientColor(container) || 'var(--allPagesTopBarBackgroundColor)';
@@ -1007,8 +1030,9 @@ export function getBackgroundLayerStyle(container, options) {
     'z-index': -1,
     'pointer-events': 'none',
   };
-  if (container.backgroundColor) {
-    style['background-color'] = container.backgroundColor.includes?.('@') ? container.backgroundColor.split('@')[0] : container.backgroundColor;
+  const color = parseSectionColors(container.backgroundColor)?.color;
+  if (color) {
+    style['background-color'] = color;
   } else if (container.backgroundEffect || container.backgroundImage) {
     style['background-color'] = 'transparent';
   }
