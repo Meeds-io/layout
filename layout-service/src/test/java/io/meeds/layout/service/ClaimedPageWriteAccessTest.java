@@ -98,6 +98,9 @@ class ClaimedPageWriteAccessTest {
   private PortletInstanceService  portletInstanceService;
 
   @MockitoBean
+  private PortletService          portletService;
+
+  @MockitoBean
   private ListenerService         listenerService;
 
   @MockitoBean
