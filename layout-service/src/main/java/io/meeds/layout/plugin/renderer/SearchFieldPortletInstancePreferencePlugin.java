@@ -59,7 +59,7 @@ public class SearchFieldPortletInstancePreferencePlugin extends SettingNamePortl
       changed = true;
     }
     // A template or a page copy may be read by people outside the selected spaces; a duplicated section or site keeps them,
-    // as People list keeps its groups (PO, 2026-12-22)
+    // as People list keeps its groups
     if (!copy && !settings.getSpaceIds().isEmpty()) {
       settings.setSpaceIds(List.of());
       changed = true;

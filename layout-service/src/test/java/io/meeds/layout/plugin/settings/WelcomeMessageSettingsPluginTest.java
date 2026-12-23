@@ -117,6 +117,48 @@ class WelcomeMessageSettingsPluginTest {
     verify(applicationSettingsService, never()).updatePreferences(any(), any());
   }
 
+  /** The tools check a whole call before its first write: the validation refuses the window too */
+  @Test
+  void aCallIsRefusedAtTheValidationOfAWindowWhoseHidingTheUserCannotChange() throws Exception {
+    when(windowKindService.canEditSettings(TYPE, "Untitled-2", USERNAME)).thenReturn(false);
+    ApplicationSettingsService service = new ApplicationSettingsService();
+    service.addPlugin(plugin);
+    ApplicationSettingsContext editable = context("{\"allowHiding\":false}");
+    ApplicationSettingsContext notEditable = context("{\"allowHiding\":false}");
+    notEditable.setPreferences(Map.of("settings", "{\"allowHiding\":false}", "name", "Untitled-2"));
+    editable.setContentId("social/WelcomeMessage");
+    notEditable.setContentId("social/WelcomeMessage");
+    Map<String, Object> settings = Map.of("allow_hiding", true);
+
+    service.validate(List.of(editable), List.of(settings), List.of("1"));
+    assertThrows(IllegalAccessException.class,
+                 () -> service.validate(List.of(editable, notEditable), List.of(settings, settings), List.of("1", "2")));
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean(), any());
+    verify(applicationSettingsService, never()).updatePreferences(any(), any());
+  }
+
+  /** A window not displayed yet has no name: the tools read the option its settings carry */
+  @Test
+  void aWindowWithNoNameIsReadWithTheHidingOfItsSettings() {
+    ApplicationSettingsContext context = context(null);
+    context.setPreferences(Map.of("settings", "{\"allowHiding\":true}"));
+    assertEquals(true, plugin.read(context).get("allow_hiding"));
+    verifyNoInteractions(hiddenApplicationService);
+  }
+
+  /** A draft's window keeps the name of the window it copies, so its change applies by that name */
+  @Test
+  void changingTheHidingOnADraftAppliesItByTheWindowName() throws Exception {
+    String draftPage = "draft::portal_classic_draft_mary::home";
+    when(windowKindService.canEditPageWindowSettings(draftPage, USERNAME)).thenReturn(true);
+    ApplicationSettingsContext draft = context("{\"allowHiding\":false}");
+    draft.setPageReference(draftPage);
+
+    Map<String, String> preferences = applied(draft, Map.of("allow_hiding", true));
+    verify(hiddenApplicationService).setHideAllowed(eq(TYPE), eq(NAME), eq(true), any());
+    assertEquals(true, WelcomeMessageSettings.parse(preferences.get("settings")).getAllowHiding());
+  }
+
   /** A reader who cannot view the block its name designates gets the settings' key */
   @Test
   void aReaderWhoCannotViewTheBlockGetsTheSettingsKey() {

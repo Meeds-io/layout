@@ -119,7 +119,8 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
   public void validate(ApplicationSettingsContext context, Map<String, Object> settings) throws IllegalAccessException,
                                                                                          ObjectNotFoundException {
     checkEditor(context);
-    merge(getStored(context), settings, context.getUsername());
+    T stored = getStored(context);
+    checkHidingChange(context, stored, merge(stored, settings, context.getUsername()));
   }
 
   @Override
@@ -131,12 +132,9 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
     if (changed.equals(stored)) {
       return;
     }
+    checkHidingChange(context, stored, changed);
     String name = getEditableName(context);
     boolean hidingChanged = isHidingAllowed(changed) != isHidingAllowed(stored);
-    if (hidingChanged && name == null && StringUtils.isNotBlank(context.getPreferences().get(NAME_PREFERENCE))) {
-      // The block applies the hiding service's option only: its JSON key alone would report a change it does not make
-      throw new IllegalAccessException(ApplicationSettingsService.APPLICATION_NOT_ALLOWED);
-    }
     // The settings carry Allow hiding to a copy of the window, which takes it at its first display
     Map<String, String> preferences = Map.of(SETTINGS_PREFERENCE, JsonUtils.toJsonString(changed));
     if (hidingChanged && name != null) {
@@ -144,6 +142,18 @@ public abstract class JsonPreferenceSettingsPlugin<T> implements ApplicationSett
       setHidingAllowed(name, isHidingAllowed(changed), () -> applicationSettingsService.updatePreferences(context, preferences));
     } else {
       applicationSettingsService.updatePreferences(context, preferences);
+    }
+  }
+
+  /**
+   * Refuses an Allow hiding change on a named window the user cannot edit, at
+   * the validation too, so that no window of a call is written before it
+   */
+  private void checkHidingChange(ApplicationSettingsContext context, T stored, T changed) throws IllegalAccessException {
+    if (isHidingAllowed(changed) != isHidingAllowed(stored) && getEditableName(context) == null
+        && StringUtils.isNotBlank(context.getPreferences().get(NAME_PREFERENCE))) {
+      // The block applies the hiding service's option only: its JSON key alone would report a change it does not make
+      throw new IllegalAccessException(ApplicationSettingsService.APPLICATION_NOT_ALLOWED);
     }
   }
 
