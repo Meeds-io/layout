@@ -52,13 +52,16 @@ import org.exoplatform.social.attachment.model.UploadedAttachmentDetail;
 import org.exoplatform.upload.UploadResource;
 
 import io.meeds.common.ContainerTransactional;
+import io.meeds.layout.model.LayoutModel;
 import io.meeds.layout.model.SectionTemplate;
 import io.meeds.layout.model.SectionTemplateDescriptor;
 import io.meeds.layout.model.SectionTemplateDescriptorList;
+import io.meeds.layout.plugin.SectionTemplateDatabindPlugin;
 import io.meeds.layout.plugin.attachment.SectionTemplateAttachmentPlugin;
 import io.meeds.layout.plugin.translation.SectionTemplateTranslationPlugin;
 import io.meeds.layout.service.LayoutAclService;
 import io.meeds.layout.service.SectionTemplateService;
+import io.meeds.layout.util.DatabindUtils;
 import io.meeds.layout.util.JsonUtils;
 
 import jakarta.annotation.PostConstruct;
@@ -92,6 +95,9 @@ public class SectionTemplateImportService {
 
   @Autowired
   private SectionTemplateService          sectionTemplateService;
+
+  @Autowired
+  private SectionTemplateDatabindPlugin   sectionTemplateDatabindPlugin;
 
   @Autowired
   private SettingService                  settingService;
@@ -216,6 +222,19 @@ public class SectionTemplateImportService {
     }
   }
 
+  /**
+   * A shipped section template is stored as it is written, unless it embeds a
+   * background image: the image then has to become a file, and the section is
+   * stored as an imported section template is.
+   *
+   * @param  content the content of a shipped section template
+   * @return         the content to store
+   */
+  protected String toStoredContent(String content) {
+    LayoutModel section = JsonUtils.fromJsonString(content, LayoutModel.class);
+    return DatabindUtils.hasBackgroundImage(section) ? sectionTemplateDatabindPlugin.storeSectionContent(section) : content;
+  }
+
   protected void saveNames(SectionTemplateDescriptor d, SectionTemplate sectionTemplate) {
     layoutTranslationService.saveTranslationLabels(SectionTemplateTranslationPlugin.OBJECT_TYPE,
                                                    sectionTemplate.getId(),
@@ -242,7 +261,7 @@ public class SectionTemplateImportService {
     if (isNew) {
       sectionTemplate = new SectionTemplate();
     }
-    sectionTemplate.setContent(d.getContent());
+    sectionTemplate.setContent(toStoredContent(d.getContent()));
     sectionTemplate.setCategory(d.getCategory());
     sectionTemplate.setSystem(d.isSystem());
     sectionTemplate.setDisabled(d.isDisabled());
