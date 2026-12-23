@@ -29,6 +29,7 @@ import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.portal.config.model.Page;
 import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.SiteKey;
+import org.exoplatform.portal.mop.Visibility;
 import org.exoplatform.portal.mop.navigation.NodeContext;
 import org.exoplatform.portal.mop.navigation.NodeData;
 import org.exoplatform.portal.mop.navigation.NodeState;
@@ -58,6 +59,10 @@ public class LayoutDraftService {
   public static final String NO_DRAFT_MESSAGE       = "User %s has no draft of site %s";
 
   public static final String NO_PAGE_DRAFT_MESSAGE  = "User %s has no draft of page %s";
+
+  public static final String NO_LIVE_PAGE_MESSAGE   = "Navigation node %s has no page";
+
+  public static final String DRAFT_REFUSED_MESSAGE  = "User %s may not handle the drafts of page %s";
 
   @Autowired
   private CoeditingService   coeditingService;
@@ -273,6 +278,85 @@ public class LayoutDraftService {
   }
 
   /**
+   * Makes a user a fresh draft of a live node's page, for a caller that is
+   * not that user: a module that owns a site's pages calls it under the
+   * identity its page rights admit, where its users may neither clone the
+   * live page nor add a node to the site. The caller's rights are the ones
+   * checked, before any write: to write the live page and to edit the site's
+   * navigation. The draft is the one the editor makes for that user: the
+   * same node and page names, the same clone of the page as stored, with no
+   * access permission of its own, and the user's co-editing revision on the
+   * live node naming it, so the editor resumes it and
+   * {@link #getDraftPageKey(long, String)} answers it. The draft that user
+   * already holds of that page is deleted first, never written over. A call
+   * that fails midway may leave the new draft's page or node behind, which
+   * {@link #deleteDraftPageOf(PageKey, long, String, String)} removes.
+   *
+   * @param  liveNodeId              the navigation node of the live page
+   * @param  ownerUsername           the user the draft is made for
+   * @param  username                the caller whose rights are checked
+   * @return                         the draft node, whose state names the
+   *                                 draft page
+   * @throws ObjectNotFoundException when the live node or its page does not
+   *                                   exist
+   * @throws IllegalAccessException  when the caller may not write the live
+   *                                   page or edit the site's navigation
+   */
+  public NodeData createDraftPageFor(long liveNodeId, String ownerUsername, String username) throws ObjectNotFoundException,
+                                                                                             IllegalAccessException {
+    NodeData liveNode = navigationService.getNodeById(liveNodeId);
+    PageKey livePageKey = liveNode == null || liveNode.getState() == null ? null : liveNode.getState().getPageRef();
+    if (livePageKey == null || layoutService.getPage(livePageKey) == null) {
+      throw new ObjectNotFoundException(String.format(NO_LIVE_PAGE_MESSAGE, liveNodeId));
+    } else if (!aclService.canEditPage(livePageKey, username) || !aclService.canEditNavigation(liveNode.getSiteKey(), username)) {
+      throw new IllegalAccessException(String.format(DRAFT_REFUSED_MESSAGE, username, livePageKey.format()));
+    }
+    deleteDraftPage(liveNode, liveNodeId, livePageKey, ownerUsername);
+    NodeData draftNode = navigationLayoutService.createDraftNode(liveNodeId, ownerUsername, username);
+    coeditingService.setRevision(ownerUsername, navigationKey(liveNodeId), draftNode.getId());
+    return draftNode;
+  }
+
+  /**
+   * Deletes the draft a user holds of a page, for a caller whose rights are
+   * the ones checked, before any write: to edit the site's navigation and,
+   * while the page drafted exists, to write it. The user's co-editing
+   * revision on the live node goes first, when it names the draft node, then
+   * the draft node, then the draft page. The draft is found by the names the
+   * platform gives it, the node named for this user and this live node that
+   * points at the page named for this user and this page: never by the
+   * revision, which the user writes, nor by a node's page reference alone,
+   * which the site's editors point where they choose. A node of that name
+   * pointing at another page is left, with that page; so is a revision
+   * naming another node. Deleting a draft that does not exist changes
+   * nothing.
+   *
+   * @param  livePageKey             the page drafted, which the live node may
+   *                                   no longer point at and which may no
+   *                                   longer exist
+   * @param  liveNodeId              the navigation node the draft was made
+   *                                   from
+   * @param  ownerUsername           the user the draft was made for
+   * @param  username                the caller whose rights are checked
+   * @throws ObjectNotFoundException when the live node does not exist
+   * @throws IllegalAccessException  when the caller may not edit the site's
+   *                                   navigation or write the page drafted
+   */
+  public void deleteDraftPageOf(PageKey livePageKey,
+                                long liveNodeId,
+                                String ownerUsername,
+                                String username) throws ObjectNotFoundException, IllegalAccessException {
+    NodeData liveNode = navigationService.getNodeById(liveNodeId);
+    if (liveNode == null) {
+      throw new ObjectNotFoundException(String.format(NO_LIVE_PAGE_MESSAGE, liveNodeId));
+    } else if (!aclService.canEditNavigation(liveNode.getSiteKey(), username)
+               || (layoutService.getPage(livePageKey) != null && !aclService.canEditPage(livePageKey, username))) {
+      throw new IllegalAccessException(String.format(DRAFT_REFUSED_MESSAGE, username, livePageKey.format()));
+    }
+    deleteDraftPage(liveNode, liveNodeId, livePageKey, ownerUsername);
+  }
+
+  /**
    * @param  pageKey  a page
    * @param  username the user whose draft is looked up
    * @return the id of the navigation node of the page's own site the tools
@@ -334,6 +418,46 @@ public class LayoutDraftService {
     }
     for (int i = 0; i < node.getNodeCount(); i++) {
       collectNodesByPage(node.get(i), pageKey, nodeIds);
+    }
+  }
+
+  private void deleteDraftPage(NodeData liveNode, long liveNodeId, PageKey livePageKey, String ownerUsername) {
+    PageKey draftPageKey = draftPageKey(livePageKey, ownerUsername);
+    List<String> draftNodeIds = new ArrayList<>();
+    collectDraftNodes(navigationService.loadNode(liveNode.getSiteKey()),
+                      draftNodeName(liveNode.getName(), ownerUsername),
+                      draftPageKey,
+                      draftNodeIds);
+    if (draftNodeIds.contains(getRevision(ownerUsername, NAVIGATION_OBJECT_TYPE, String.valueOf(liveNodeId)))) {
+      coeditingService.removeRevision(ownerUsername, navigationKey(liveNodeId));
+    }
+    draftNodeIds.forEach(draftNodeId -> navigationLayoutService.deleteNode(Long.parseLong(draftNodeId)));
+    if (layoutService.getPage(draftPageKey) != null) {
+      layoutService.remove(draftPageKey);
+    }
+  }
+
+  /**
+   * Collects the draft nodes of the given name that point at the given draft
+   * page: a draft is stored with the visibility {@link Visibility#DRAFT}, and
+   * a regular node that happens to carry the name is not one.
+   */
+  private void collectDraftNodes(NodeContext<NodeContext<Object>> node,
+                                 String draftNodeName,
+                                 PageKey draftPageKey,
+                                 List<String> draftNodeIds) {
+    if (node == null) {
+      return;
+    }
+    NodeState state = node.getState();
+    if (state != null
+        && state.getVisibility() == Visibility.DRAFT
+        && StringUtils.equals(node.getName(), draftNodeName)
+        && draftPageKey.equals(state.getPageRef())) {
+      draftNodeIds.add(node.getId());
+    }
+    for (int i = 0; i < node.getNodeCount(); i++) {
+      collectDraftNodes(node.get(i), draftNodeName, draftPageKey, draftNodeIds);
     }
   }
 

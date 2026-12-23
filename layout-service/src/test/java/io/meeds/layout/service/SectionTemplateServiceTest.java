@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
@@ -54,6 +55,7 @@ import org.exoplatform.services.resources.LocaleConfig;
 import org.exoplatform.services.resources.LocaleConfigService;
 import org.exoplatform.social.attachment.AttachmentService;
 
+import io.meeds.layout.model.PortletInstance;
 import io.meeds.layout.model.SectionTemplate;
 import io.meeds.layout.model.SectionTemplateDetail;
 import io.meeds.layout.plugin.attachment.SectionTemplateAttachmentPlugin;
@@ -102,6 +104,9 @@ public class SectionTemplateServiceTest {
   @MockitoBean
   private ListenerService              listenerService;
 
+  @MockitoBean
+  private PortletInstanceService       portletInstanceService;
+
   @Mock
   private SectionTemplate              sectionTemplate;
 
@@ -127,6 +132,48 @@ public class SectionTemplateServiceTest {
     assertEquals(1, sectionTemplates.size());
     assertEquals(sectionTemplate.getId(), sectionTemplates.get(0).getId());
     assertEquals(sectionTemplate.getContent(), sectionTemplates.get(0).getContent());
+  }
+
+  /**
+   * In a newsletter, a section template is offered when each of its windows is an
+   * application offered for newsletters that the user may add and that is enabled:
+   * a template with no window is; one holding another application, or whose content
+   * can't be read, is not. Elsewhere every template is offered, no instance read.
+   */
+  @Test
+  public void getSectionTemplatesForANewsletterOfferOnlyTheTemplatesOfItsApplications() {
+    SectionTemplate blank = new SectionTemplate(1L, "blank", section(), true, false);
+    SectionTemplate image = new SectionTemplate(2L, "default", section("content/Image"), true, false);
+    SectionTemplate imageAndList = new SectionTemplate(3L, "custom", section("content/Image", "content/ActivityList"), false, false);
+    SectionTemplate other = new SectionTemplate(4L, "custom", section("content/Image", "social/People"), false, false);
+    SectionTemplate disabledApplication = new SectionTemplate(5L, "custom", section("content/Links"), false, false);
+    SectionTemplate unreadable = new SectionTemplate(6L, "custom", "{not json", false, false);
+    when(sectionTemplateStorage.getSectionTemplates()).thenReturn(List.of(blank,
+                                                                          image,
+                                                                          imageAndList,
+                                                                          other,
+                                                                          disabledApplication,
+                                                                          unreadable));
+
+    assertEquals(List.of(1L, 2L, 3L, 4L, 5L, 6L), ids(sectionTemplateService.getSectionTemplates(Locale.ENGLISH, false, testuser)));
+    verify(portletInstanceService, times(0)).getPortletInstances(anyLong(), anyBoolean(), any(), any(), anyBoolean());
+
+    when(portletInstanceService.getPortletInstances(0, true, testuser, Locale.ENGLISH, false)).thenReturn(List.of(instance("content/Image",
+                                                                                                                         false),
+                                                                                                                instance("content/ActivityList",
+                                                                                                                         false),
+                                                                                                                instance("content/Links",
+                                                                                                                         true)));
+    assertEquals(List.of(1L, 2L, 3L), ids(sectionTemplateService.getSectionTemplates(Locale.ENGLISH, true, testuser)));
+
+    // A window records its application only: an application that has one enabled
+    // instance offered for newsletters lets its windows pass, whatever instance
+    // they were added from
+    when(portletInstanceService.getPortletInstances(0, true, testuser, Locale.ENGLISH, false)).thenReturn(List.of(instance("content/Image",
+                                                                                                                         true),
+                                                                                                                instance("content/Image",
+                                                                                                                         false)));
+    assertEquals(List.of(1L, 2L), ids(sectionTemplateService.getSectionTemplates(Locale.ENGLISH, true, testuser)));
   }
 
   @Test
@@ -343,6 +390,29 @@ public class SectionTemplateServiceTest {
     sectionTemplateService.updateSectionTemplate(sectionTemplate, testuser);
     verify(sectionTemplateStorage, times(1)).updateSectionTemplate(sectionTemplate);
     verify(listenerService).broadcast(TEMPLATE_UPDATED_EVENT, testuser, sectionTemplate);
+  }
+
+  /** The content of a section whose cells hold one window of each application */
+  private static String section(String... applications) {
+    StringBuilder cells = new StringBuilder();
+    for (String application : applications) {
+      cells.append(cells.isEmpty() ? "" : ",")
+           .append("{\"template\":\"CellContainer\",\"children\":[{\"contentId\":\"")
+           .append(application)
+           .append("\"}]}");
+    }
+    return "{\"template\":\"FlexContainer\",\"children\":[" + cells + "]}";
+  }
+
+  private static PortletInstance instance(String contentId, boolean disabled) {
+    PortletInstance instance = new PortletInstance();
+    instance.setContentId(contentId);
+    instance.setDisabled(disabled);
+    return instance;
+  }
+
+  private static List<Long> ids(List<SectionTemplateDetail> sectionTemplates) {
+    return sectionTemplates.stream().map(SectionTemplateDetail::getId).toList();
   }
 
   private SectionTemplate newSectionTemplate() {

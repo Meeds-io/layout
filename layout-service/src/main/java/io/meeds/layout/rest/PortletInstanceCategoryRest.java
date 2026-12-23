@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -60,8 +61,11 @@ public class PortletInstanceCategoryRest {
   @ApiResponses(value = {
                           @ApiResponse(responseCode = "200", description = "Request fulfilled"),
   })
-  public List<PortletInstanceCategory> getPortletInstanceCategorys(HttpServletRequest request) {
-    return portletInstanceService.getPortletInstanceCategories(request.getRemoteUser(), request.getLocale(), true);
+  public List<PortletInstanceCategory> getPortletInstanceCategorys(HttpServletRequest request,
+                                                                   @Parameter(description = "When true, only the categories holding an instance offered in newsletters")
+                                                                   @RequestParam(name = "newsletter", required = false, defaultValue = "false")
+                                                                   boolean newsletter) {
+    return portletInstanceService.getPortletInstanceCategories(newsletter, request.getRemoteUser(), request.getLocale(), true);
   }
 
   @GetMapping("{id}")

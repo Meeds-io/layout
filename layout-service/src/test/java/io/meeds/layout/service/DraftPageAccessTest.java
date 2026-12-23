@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -177,6 +178,29 @@ public class DraftPageAccessTest {
     verify(layoutService, times(2)).save(any(PageContext.class), saved.capture());
     assertNull(saved.getValue().getAccessPermissions());
     assertEquals(CONTRIBUTORS, saved.getValue().getEditPermission());
+  }
+
+  /**
+   * A draft a caller makes for another user is that user's by its name and
+   * carries no access permission either: the caller's right to write the
+   * page is the one asked, and the live page's viewers stay refused on it
+   */
+  @Test
+  public void draftMadeForAnotherUserIsNamedForThemAndCarriesNoAccessPermission() throws Exception {
+    assertThrows(IllegalAccessException.class, () -> pageLayoutService.clonePage(PAGE_KEY, "editor", "viewer"));
+    verify(layoutService, never()).save(any(PageContext.class), any(Page.class));
+
+    assertEquals(DRAFT_KEY, pageLayoutService.clonePage(PAGE_KEY, "editor", "admin"));
+    ArgumentCaptor<Page> saved = ArgumentCaptor.forClass(Page.class);
+    verify(layoutService).save(any(PageContext.class), saved.capture());
+    Page draft = saved.getValue();
+    assertEquals("home_draft_editor", draft.getName());
+    assertNull(draft.getAccessPermissions());
+    assertEquals(CONTRIBUTORS, draft.getEditPermission());
+    when(layoutService.getPage(DRAFT_KEY)).thenReturn(draft);
+
+    assertFalse(aclService.canViewPage(DRAFT_KEY, "viewer"));
+    assertTrue(aclService.canViewPage(DRAFT_KEY, "editor"));
   }
 
   private Identity identity(String username, String group, String membershipType) {
