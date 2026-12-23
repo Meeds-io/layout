@@ -203,8 +203,31 @@ public class PortletInstanceService {
   }
 
   public List<PortletInstanceCategory> getPortletInstanceCategories(String username, Locale locale, boolean expand) {
+    return getPortletInstanceCategories(false, username, locale, expand);
+  }
+
+  /**
+   * @param  newsletterOnly when true, only the categories holding an instance
+   *                          offered in newsletters that the user may add to a
+   *                          page: a category with no such instance is left
+   *                          out
+   * @param  username       the user whose permissions filter the categories
+   * @param  locale         the language of the computed labels
+   * @param  expand         whether to compute the labels
+   * @return                the categories the user may pick an instance from
+   */
+  public List<PortletInstanceCategory> getPortletInstanceCategories(boolean newsletterOnly,
+                                                                    String username,
+                                                                    Locale locale,
+                                                                    boolean expand) {
     List<PortletInstanceCategory> portletInstanceCategories = portletInstanceCategoryStorage.getPortletInstanceCategories();
     portletInstanceCategories = portletInstanceCategories.stream().filter(c -> this.hasPermission(c, username)).toList();
+    if (newsletterOnly) {
+      Set<Long> categoryIds = getPortletInstances(0, true, username, locale, false).stream()
+                                                                                  .map(PortletInstance::getCategoryId)
+                                                                                  .collect(Collectors.toSet());
+      portletInstanceCategories = portletInstanceCategories.stream().filter(c -> categoryIds.contains(c.getId())).toList();
+    }
     if (expand && locale != null) {
       portletInstanceCategories.stream().forEach(c -> computePortletInstanceCategoryAttributes(locale, c));
     }

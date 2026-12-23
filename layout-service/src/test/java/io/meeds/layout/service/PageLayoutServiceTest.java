@@ -561,6 +561,67 @@ public class PageLayoutServiceTest {
     verify(layoutService).save(any(PageContext.class), eq(page));
   }
 
+  /**
+   * A draft made for another user carries that user's name, and the caller's
+   * right to write the page is the one asked: the owner's own changes nothing
+   */
+  @Test
+  public void clonePageForAnotherUserNamesTheDraftForThemAndChecksTheCaller() throws Exception {
+    String owner = "bob";
+    when(layoutService.getPage(PAGE_KEY)).thenReturn(page);
+    lenient().when(aclService.canEditPage(PAGE_KEY, owner)).thenReturn(true);
+    assertThrows(IllegalAccessException.class, () -> pageLayoutService.clonePage(PAGE_KEY, owner, TEST_USER));
+    verify(layoutService, never()).save(any(PageContext.class), any(Page.class));
+
+    when(aclService.canEditPage(PAGE_KEY, TEST_USER)).thenReturn(true);
+
+    pageLayoutService.clonePage(PAGE_KEY, owner, TEST_USER);
+    verify(page).resetStorage();
+    verify(page).setName(PAGE_KEY.getName() + "_draft_" + owner);
+    verify(page, never()).setName(PAGE_KEY.getName() + "_draft_" + TEST_USER);
+    verify(page).setAccessPermissions(null);
+    verify(layoutService).save(any(PageContext.class), eq(page));
+  }
+
+  /**
+   * A draft is the stored page copied as it is, no preference plugin run: a
+   * window that names no setting yet keeps its import preferences, so it
+   * gets its own setting at its first render in the draft
+   */
+  @Test
+  public void clonePageKeepsTheImportPreferencesOfAWindowThatNamesNoSetting() throws Exception {
+    Page livePage = new Page(SITE_KEY.getTypeName(), SITE_KEY.getName(), PAGE_KEY.getName());
+    livePage.setTitle("Test");
+    Container container = new Container();
+    container.setStorageId("300");
+    container.setChildren(new ArrayList<>(List.of(window("500"))));
+    livePage.setChildren(new ArrayList<>(List.of(container)));
+    when(layoutService.getPage(PAGE_KEY)).thenReturn(livePage);
+    when(aclService.canEditPage(PAGE_KEY, TEST_USER)).thenReturn(true);
+    Portlet stored = new Portlet();
+    stored.setValue("data.init", "the block's first content");
+    when(layoutService.load(any(ApplicationState.class))).thenReturn(stored);
+    when(layoutService.getId(any(ApplicationState.class))).thenReturn("notes/NotePageView");
+
+    // The window state is resolved through the container
+    try (MockedStatic<ExoContainerContext> exoContainerContext = mockStatic(ExoContainerContext.class)) {
+      exoContainerContext.when(() -> ExoContainerContext.getService(LayoutService.class)).thenReturn(layoutService);
+      pageLayoutService.clonePage(PAGE_KEY, "bob", TEST_USER);
+    }
+
+    ArgumentCaptor<Page> savedPage = ArgumentCaptor.forClass(Page.class);
+    verify(layoutService).save(any(PageContext.class), savedPage.capture());
+    assertEquals("test_draft_bob", savedPage.getValue().getName());
+    List<Application> windows = new ArrayList<>();
+    collectWindows(savedPage.getValue(), windows);
+    assertEquals(1, windows.size());
+    assertNull(windows.get(0).getStorageId());
+    TransientApplicationState draftWindow = (TransientApplicationState) windows.get(0).getState();
+    assertEquals("notes/NotePageView", draftWindow.getContentId());
+    assertEquals("the block's first content", draftWindow.getContentState().getValue("data.init"));
+    assertNull(draftWindow.getContentState().getValue("name"));
+  }
+
   @Test
   public void clonePageWithDynamicContainer() throws IllegalAccessException, ObjectNotFoundException {
     when(layoutService.getPage(PAGE_KEY)).thenReturn(page);
@@ -878,6 +939,36 @@ public class PageLayoutServiceTest {
 
     verify(submittedPage).resetStorage();
     verify(submittedPage, never()).checkStorage();
+    assertSame(submittedPage.getChildren(), storedPage.getChildren());
+    verify(layoutService).save(storedPage);
+  }
+
+  /**
+   * A publication reads from storage the preferences of a window submitted
+   * with a state that names a stored one; a window submitted with a state
+   * that carries its preferences is published with them. A window of the
+   * publisher's draft submitted that way is admitted by its id, and what the
+   * draft stores for it is not read: a caller that checked preferences
+   * publishes the ones it checked.
+   */
+  @Test
+  public void updatePageLayoutPublishesThePreferencesADraftWindowCarries() throws Exception {
+    Page storedPage = storedPage();
+    draftPage(TEST_USER, container("30", window("40")));
+    Portlet carried = new Portlet();
+    carried.setValue("name", "checked");
+    TransientApplicationState state = new TransientApplicationState("content/Image", carried);
+    Application window = new Application("40");
+    window.setState(state);
+    Page submittedPage = new Page();
+    submittedPage.setChildren(new ArrayList<ModelObject>(List.of(container("30", window))));
+
+    pageLayoutService.updatePageLayout(PAGE_KEY.format(), submittedPage, true, TEST_USER);
+
+    assertSame(state, window.getState());
+    assertEquals("checked", state.getContentState().getValue("name"));
+    assertNull(window.getStorageId());
+    verify(layoutService, never()).load(any(ApplicationState.class));
     assertSame(submittedPage.getChildren(), storedPage.getChildren());
     verify(layoutService).save(storedPage);
   }
