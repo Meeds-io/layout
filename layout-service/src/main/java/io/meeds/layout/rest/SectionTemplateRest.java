@@ -67,8 +67,11 @@ public class SectionTemplateRest {
   @ApiResponses(value = {
     @ApiResponse(responseCode = "200", description = "Request fulfilled"),
   })
-  public List<SectionTemplateDetail> getSectionTemplates(HttpServletRequest request) {
-    return sectionTemplateService.getSectionTemplates(request.getLocale());
+  public List<SectionTemplateDetail> getSectionTemplates(HttpServletRequest request,
+                                                         @Parameter(description = "When true, only the templates whose applications are all offered in newsletters")
+                                                         @RequestParam(name = "newsletter", required = false, defaultValue = "false")
+                                                         boolean newsletter) {
+    return sectionTemplateService.getSectionTemplates(request.getLocale(), newsletter, request.getRemoteUser());
   }
 
   @GetMapping("{id}")

@@ -200,7 +200,7 @@ public class NavigationLayoutServiceTest {
 
     when(aclService.canViewNavigation(SITE_KEY, PAGE_KEY, TEST_USER)).thenReturn(true);
     PageKey clonedPageKey = PageKey.parse("portal::test::test_clone");
-    when(pageLayoutService.clonePage(PAGE_KEY, TEST_USER)).thenReturn(clonedPageKey);
+    when(pageLayoutService.clonePage(PAGE_KEY, TEST_USER, TEST_USER)).thenReturn(clonedPageKey);
     assertThrows(ObjectNotFoundException.class, () -> navigationLayoutService.createDraftNode(2l, TEST_USER));
 
     when(navigationService.getNodeById(3l)).thenReturn(parentNodeData);
@@ -1476,7 +1476,7 @@ public class NavigationLayoutServiceTest {
     when(navigationService.getNodeById(2L)).thenReturn(nodeData);
     when(aclService.canViewNavigation(SITE_KEY, PAGE_KEY, dottedUser)).thenReturn(true);
     PageKey clonedPageKey = PageKey.parse("portal::test::home_draft_john.doe");
-    when(pageLayoutService.clonePage(PAGE_KEY, dottedUser)).thenReturn(clonedPageKey);
+    when(pageLayoutService.clonePage(PAGE_KEY, dottedUser, dottedUser)).thenReturn(clonedPageKey);
     when(navigationService.getNodeById(3L)).thenReturn(parentNodeData);
     when(parentNodeData.getSiteKey()).thenReturn(SITE_KEY);
     when(aclService.canEditNavigation(SITE_KEY, dottedUser)).thenReturn(true);
@@ -1492,6 +1492,48 @@ public class NavigationLayoutServiceTest {
     // the draft page is the platform's own clone for this user, never a page
     // the caller chose: the view right on it is not asked
     verify(aclService, never()).canViewPage(any(), any());
+  }
+
+  /**
+   * A draft node made for another user carries that user's name, as its page
+   * does, and asks the caller's rights alone
+   */
+  @Test
+  public void createDraftNodeForAnotherUserNamesItForThemAndChecksTheCaller() throws Exception {
+    String owner = "bob";
+    when(nodeData.getParentId()).thenReturn("3");
+    when(nodeData.getState()).thenReturn(nodeState);
+    when(nodeData.getSiteKey()).thenReturn(SITE_KEY);
+    when(nodeData.getName()).thenReturn("home");
+    when(nodeState.getPageRef()).thenReturn(PAGE_KEY);
+    when(localeConfigService.getDefaultLocaleConfig()).thenReturn(defaultLocaleConfig);
+    when(defaultLocaleConfig.getLocale()).thenReturn(Locale.ENGLISH);
+    when(navigationService.getNodeById(2L)).thenReturn(nodeData);
+    lenient().when(aclService.canViewNavigation(SITE_KEY, PAGE_KEY, owner)).thenReturn(true);
+    lenient().when(aclService.canEditNavigation(SITE_KEY, owner)).thenReturn(true);
+    assertThrows(IllegalAccessException.class, () -> navigationLayoutService.createDraftNode(2L, owner, TEST_USER));
+
+    when(aclService.canViewNavigation(SITE_KEY, PAGE_KEY, TEST_USER)).thenReturn(true);
+    PageKey clonedPageKey = PageKey.parse("portal::test::home_draft_bob");
+    when(pageLayoutService.clonePage(PAGE_KEY, owner, TEST_USER)).thenReturn(clonedPageKey);
+    when(navigationService.getNodeById(3L)).thenReturn(parentNodeData);
+    when(parentNodeData.getSiteKey()).thenReturn(SITE_KEY);
+    assertThrows(IllegalAccessException.class, () -> navigationLayoutService.createDraftNode(2L, owner, TEST_USER));
+    verify(navigationService, never()).createNode(any(), any(), any(), any());
+
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
+    when(layoutService.getPageContext(argThat(k -> k.format().equals(clonedPageKey.format())))).thenReturn(pageContext);
+    when(pageContext.getKey()).thenReturn(clonedPageKey);
+    NodeData clonedNodeData = mock(NodeData.class);
+    when(clonedNodeData.getId()).thenReturn("36");
+    when(navigationService.getNodeById(36L)).thenReturn(clonedNodeData);
+    when(navigationService.createNode(any(), any(), any(), any())).thenReturn(new NodeData[] { parentNodeData, clonedNodeData });
+
+    assertEquals(clonedNodeData, navigationLayoutService.createDraftNode(2L, owner, TEST_USER));
+    ArgumentCaptor<NodeState> state = ArgumentCaptor.forClass(NodeState.class);
+    verify(navigationService).createNode(eq(3L), isNull(), eq("home_draft_bob"), state.capture());
+    assertEquals(clonedPageKey, state.getValue().getPageRef());
+    verify(pageLayoutService, never()).clonePage(any(), eq(TEST_USER), eq(TEST_USER));
   }
 
   /**

@@ -18,6 +18,8 @@
  */
 package io.meeds.layout.plugin;
 
+import java.util.List;
+
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.services.security.Identity;
 
@@ -65,6 +67,21 @@ public interface EmailRendererPlugin {
    */
   default String getSettingPageReference(String settingName) {
     throw new UnsupportedOperationException(String.format("%s keys no setting", getApplicationKey()));
+  }
+
+  /**
+   * A CMS-keyed application's
+   *
+   * @param  pageReference a page reference
+   * @return               the names of the settings recorded under it, a
+   *                       window still naming them or not: the newsletter
+   *                       module reads them to delete the content of a draft
+   *                       whose window is gone. None by default: an
+   *                       application that cannot list them leaves such
+   *                       content behind.
+   */
+  default List<String> getSettingNames(String pageReference) {
+    return List.of();
   }
 
   /**

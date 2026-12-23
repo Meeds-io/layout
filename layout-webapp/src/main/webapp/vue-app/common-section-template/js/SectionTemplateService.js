@@ -18,8 +18,12 @@
  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 
-export function getSectionTemplates() {
-  return fetch('/layout/rest/sections', {
+/**
+ * @param {boolean} newsletter true for the templates whose applications are all offered in newsletters
+ * @returns {Promise} the section templates
+ */
+export function getSectionTemplates(newsletter) {
+  return fetch(`/layout/rest/sections${newsletter && '?newsletter=true' || ''}`, {
     method: 'GET',
     credentials: 'include',
   }).then(resp => {
