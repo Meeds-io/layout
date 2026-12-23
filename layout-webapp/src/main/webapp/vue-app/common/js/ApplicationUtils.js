@@ -25,6 +25,9 @@ import {computeDarkColors} from './PageLayoutService.js';
 // of a failed update and, while the mode is Automatic, the change of the device preference dispatch.
 const displayModeState = Vue.observable({
   mode: readInitialDisplayMode(),
+  // counts the displayModeChanged events, the mode changed or not: the Branding preview sends one with the same mode
+  // after applying the edited colours
+  changes: 0,
 });
 
 function readInitialDisplayMode() {
@@ -41,6 +44,7 @@ document.addEventListener('displayModeChanged', event => {
   const detail = event?.detail;
   const mode = typeof detail === 'string' ? detail : detail?.mode;
   displayModeState.mode = mode === 'dark' ? 'dark' : 'light';
+  displayModeState.changes++;
 });
 
 export function getDisplayMode() {
@@ -208,15 +212,22 @@ export function isTransparentColor(color) {
  * the shared Topbar while a site layout may also render without it, and a site layout may have no top banner. The top
  * banner shows its own colours when it has some, the Branding Topbar colours otherwise, as the shared Topbar always
  * does. A stored banner gradient is resolved as the banner renders it (getStyle).
- * The two are told apart because the body paints different layers behind them: the top banner is inside the site
- * scroller, which paints the body-level image, while the shared Topbar is above it, where only the body colour shows.
+ * The two are told apart because different layers paint behind them: the top banner is inside the site scroller, which
+ * paints the body-level image, while the shared Topbar is above it, where the body shows its colour. When the Branding
+ * Topbar colours let it through, the shared Topbar is laid over the top of the scroller instead, and the body paints
+ * the body-level image behind both, the scroller none (platform-ui globalLayout.less).
  *
  * @param {object} layout the displayed layout (site layout or page layout)
- * @returns {{topBanner: boolean, sharedTopBar: boolean}} for each displayed Topbar, true when one of its colours has
- *   an alpha below 1
+ * @returns {{topBanner: boolean, sharedTopBar: boolean, displayMode: string, displayModeChanges: number}} for each
+ *   displayed Topbar, true when one of its colours has an alpha below 1, and the display mode state they were read in
  */
 export function getTopBarTransparency(layout) {
   const topBanner = findTopBanner(layout);
+  // The colours are read from the computed style, which Vue does not track: reading the display mode state has a
+  // computed calling this re-evaluated on each displayModeChanged event, sent when the mode switches the Topbar colours
+  // to the other version and when the Branding preview applies edited colours
+  const displayMode = getDisplayMode();
+  const displayModeChanges = displayModeState.changes;
   // The On Scroll colour paints only on a sticky Topbar: the shared layout one always is, a top banner when it has the
   // sticky option of its own or the platform-wide one (body.topbar-sticky)
   return {
@@ -225,6 +236,8 @@ export function getTopBarTransparency(layout) {
         isStickySection(topBanner) || document.body.classList.contains('topbar-sticky')),
     sharedTopBar: !!document.getElementById('UITopBarContainerParent')
       && hasTransparentColor(getBrandingTopBarColors(), true),
+    displayMode,
+    displayModeChanges,
   };
 }
 
@@ -244,26 +257,50 @@ function hasTransparentColor(colors, sticky) {
 // margin or radius values is an inset layer (getBackgroundLayerStyle) painted over the banner element, which keeps the
 // Branding Topbar colours of the skin: those are the ones that can let the page through.
 function getTopBannerColors(topBanner) {
+  const colors = topBanner && parseSectionColors(topBanner.backgroundColor);
   if (!topBanner || parseBackgroundLayerValues(topBanner.cssClass)) {
     return null;
-  } else if (topBanner.backgroundColor) {
-    if (topBanner.backgroundEffect) {
-      const color = getTopBannerGradientColor(topBanner) || getThemeColor('--allPagesTopBarBackgroundColor');
-      return [color, color];
-    }
-    const [color, scrollColor] = topBanner.backgroundColor.split('@');
-    return [color, scrollColor || color];
-  } else if (topBanner.backgroundEffect || topBanner.backgroundImage) {
+  } else if (topBanner.backgroundColor && topBanner.backgroundEffect) {
+    const color = getTopBannerGradientColor(topBanner) || getThemeColor('--allPagesTopBarBackgroundColor');
+    return [color, color];
+  } else if (colors) {
+    // with no colour of its own at rest, the skin paints the Branding Topbar colour at rest
+    return [colors.color || getThemeColor('--allPagesTopBarBackgroundColor'), colors.scrollColor];
+  } else if (!topBanner.backgroundColor && (topBanner.backgroundEffect || topBanner.backgroundImage)) {
+    // as getStyle: a stored colour with no half set ('null@null') paints no colour of its own, and only an absent one
+    // paints the banner transparent, under its image or with a gradient, which the Topbar does not paint
     return ['transparent'];
   }
   return null;
+}
+
+/**
+ * The background colours a stored container colour paints, for the background renderers and the transparent Topbar
+ * check: '<colour>', or '<colour at rest>@<colour on scroll>' for a section that keeps a colour of its own once fixed
+ * on scroll. Each half is read on its own, a half that is null, empty or the text 'null' (an earlier background input
+ * could store one) being unset:
+ * - an unset colour at rest is no background colour at rest ('null@#123456': none at rest, '#123456' on scroll);
+ * - an unset colour on scroll is the colour at rest ('#123456@null': '#123456' at rest and on scroll);
+ * - both unset is no background colour of its own ('null@null');
+ * - both set are painted as stored ('#123456@#ABCDEF').
+ *
+ * @param {string} value the stored backgroundColor
+ * @returns {{color: ?string, scrollColor: string}|null} the background colours at rest (null when unset) and on
+ *   scroll, null when the container has no background colour of its own
+ */
+function parseSectionColors(value) {
+  const [color, scrollColor] = `${value ?? ''}`.split('@').map(half => {
+    const trimmed = half?.trim();
+    return trimmed && trimmed !== 'null' ? trimmed : null;
+  });
+  return color || scrollColor ? {color, scrollColor: scrollColor || color} : null;
 }
 
 // The Topbar background offers no gradient option. A stored gradient is ignored, never rewritten: its first colour is
 // shown, otherwise the Topbar colour (its colour at rest, when an On Scroll one is stored with it), null when neither
 // is usable (the platform Topbar colour is shown then)
 function getTopBannerGradientColor(topBanner) {
-  const color = topBanner.backgroundColor?.split?.('@')?.[0];
+  const color = parseSectionColors(topBanner.backgroundColor)?.color;
   return firstGradientColor(topBanner.backgroundEffect)
     || (color && !isTransparentColor(color) && color)
     || null;
@@ -611,11 +648,18 @@ export function getStyle(container, options) {
   // the Topbar and the banners, which sit outside the page body, so the Topbar shows the background of the current page.
   // The page containers render after the site container, so a page background overrides the site one.
   // Under a transparent shared Topbar (pageBodyBackgroundColor), an opaque page colour is written to the body as well:
-  // that Topbar is above the site scroller, where the body-level image never paints. A page image or gradient is
-  // painted by the body itself then (setSharedTopBarPageImage).
+  // that Topbar is above the site scroller. A page image or gradient is painted by the body itself then, and an opaque
+  // page colour hides the body-level image the body paints there (setSharedTopBarPageImage).
   // The body colour is written with the important priority: a skin may set a default page colour on body as important
   // (the white of the login related pages, social SidebarLogin skin), and the colour of the site or of the page wins over it.
   const bodyBackground = options.siteStyle || options.pageBodyBackground;
+  if (options.pageStyle && !options.pageBodyBackgroundColor) {
+    // The shared Topbar is opaque in this display mode: what the page wrote on the body while it was transparent in
+    // the other one goes, and the page body paints the page background again
+    removeSharedTopBarPageBody();
+  } else if (options.pageStyle) {
+    readPageCallBodyValues();
+  }
   if (!options.noBackgroundStyle
     && !backgroundLayerValues
     && (container.backgroundImage
@@ -633,20 +677,19 @@ export function getStyle(container, options) {
         // transparent one inside the page width
         if (options.pageBodyBackgroundColor && getColorAlpha(container.backgroundColor) === 1) {
           overrideSiteBackground();
-          document.body.style.setProperty('--allPagesBackgroundColor', container.backgroundColor, 'important');
+          setSharedTopBarPageBodyProperty('--allPagesBackgroundColor', container.backgroundColor, 'important');
         }
       } else if (options.isApplicationBackground) {
         style['--appBackgroundColor'] = container.backgroundColor;
       } else if (options.sectionStyle) {
-        if (container.backgroundColor?.includes?.('@')) {
-          const colors = container.backgroundColor.split('@');
-          style['background-color'] = colors[0];
-          style['--sectionBackgroundColorScroll'] = colors[1];
-        } else {
-          style['background-color'] = container.backgroundColor;
+        const colors = parseSectionColors(container.backgroundColor);
+        if (colors) {
+          if (colors.color) {
+            style['background-color'] = colors.color;
+          }
           // Colour kept once the section is fixed on scroll: the section's own, whether it is fixed by its
           // own option or by the platform-wide Topbar default (body.topbar-sticky); a no-op when nothing is sticky
-          style['--sectionBackgroundColorScroll'] = container.backgroundColor;
+          style['--sectionBackgroundColorScroll'] = colors.scrollColor;
         }
         if (isTopBanner(container) && container.backgroundEffect) {
           const fallbackColor = getTopBannerGradientColor(container) || 'var(--allPagesTopBarBackgroundColor)';
@@ -861,20 +904,28 @@ function siteBackgroundAttachment(attachment) {
 const SHARED_TOP_BAR_PAGE_IMAGE_PROPERTIES = ['background-image', 'background-repeat', 'background-size', 'background-position'];
 
 // Under a transparent shared Topbar the page image and gradient are painted by the body element itself: the shared
-// Topbar is above the site scroller, which paints the body-level image (--allPagesBackgroundImage) only below it.
+// Topbar is laid over the top of the site scroller, whose top padding paints nothing (platform-ui globalLayout.less),
+// so before the page is scrolled only what the body paints shows behind it, and the body-level image
+// (--allPagesBackgroundImage) gives way to the page one.
 // The scroller and the page body then paint no image over it, and the page colour moves under it to the body: an
 // opaque one as the body colour (getStyle), a partly transparent one as the lowest layer, over the site or Branding
 // colour as the page body painted it. The layer is sized and positioned against the viewport, whatever the page's
 // attachment: it stays fixed on a desktop, where the body does not scroll, and scrolls with the content on a tablet
 // or a phone. A partly transparent page colour without an image or a gradient moves to the body the same way, unless
-// the scroller paints a site or Branding image or gradient, which would cover it there. Any other page background
-// removes the layer an earlier page container wrote.
+// a site or Branding image or gradient is painted: the body, which paints it under a transparent Branding Topbar
+// (platform-ui globalLayout.less), would lose it to the colour's inline layer. An opaque page colour without an image
+// or a gradient sets no image on the body: the site or Branding image the body paints under a transparent Branding
+// Topbar (platform-ui globalLayout.less) would cover the page colour there. Any other page background removes the
+// layer an earlier page container wrote.
 function setSharedTopBarPageImage(container, style, topBannerTransparency) {
   const layers = getPageImageLayers(container);
   const colorAlpha = !topBannerTransparency && container.backgroundColor && getColorAlpha(container.backgroundColor);
   const colorLayer = colorAlpha > 0 && colorAlpha < 1 && (layers.length > 0 || !hasBodyBackgroundImage());
   if (!layers.length && !colorLayer) {
     removeSharedTopBarPageImage();
+    if (colorAlpha === 1) {
+      document.body.style.setProperty('background-image', 'none');
+    }
     return;
   }
   const repeat = container.backgroundImage && container.backgroundRepeat || 'no-repeat';
@@ -899,11 +950,54 @@ function setSharedTopBarPageImage(container, style, topBannerTransparency) {
   document.body.style.setProperty('background-repeat', layerValues.map(layer => layer.repeat).join(','));
   document.body.style.setProperty('background-size', layerValues.map(layer => layer.size).join(','));
   document.body.style.setProperty('background-position', layerValues.map(layer => layer.position).join(','));
-  document.body.style.setProperty('--allPagesBackgroundImage', 'none');
+  setSharedTopBarPageBodyProperty('--allPagesBackgroundImage', 'none');
 }
 
 function removeSharedTopBarPageImage() {
   SHARED_TOP_BAR_PAGE_IMAGE_PROPERTIES.forEach(property => document.body.style.removeProperty(property));
+}
+
+// The body-level properties the page wrote under a transparent shared Topbar: the value written and the one it
+// replaced, so that the body gets the replaced value back once that Topbar is opaque, in the other display mode
+const sharedTopBarPageBodyProperties = {};
+const SHARED_TOP_BAR_PAGE_BODY_PROPERTIES = ['--allPagesBackgroundColor', '--allPagesBackgroundImage'];
+// Their body values when the page's getStyle call starts: under a transparent top banner the same call first writes
+// the page's own image there, which is not the value the shared Topbar write replaces
+let pageCallBodyValues = {};
+
+function readPageCallBodyValues() {
+  pageCallBodyValues = {};
+  SHARED_TOP_BAR_PAGE_BODY_PROPERTIES.forEach(property => pageCallBodyValues[property] = {
+    value: document.body.style.getPropertyValue(property),
+    priority: document.body.style.getPropertyPriority(property),
+  });
+}
+
+function setSharedTopBarPageBodyProperty(property, value, priority) {
+  if (!sharedTopBarPageBodyProperties[property]) {
+    sharedTopBarPageBodyProperties[property] = {
+      replaced: pageCallBodyValues[property].value,
+      replacedPriority: pageCallBodyValues[property].priority,
+    };
+  }
+  sharedTopBarPageBodyProperties[property].value = value;
+  document.body.style.setProperty(property, value, priority);
+}
+
+function removeSharedTopBarPageBody() {
+  removeSharedTopBarPageImage();
+  Object.keys(sharedTopBarPageBodyProperties).forEach(property => {
+    const written = sharedTopBarPageBodyProperties[property];
+    // Left as is when the site container has written its own value since, in the display mode now shown
+    if (document.body.style.getPropertyValue(property) === written.value) {
+      if (written.replaced) {
+        document.body.style.setProperty(property, written.replaced, written.replacedPriority);
+      } else {
+        document.body.style.removeProperty(property);
+      }
+    }
+    delete sharedTopBarPageBodyProperties[property];
+  });
 }
 
 function hasBodyBackgroundImage() {
@@ -936,8 +1030,9 @@ export function getBackgroundLayerStyle(container, options) {
     'z-index': -1,
     'pointer-events': 'none',
   };
-  if (container.backgroundColor) {
-    style['background-color'] = container.backgroundColor.includes?.('@') ? container.backgroundColor.split('@')[0] : container.backgroundColor;
+  const color = parseSectionColors(container.backgroundColor)?.color;
+  if (color) {
+    style['background-color'] = color;
   } else if (container.backgroundEffect || container.backgroundImage) {
     style['background-color'] = 'transparent';
   }
