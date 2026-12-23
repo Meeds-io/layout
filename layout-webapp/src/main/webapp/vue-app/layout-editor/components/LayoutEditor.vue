@@ -28,7 +28,23 @@
         :node="node"
         :node-labels="nodeLabels" />
       <v-divider />
+      <div v-if="$root.hasGivenDraft">
+        <layout-editor-content
+          :page="pageContext"
+          :node="draftNode"
+          :layout="draftLayout" />
+        <div v-if="outdatedDraft" class="mask-color absolute-full-size z-index-two d-flex align-center justify-center">
+          <v-icon size="24" color="white">fa-lock</v-icon>
+          <v-card
+            max-width="200px"
+            class="transparent pa-5"
+            flat>
+            {{ $t('layout.pageBeingEditedByYouInOther') }}
+          </v-card>
+        </div>
+      </div>
       <coediting
+        v-else
         v-model="draftNodeId"
         :object-id="nodeId"
         :messages="{
@@ -69,6 +85,10 @@ export default {
     draftNode: null,
     draftLayout: null,
     nodeLabels: null,
+    // In a mode that hands the draft, whether the user's co-editing revision
+    // names another draft: their later opening made another one
+    outdatedDraft: false,
+    draftRevisionInterval: null,
   }),
   computed: {
     pageKey() {
@@ -181,6 +201,14 @@ export default {
   },
   created() {
     this.$root.$on('layout-draft-refresh', this.setDraftLayout);
+    if (this.$root.hasGivenDraft) {
+      // The mode made the draft and holds its own lock: no co-editing dialog,
+      // only the co-editing check that the draft is still the user's current
+      // one, as often as the co-editing component checks it
+      this.draftNodeId = this.$root.givenDraftNodeId;
+      this.initDraftPage();
+      this.draftRevisionInterval = window.setInterval(() => this.checkDraftRevision(), 10000);
+    }
     if (this.pageTemplateId) {
       this.$root.$on('page-templates-saved', this.deleteDraft);
     } else {
@@ -188,6 +216,9 @@ export default {
     }
   },
   beforeDestroy() {
+    if (this.draftRevisionInterval) {
+      window.clearInterval(this.draftRevisionInterval);
+    }
     this.$root.$off('layout-draft-refresh', this.setDraftLayout);
     if (this.pageTemplateId) {
       this.$root.$off('page-templates-saved', this.deleteDraft);
@@ -196,6 +227,21 @@ export default {
     }
   },
   methods: {
+    checkDraftRevision() {
+      if (!this.draftNodeId || this.outdatedDraft) {
+        return;
+      }
+      return this.$coeditingService.getRevision('navigation', this.nodeId)
+        .then(data => {
+          // As the co-editing component does, only another revision masks
+          if (data?.revision && String(data.revision) !== String(this.draftNodeId)) {
+            this.outdatedDraft = true;
+          }
+        })
+        .catch(() => {
+          // A check that fails says nothing of the draft
+        });
+    },
     initDraftPage() {
       if (this.draftNodeId) {
         this.$navigationLayoutService.getNode(this.nodeId)

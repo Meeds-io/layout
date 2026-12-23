@@ -21,11 +21,13 @@ package io.meeds.layout.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doThrow;
@@ -46,6 +48,7 @@ import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.portal.config.model.Page;
 import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.SiteKey;
+import org.exoplatform.portal.mop.Visibility;
 import org.exoplatform.portal.mop.navigation.NodeContext;
 import org.exoplatform.portal.mop.navigation.NodeData;
 import org.exoplatform.portal.mop.navigation.NodeState;
@@ -72,6 +75,14 @@ public class LayoutDraftServiceTest {
   private static final PageKey LIVE_PAGE   = PageKey.parse("portal::test::home");
 
   private static final PageKey DRAFT_PAGE  = PageKey.parse("portal::test::home_draft_john");
+
+  private static final String  OWNER       = "bob";
+
+  private static final String  CALLER      = "root";
+
+  private static final SiteKey SITE        = SiteKey.portal("test");
+
+  private static final PageKey OWNER_DRAFT = PageKey.parse("portal::test::home_draft_bob");
 
   @MockitoBean
   private CoeditingService     coeditingService;
@@ -468,6 +479,209 @@ public class LayoutDraftServiceTest {
     when(layoutService.getPortalConfig(SITE_ID)).thenReturn(liveSite);
     when(layoutService.getPortalConfig(9L)).thenReturn(draftSite);
     return draftSite;
+  }
+
+  /**
+   * The draft is the owner's by its names and its revision, and the caller's
+   * by the rights checked: the owner's own rights are never asked
+   */
+  @Test
+  public void draftMadeForAUserIsNamedAndRecordedForThemUnderTheCallersRights() throws Exception {
+    liveNodeWithPage();
+    callerRights(true, true);
+    NodeContext<NodeContext<Object>> root = context("default", null, 0L);
+    when(navigationService.loadNode(SITE)).thenReturn(root);
+    NodeData draftNode = node("home_draft_bob", OWNER_DRAFT);
+    when(draftNode.getId()).thenReturn("14");
+    when(navigationLayoutService.createDraftNode(LIVE_NODE, OWNER, CALLER)).thenReturn(draftNode);
+
+    assertSame(draftNode, layoutDraftService.createDraftPageFor(LIVE_NODE, OWNER, CALLER));
+
+    verify(coeditingService).setRevision(OWNER, navigationKey(), "14");
+    verify(coeditingService, never()).setRevision(eq(CALLER), any(), any());
+    verify(aclService, never()).canEditPage(any(), eq(OWNER));
+    verify(aclService, never()).canEditNavigation(any(), eq(OWNER));
+    verify(navigationLayoutService, never()).deleteNode(anyLong());
+    verify(layoutService, never()).remove(any(PageKey.class));
+    verify(coeditingService, never()).removeRevision(any(), any());
+  }
+
+  /**
+   * Each right of the caller is needed, the owner's own changing nothing,
+   * and a refusal comes before any write
+   */
+  @Test
+  public void draftForAUserIsRefusedToACallerLackingEitherRightBeforeAnyWrite() throws Exception {
+    assertThrows(ObjectNotFoundException.class, () -> layoutDraftService.createDraftPageFor(LIVE_NODE, OWNER, CALLER));
+
+    NodeData liveNode = node("home", LIVE_PAGE);
+    lenient().when(liveNode.getSiteKey()).thenReturn(SITE);
+    when(navigationService.getNodeById(LIVE_NODE)).thenReturn(liveNode);
+    assertThrows(ObjectNotFoundException.class, () -> layoutDraftService.createDraftPageFor(LIVE_NODE, OWNER, CALLER));
+
+    when(layoutService.getPage(LIVE_PAGE)).thenReturn(new Page());
+    lenient().when(aclService.canEditPage(LIVE_PAGE, OWNER)).thenReturn(true);
+    lenient().when(aclService.canEditNavigation(SITE, OWNER)).thenReturn(true);
+    callerRights(false, true);
+    assertThrows(IllegalAccessException.class, () -> layoutDraftService.createDraftPageFor(LIVE_NODE, OWNER, CALLER));
+    callerRights(true, false);
+    assertThrows(IllegalAccessException.class, () -> layoutDraftService.createDraftPageFor(LIVE_NODE, OWNER, CALLER));
+
+    verifyNoDraftWrite();
+    verify(navigationLayoutService, never()).createDraftNode(anyLong(), any(), any());
+    verify(coeditingService, never()).setRevision(any(), any(), any());
+  }
+
+  /**
+   * A fresh draft each time: the draft the owner already holds goes first,
+   * its revision, then its node, then its page, before the new one is made
+   */
+  @Test
+  public void draftForAUserDeletesTheOneTheyHoldBeforeMakingTheNewOne() throws Exception {
+    liveNodeWithPage();
+    callerRights(true, true);
+    NodeContext<NodeContext<Object>> root = context("default", null, 0L);
+    children(root, context("home", LIVE_PAGE, LIVE_NODE), draftContext("home_draft_bob", OWNER_DRAFT, DRAFT_NODE));
+    when(navigationService.loadNode(SITE)).thenReturn(root);
+    ownerRevision(String.valueOf(DRAFT_NODE));
+    when(layoutService.getPage(OWNER_DRAFT)).thenReturn(new Page());
+    NodeData newDraftNode = node("home_draft_bob", OWNER_DRAFT);
+    when(newDraftNode.getId()).thenReturn("14");
+    when(navigationLayoutService.createDraftNode(LIVE_NODE, OWNER, CALLER)).thenReturn(newDraftNode);
+
+    assertSame(newDraftNode, layoutDraftService.createDraftPageFor(LIVE_NODE, OWNER, CALLER));
+
+    InOrder order = inOrder(coeditingService, navigationLayoutService, layoutService);
+    order.verify(coeditingService).removeRevision(OWNER, navigationKey());
+    order.verify(navigationLayoutService).deleteNode(DRAFT_NODE);
+    order.verify(layoutService).remove(OWNER_DRAFT);
+    order.verify(navigationLayoutService).createDraftNode(LIVE_NODE, OWNER, CALLER);
+    order.verify(coeditingService).setRevision(OWNER, navigationKey(), "14");
+  }
+
+  /**
+   * The draft deleted is the one the platform's names designate, the node
+   * named for this user and this live node that points at the page named for
+   * this user and this page: a node of that name the site's editors pointed
+   * elsewhere, a regular node carrying the name, another user's draft, a
+   * draft node of another name pointed at that page and a revision naming
+   * another node are all left
+   */
+  @Test
+  public void draftDeletedIsTheOneNamedForThatUserAndThatPageOnly() throws Exception {
+    liveNode();
+    when(aclService.canEditNavigation(SITE, CALLER)).thenReturn(true);
+    PageKey otherPage = PageKey.parse("portal::test::other_draft_bob");
+    PageKey otherUsersDraft = PageKey.parse("portal::test::home_draft_bobby");
+    NodeContext<NodeContext<Object>> root = context("default", null, 0L);
+    NodeContext<NodeContext<Object>> parent = context("home", LIVE_PAGE, LIVE_NODE);
+    children(root,
+             draftContext("home_draft_bob", otherPage, 21L),
+             context("home_draft_bob", OWNER_DRAFT, 22L),
+             draftContext("home_draft_bobby", otherUsersDraft, 23L),
+             draftContext("news_draft_bob", OWNER_DRAFT, 25L),
+             parent);
+    children(parent, draftContext("home_draft_bob", OWNER_DRAFT, 24L));
+    when(navigationService.loadNode(SITE)).thenReturn(root);
+    ownerRevision("21");
+    when(layoutService.getPage(OWNER_DRAFT)).thenReturn(new Page());
+
+    layoutDraftService.deleteDraftPageOf(LIVE_PAGE, LIVE_NODE, OWNER, CALLER);
+
+    verify(navigationLayoutService).deleteNode(24L);
+    verify(navigationLayoutService, never()).deleteNode(21L);
+    verify(navigationLayoutService, never()).deleteNode(22L);
+    verify(navigationLayoutService, never()).deleteNode(23L);
+    verify(navigationLayoutService, never()).deleteNode(25L);
+    verify(layoutService).remove(OWNER_DRAFT);
+    verify(layoutService, never()).remove(otherPage);
+    verify(layoutService, never()).remove(otherUsersDraft);
+    verify(coeditingService, never()).removeRevision(any(), any());
+  }
+
+  @Test
+  public void draftDeletedTakesItsRevisionThenItsNodeThenItsPage() throws Exception {
+    liveNodeWithPage();
+    callerRights(true, true);
+    NodeContext<NodeContext<Object>> root = context("default", null, 0L);
+    children(root, draftContext("home_draft_bob", OWNER_DRAFT, DRAFT_NODE));
+    when(navigationService.loadNode(SITE)).thenReturn(root);
+    ownerRevision(String.valueOf(DRAFT_NODE));
+    when(layoutService.getPage(OWNER_DRAFT)).thenReturn(new Page());
+
+    layoutDraftService.deleteDraftPageOf(LIVE_PAGE, LIVE_NODE, OWNER, CALLER);
+
+    InOrder order = inOrder(coeditingService, navigationLayoutService, layoutService);
+    order.verify(coeditingService).removeRevision(OWNER, navigationKey());
+    order.verify(navigationLayoutService).deleteNode(DRAFT_NODE);
+    order.verify(layoutService).remove(OWNER_DRAFT);
+    verify(coeditingService, never()).removeRevision(eq(CALLER), any());
+  }
+
+  /**
+   * The navigation right is always needed, and the right to write the page
+   * drafted while that page exists: a draft outlives the page it was made
+   * from, and is then deleted on the navigation right alone
+   */
+  @Test
+  public void draftDeletionIsRefusedToACallerLackingARightBeforeAnyWrite() throws Exception {
+    assertThrows(ObjectNotFoundException.class,
+                 () -> layoutDraftService.deleteDraftPageOf(LIVE_PAGE, LIVE_NODE, OWNER, CALLER));
+
+    liveNodeWithPage();
+    lenient().when(aclService.canEditPage(LIVE_PAGE, OWNER)).thenReturn(true);
+    lenient().when(aclService.canEditNavigation(SITE, OWNER)).thenReturn(true);
+    callerRights(true, false);
+    assertThrows(IllegalAccessException.class,
+                 () -> layoutDraftService.deleteDraftPageOf(LIVE_PAGE, LIVE_NODE, OWNER, CALLER));
+    callerRights(false, true);
+    assertThrows(IllegalAccessException.class,
+                 () -> layoutDraftService.deleteDraftPageOf(LIVE_PAGE, LIVE_NODE, OWNER, CALLER));
+    verifyNoDraftWrite();
+
+    when(layoutService.getPage(LIVE_PAGE)).thenReturn(null);
+    NodeContext<NodeContext<Object>> root = context("default", null, 0L);
+    when(navigationService.loadNode(SITE)).thenReturn(root);
+    layoutDraftService.deleteDraftPageOf(LIVE_PAGE, LIVE_NODE, OWNER, CALLER);
+    verifyNoDraftWrite();
+  }
+
+  private NodeData liveNode() {
+    NodeData liveNode = node("home", LIVE_PAGE);
+    lenient().when(liveNode.getSiteKey()).thenReturn(SITE);
+    when(navigationService.getNodeById(LIVE_NODE)).thenReturn(liveNode);
+    return liveNode;
+  }
+
+  private void liveNodeWithPage() {
+    liveNode();
+    when(layoutService.getPage(LIVE_PAGE)).thenReturn(new Page());
+  }
+
+  private void callerRights(boolean canEditPage, boolean canEditNavigation) {
+    lenient().when(aclService.canEditPage(LIVE_PAGE, CALLER)).thenReturn(canEditPage);
+    lenient().when(aclService.canEditNavigation(SITE, CALLER)).thenReturn(canEditNavigation);
+  }
+
+  private void ownerRevision(String revision) {
+    CoeditionObjectDraft draft = new CoeditionObjectDraft();
+    draft.setRevision(revision);
+    when(coeditingService.getRevision(OWNER, navigationKey())).thenReturn(draft);
+  }
+
+  private void verifyNoDraftWrite() {
+    verify(navigationLayoutService, never()).deleteNode(anyLong());
+    verify(layoutService, never()).remove(any(PageKey.class));
+    verify(coeditingService, never()).removeRevision(any(), any());
+  }
+
+  @SuppressWarnings("unchecked")
+  private NodeContext<NodeContext<Object>> draftContext(String name, PageKey pageRef, long id) {
+    NodeContext<NodeContext<Object>> node = mock(NodeContext.class);
+    lenient().when(node.getName()).thenReturn(name);
+    lenient().when(node.getState()).thenReturn(new NodeState.Builder().pageRef(pageRef).visibility(Visibility.DRAFT).build());
+    lenient().when(node.getId()).thenReturn(String.valueOf(id));
+    return node;
   }
 
   @Test

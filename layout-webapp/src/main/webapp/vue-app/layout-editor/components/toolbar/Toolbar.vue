@@ -45,11 +45,25 @@
       class="me-3" />
     <layout-editor-toolbar-save-template-button
       v-if="pageTemplateId" />
-    <layout-editor-toolbar-save-draft-button
-      v-if="!pageTemplateId"
-      class="me-3" />
-    <layout-editor-toolbar-save-button
-      v-if="!pageTemplateId" />
+    <template v-else-if="$root.mode">
+      <extension-registry-component
+        v-for="action in $root.toolbarActions"
+        :key="action.id"
+        :component="{
+          componentName: action.id,
+          componentOptions: {
+            vueComponent: action.vueComponent,
+          },
+        }"
+        :params="toolbarActionParams"
+        element="div"
+        element-class="layout-editor-toolbar-action ms-3" />
+    </template>
+    <template v-else>
+      <layout-editor-toolbar-save-draft-button
+        class="me-3" />
+      <layout-editor-toolbar-save-button />
+    </template>
   </v-card>
 </template>
 <script>
@@ -80,6 +94,15 @@ export default {
     },
     pageTemplate() {
       return this.$root.pageTemplate;
+    },
+    // What a mode's toolbar action is given: the live node, the draft node
+    // the mode handed the editor, and the page drafted
+    toolbarActionParams() {
+      return {
+        nodeId: this.$root.nodeId,
+        draftNodeId: this.$root.draftNodeId,
+        pageRef: this.$root.pageRef,
+      };
     },
     pageName() {
       return this.nodeLabels?.labels && (this.nodeLabels.labels[eXo.env.portal.language] || this.nodeLabels.labels[this.defaultLanguage]) || this.page?.title;
