@@ -61,6 +61,15 @@ public interface EmailRendererPlugin {
   }
 
   /**
+   * @return whether the window is written from what the page's other blocks
+   *         list: it is then rendered after them, with their titles in its
+   *         context
+   */
+  default boolean isWrittenFromItems() {
+    return false;
+  }
+
+  /**
    * Renders a window for an email, its content read as the context's user
    *
    * @param  context   the window, the user it is read as and the audience

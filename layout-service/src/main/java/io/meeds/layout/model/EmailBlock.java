@@ -27,12 +27,19 @@ import java.util.List;
  *                   the newsletter module resolves them
  * @param text     the block's plain text; the newsletter module makes its own
  *                   from the HTML when the block holds a content link
+ * @param items    the titles of the contents the block lists, in their order,
+ *                   none for a block that lists none
  * @param pictures the platform's pictures the HTML shows
  */
-public record EmailBlock(String html, String text, List<EmailPicture> pictures) {
+public record EmailBlock(String html, String text, List<String> items, List<EmailPicture> pictures) {
 
   public EmailBlock {
+    items = items == null ? List.of() : List.copyOf(items);
     pictures = pictures == null ? List.of() : List.copyOf(pictures);
+  }
+
+  public EmailBlock(String html, String text, List<EmailPicture> pictures) {
+    this(html, text, null, pictures);
   }
 
 }

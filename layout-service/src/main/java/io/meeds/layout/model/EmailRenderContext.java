@@ -18,6 +18,8 @@
  */
 package io.meeds.layout.model;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -34,15 +36,30 @@ import org.exoplatform.services.security.Identity;
  * @param audienceAccess for whom a list of contents is shown
  * @param identity       the user every content is read as: one they may not
  *                         read gives no block
+ * @param items          the titles the page's other blocks list, in the page's
+ *                         order, for a renderer written from them; none for
+ *                         any other
+ * @param deadline       when a renderer that waits for an answer stops waiting
  */
 public record EmailRenderContext(Map<String, String> preferences,
                                  Locale locale,
                                  String baseUrl,
                                  AudienceAccess audienceAccess,
-                                 Identity identity) {
+                                 Identity identity,
+                                 List<String> items,
+                                 Instant deadline) {
 
   public EmailRenderContext {
     preferences = preferences == null ? Map.of() : preferences;
+    items = items == null ? List.of() : List.copyOf(items);
+  }
+
+  public EmailRenderContext(Map<String, String> preferences,
+                            Locale locale,
+                            String baseUrl,
+                            AudienceAccess audienceAccess,
+                            Identity identity) {
+    this(preferences, locale, baseUrl, audienceAccess, identity, null, null);
   }
 
 }
