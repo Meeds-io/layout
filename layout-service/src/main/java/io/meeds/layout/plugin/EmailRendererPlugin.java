@@ -23,6 +23,8 @@ import java.util.List;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.services.security.Identity;
 
+import io.meeds.layout.model.EmailBlock;
+import io.meeds.layout.model.EmailRenderContext;
 import io.meeds.layout.model.EmailRendererSettingContext;
 
 /**
@@ -56,6 +58,20 @@ public interface EmailRendererPlugin {
    */
   default boolean isReady() {
     return true;
+  }
+
+  /**
+   * Renders a window for an email, its content read as the context's user
+   *
+   * @param  context   the window, the user it is read as and the audience
+   * @return           the block, null when the window shows nothing: no
+   *                   content, or none the user may read. None by default: an
+   *                   application that renders none is left out of the email.
+   * @throws Exception when the content can't be read, which fails the
+   *                   composition rather than send an email without it
+   */
+  default EmailBlock render(EmailRenderContext context) throws Exception { // NOSONAR each application reads its own storage
+    return null;
   }
 
   /**
