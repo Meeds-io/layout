@@ -370,12 +370,15 @@ public class ThemeAdministrationServiceTest {
 
   @Test
   public void aNeutralValueOverNothingSetIsNotStored() throws Exception {
+    night.getSettings().getLight().put("appBackgroundImageFile", "41");
+
     BrandingPublication publication = update(ThemePart.PAGE_AND_APPS,
                                              ThemeVersion.LIGHT,
                                              Map.of("pageBackgroundRepeat", "no-repeat", "appBackgroundRepeat", "repeat"),
                                              null);
 
-    assertEquals(Map.of("primaryColor", "#111111", "appBackgroundRepeat", "repeat"), publication.getThemes().get(0).getLight());
+    assertEquals(Map.of("primaryColor", "#111111", "appBackgroundImageFile", "41", "appBackgroundRepeat", "repeat"),
+                 publication.getThemes().get(0).getLight());
   }
 
   @Test
@@ -1014,6 +1017,227 @@ public class ThemeAdministrationServiceTest {
                  assertThrows(IllegalStateException.class,
                               () -> service.updateBranding(null, null, "u1", null, null, USER)).getMessage());
     verify(themeService, times(2)).publish(any(), eq(USER));
+  }
+
+  @Test
+  public void aBorderSizeOrShadowWithoutABorderColorIsRefusedBeforeAnyWrite() throws Exception {
+    for (String option : List.of("appBorderSize", "appBoxShadow")) {
+      String value = "appBorderSize".equals(option) ? "2px" : "0px 2px 4px #00000033";
+      IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+                                                      () -> service.updateTheme(2L,
+                                                                                ThemePart.PAGE_AND_APPS,
+                                                                                ThemeVersion.LIGHT,
+                                                                                Map.of(option, value),
+                                                                                null,
+                                                                                null,
+                                                                                false,
+                                                                                USER));
+      assertEquals(String.format(ThemeAdministrationService.BORDER_WITHOUT_COLOR, option), refusal.getMessage());
+    }
+    verify(themeService, never()).publish(any(), any());
+  }
+
+  @Test
+  public void aBorderSizeIsStoredWithTheBorderColorTheCallSetsOrTheVersionStores() throws Exception {
+    BrandingPublication withColor = update(ThemePart.PAGE_AND_APPS,
+                                           ThemeVersion.LIGHT,
+                                           Map.of("appBorderSize", "2px", "appBorderColor", "#cccccc"),
+                                           null);
+    assertEquals("2px", withColor.getThemes().get(0).getShared().get("appBorderSize"));
+
+    clearInvocations(themeService);
+    night.getSettings().getLight().put("appBorderColor", "#cccccc");
+    BrandingPublication withStoredColor = update(ThemePart.PAGE_AND_APPS, ThemeVersion.LIGHT, Map.of("appBorderSize", "3px"), null);
+    assertEquals("3px", withStoredColor.getThemes().get(0).getShared().get("appBorderSize"));
+  }
+
+  @Test
+  public void removingTheBorderColorOfAStoredBorderSizeIsRefusedBeforeAnyWrite() throws Exception {
+    night.getSettings().getShared().put("appBorderSize", "2px");
+    night.getSettings().getLight().put("appBorderColor", "#cccccc");
+    List<Executable> calls = List.of(() -> service.updateTheme(2L,
+                                                               ThemePart.PAGE_AND_APPS,
+                                                               ThemeVersion.LIGHT,
+                                                               null,
+                                                               List.of("appBorderColor"),
+                                                               null,
+                                                               false,
+                                                               USER),
+                                     () -> service.updateTheme(2L,
+                                                               ThemePart.PAGE_AND_APPS,
+                                                               ThemeVersion.LIGHT,
+                                                               Map.of("appBorderColor", "none"),
+                                                               null,
+                                                               null,
+                                                               false,
+                                                               USER));
+    for (Executable call : calls) {
+      assertEquals(String.format(ThemeAdministrationService.BORDER_WITHOUT_COLOR, "appBorderSize"),
+                   assertThrows(IllegalArgumentException.class, call::run).getMessage());
+    }
+    verify(themeService, never()).publish(any(), any());
+  }
+
+  @Test
+  public void anEditBesideAStoredBorderSizeWithoutItsColorIsPublished() throws Exception {
+    night.getSettings().getShared().put("appBorderSize", "2px");
+
+    BrandingPublication publication = update(ThemePart.PAGE_AND_APPS,
+                                             ThemeVersion.LIGHT,
+                                             Map.of("appBackgroundColor", "#fafafa"),
+                                             null);
+
+    assertEquals("2px", publication.getThemes().get(0).getShared().get("appBorderSize"));
+    assertEquals("#fafafa", publication.getThemes().get(0).getLight().get("appBackgroundColor"));
+  }
+
+  @Test
+  public void removingTheLightBorderColorADarkShadowReadsIsRefusedBeforeAnyWrite() throws Exception {
+    night.getSettings().getLight().put("appBorderColor", "#cccccc");
+    night.getSettings().getDark().put("appBoxShadow", "0px 2px 4px #00000033");
+
+    IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+                                                    () -> service.updateTheme(2L,
+                                                                              ThemePart.PAGE_AND_APPS,
+                                                                              ThemeVersion.LIGHT,
+                                                                              null,
+                                                                              List.of("appBorderColor"),
+                                                                              null,
+                                                                              false,
+                                                                              USER));
+    assertEquals(String.format(ThemeAdministrationService.BORDER_WITHOUT_COLOR, "appBoxShadow"), refusal.getMessage());
+    verify(themeService, never()).publish(any(), any());
+  }
+
+  @Test
+  public void aBlankConfiguredLightBorderColorHidesTheDefaultOneFromTheDarkVersion() throws Exception {
+    Map<String, String> defaults = DECLARED.stream().collect(Collectors.toMap(Function.identity(), key -> ""));
+    defaults.put("appBorderColor", "#cccccc");
+    when(brandingService.getDefaultThemeStyle()).thenReturn(defaults);
+    when(themeService.getConfiguredSettings(night)).thenReturn(new ThemeSettings(new HashMap<>(),
+                                                                                 new HashMap<>(Map.of("appBorderColor", "")),
+                                                                                 new HashMap<>()));
+
+    IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+                                                    () -> service.updateTheme(2L,
+                                                                              ThemePart.PAGE_AND_APPS,
+                                                                              ThemeVersion.DARK,
+                                                                              Map.of("appBoxShadow", "0px 2px 4px #00000033"),
+                                                                              null,
+                                                                              null,
+                                                                              false,
+                                                                              USER));
+    assertEquals(String.format(ThemeAdministrationService.BORDER_WITHOUT_COLOR, "appBoxShadow"), refusal.getMessage());
+  }
+
+  @Test
+  public void aConfiguredBorderColorOrImageFileIsTheOneTheCheckReads() throws Exception {
+    when(themeService.getConfiguredSettings(night)).thenReturn(new ThemeSettings(new HashMap<>(),
+                                                                                 new HashMap<>(Map.of("appBorderColor",
+                                                                                                      "#cccccc",
+                                                                                                      "sideBarBackgroundImageFile",
+                                                                                                      "43")),
+                                                                                 new HashMap<>()));
+
+    BrandingPublication border = update(ThemePart.PAGE_AND_APPS, ThemeVersion.LIGHT, Map.of("appBorderSize", "2px"), null);
+    assertEquals("2px", border.getThemes().get(0).getShared().get("appBorderSize"));
+
+    clearInvocations(themeService);
+    BrandingPublication size = update(ThemePart.SIDEBARS, ThemeVersion.LIGHT, Map.of("sideBarBackgroundSize", "cover"), null);
+    assertEquals("cover", size.getThemes().get(0).getLight().get("sideBarBackgroundSize"));
+  }
+
+  @Test
+  public void aBackgroundSizeWithoutAnImageFileIsRefusedInTheDarkVersionAndWithBoth() throws Exception {
+    for (ThemeVersion version : List.of(ThemeVersion.DARK, ThemeVersion.BOTH)) {
+      IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+                                                      () -> service.updateTheme(2L,
+                                                                                ThemePart.SIDEBARS,
+                                                                                version,
+                                                                                Map.of("sideBarBackgroundSize", "cover"),
+                                                                                null,
+                                                                                null,
+                                                                                false,
+                                                                                USER));
+      assertEquals(String.format(ThemeAdministrationService.BACKGROUND_WITHOUT_IMAGE, "sideBarBackgroundSize"), refusal.getMessage());
+    }
+    verify(themeService, never()).publish(any(), any());
+  }
+
+  @Test
+  public void aBackgroundSizeSetWithBothIsAcceptedOnALightImageFileAndStoredInTheLightVersionOnly() throws Exception {
+    night.getSettings().getLight().put("sideBarBackgroundImageFile", "42");
+
+    BrandingPublication publication = update(ThemePart.SIDEBARS, ThemeVersion.BOTH, Map.of("sideBarBackgroundSize", "cover"), null);
+
+    assertEquals("cover", publication.getThemes().get(0).getLight().get("sideBarBackgroundSize"));
+    assertFalse(publication.getThemes().get(0).getDark().containsKey("sideBarBackgroundSize"));
+  }
+
+  @Test
+  public void aBackgroundSizePositionRepeatOrAttachmentWithoutAnImageFileIsRefusedBeforeAnyWrite() throws Exception {
+    List<Map.Entry<ThemePart, Map<String, String>>> calls =
+                                                          List.of(Map.entry(ThemePart.SIDEBARS,
+                                                                            Map.of("sideBarBackgroundSize", "cover",
+                                                                                   "sideBarBackgroundImage",
+                                                                                   "linear-gradient(90deg, #ffffff, #000000)")),
+                                                                  Map.entry(ThemePart.PAGE_AND_APPS,
+                                                                            Map.of("pageBackgroundAttachment", "fixed")),
+                                                                  Map.entry(ThemePart.TOPBAR,
+                                                                            Map.of("topBarBackgroundPosition", "center")),
+                                                                  Map.entry(ThemePart.DRAWERS,
+                                                                            Map.of("drawerBackgroundRepeat", "repeat")));
+    for (Map.Entry<ThemePart, Map<String, String>> call : calls) {
+      String option = call.getValue().keySet().stream().filter(key -> !key.endsWith("BackgroundImage")).findFirst().orElseThrow();
+      IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+                                                      () -> service.updateTheme(2L,
+                                                                                call.getKey(),
+                                                                                ThemeVersion.LIGHT,
+                                                                                call.getValue(),
+                                                                                null,
+                                                                                null,
+                                                                                false,
+                                                                                USER));
+      assertEquals(String.format(ThemeAdministrationService.BACKGROUND_WITHOUT_IMAGE, option), refusal.getMessage());
+    }
+    verify(themeService, never()).publish(any(), any());
+  }
+
+  @Test
+  public void aBackgroundSizeIsStoredWithTheImageFileItsVersionStores() throws Exception {
+    night.getSettings().getLight().put("sideBarBackgroundImageFile", "42");
+
+    BrandingPublication light = update(ThemePart.SIDEBARS, ThemeVersion.LIGHT, Map.of("sideBarBackgroundSize", "cover"), null);
+    assertEquals("cover", light.getThemes().get(0).getLight().get("sideBarBackgroundSize"));
+
+    // the dark version, which stores no image file of its own, shows the light one
+    clearInvocations(themeService);
+    BrandingPublication dark = update(ThemePart.SIDEBARS, ThemeVersion.DARK, Map.of("sideBarBackgroundSize", "contain"), null);
+    assertEquals("contain", dark.getThemes().get(0).getDark().get("sideBarBackgroundSize"));
+  }
+
+  @Test
+  public void aStickyTopBarTheConfigurationTurnsOnCannotBeTurnedOff() throws Exception {
+    when(themeService.getConfiguredSettings(night)).thenReturn(new ThemeSettings(new HashMap<>(Map.of("topBarSticky", "true")),
+                                                                                 new HashMap<>(),
+                                                                                 new HashMap<>()));
+    IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+                                                    () -> service.updateTheme(2L,
+                                                                              ThemePart.TOPBAR,
+                                                                              ThemeVersion.LIGHT,
+                                                                              Map.of("topBarSticky", "false"),
+                                                                              null,
+                                                                              null,
+                                                                              false,
+                                                                              USER));
+    assertEquals(ThemeAdministrationService.STICKY_TOP_BAR_CONFIGURED, refusal.getMessage());
+    verify(themeService, never()).publish(any(), any());
+  }
+
+  @Test
+  public void aStickyTopBarNothingConfiguresCanBeTurnedOff() throws Exception {
+    BrandingPublication publication = update(ThemePart.TOPBAR, ThemeVersion.LIGHT, Map.of("topBarSticky", "false"), null);
+    assertEquals("false", publication.getThemes().get(0).getShared().get("topBarSticky"));
   }
 
   @Test
