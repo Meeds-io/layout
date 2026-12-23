@@ -28,6 +28,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -36,11 +37,14 @@ import io.meeds.layout.service.ContainerLayoutService;
 import io.meeds.layout.service.PageLayoutService;
 import io.meeds.layout.service.PortletInstanceService;
 import io.meeds.layout.service.SectionTemplateService;
+import io.meeds.layout.plugin.attachment.LayoutBackgroundAttachmentPlugin;
+import io.meeds.layout.util.EntityMapper;
 import io.meeds.layout.util.JsonUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.ApplicationState;
+import org.exoplatform.portal.config.model.Container;
 import org.exoplatform.portal.config.model.Page;
 import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.service.LayoutService;
@@ -56,6 +60,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.exoplatform.commons.file.services.FileService;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.social.attachment.AttachmentService;
+import org.exoplatform.social.attachment.model.ObjectAttachmentDetail;
+import org.exoplatform.social.attachment.model.ObjectAttachmentList;
 import org.exoplatform.social.core.manager.IdentityManager;
 
 import io.meeds.social.databind.model.DatabindReport;
@@ -207,6 +213,95 @@ class SectionTemplateDatabindPluginTest {
     ArchiveLayoutFixtures.assertNoStoredElement(publishedPage.getValue());
     ArchiveLayoutFixtures.assertAcceptedByPublication(publishedPage.getValue());
     verify(layoutService, never()).load(any(ApplicationState.class));
+  }
+
+  /**
+   * The system page copies the background image of the section it is given:
+   * the stored section names that copy, and the file saved first is released.
+   */
+  @Test
+  void storeSectionContentReleasesTheImageTheStoredSectionDoesNotName() {
+    AtomicReference<String> imagesId = stubImageStorage();
+    Page systemPage = systemPage();
+    when(layoutService.getPage(any(PageKey.class))).thenReturn(systemPage)
+                                                   .thenAnswer(invocation -> storedPage(COPY_OF_THE_SYSTEM_PAGE));
+
+    String content = sectionTemplateDatabindPlugin.storeSectionContent(sectionWithAnEmbeddedImage());
+
+    assertEquals(COPY_OF_THE_SYSTEM_PAGE, JsonUtils.fromJsonString(content, LayoutModel.class).getBackgroundImage());
+    // Once before the image is saved, once to release it
+    verify(attachmentService, times(2)).deleteAttachments(LayoutBackgroundAttachmentPlugin.OBJECT_TYPE, imagesId.get());
+  }
+
+  /**
+   * When the stored section still names the file saved first, that file is
+   * the image of the template: it is kept.
+   */
+  @Test
+  void storeSectionContentKeepsTheImageTheStoredSectionNames() {
+    AtomicReference<String> imagesId = stubImageStorage();
+    Page systemPage = systemPage();
+    when(layoutService.getPage(any(PageKey.class))).thenReturn(systemPage)
+                                                   .thenAnswer(invocation -> storedPage(imageAddress(imagesId.get())));
+
+    String content = sectionTemplateDatabindPlugin.storeSectionContent(sectionWithAnEmbeddedImage());
+
+    assertEquals(imageAddress(imagesId.get()), JsonUtils.fromJsonString(content, LayoutModel.class).getBackgroundImage());
+    // Before the image is saved only
+    verify(attachmentService, times(1)).deleteAttachments(LayoutBackgroundAttachmentPlugin.OBJECT_TYPE, imagesId.get());
+  }
+
+  private static final String COPY_OF_THE_SYSTEM_PAGE = "/portal/rest/v1/social/attachments/containerBackground/12_34/56";
+
+  private static String imageAddress(String imagesId) {
+    return "/portal/rest/v1/social/attachments/" + LayoutBackgroundAttachmentPlugin.OBJECT_TYPE + "/" + imagesId + "/7";
+  }
+
+  /**
+   * @return the id the images of the section are saved under, once saved
+   */
+  private AtomicReference<String> stubImageStorage() {
+    Identity identity = mock(Identity.class);
+    when(userAcl.getSuperUser()).thenReturn("root");
+    when(identityManager.getOrCreateUserIdentity("root")).thenReturn(identity);
+    lenient().when(identity.getId()).thenReturn("29");
+    AtomicReference<String> imagesId = new AtomicReference<>();
+    ObjectAttachmentDetail attachment = mock(ObjectAttachmentDetail.class);
+    when(attachment.getId()).thenReturn("7");
+    ObjectAttachmentList attachments = mock(ObjectAttachmentList.class);
+    when(attachments.getAttachments()).thenReturn(List.of(attachment));
+    when(attachmentService.getAttachments(anyString(), anyString())).thenAnswer(invocation -> {
+      imagesId.set(invocation.getArgument(1));
+      return attachments;
+    });
+    return imagesId;
+  }
+
+  private Page systemPage() {
+    Page systemPage = new Page("portal", "global", "_sectionTemplateEditor");
+    systemPage.setAccessPermissions(new String[] { "Everyone" });
+    return systemPage;
+  }
+
+  private LayoutModel sectionWithAnEmbeddedImage() {
+    LayoutModel section = new LayoutModel();
+    section.setTemplate("FlexContainer");
+    section.setBackgroundImage("aW1hZ2U=");
+    return section;
+  }
+
+  /**
+   * @return the system page as read back, its section naming its image
+   */
+  private Page storedPage(String backgroundImage) {
+    LayoutModel section = new LayoutModel();
+    section.setTemplate("FlexContainer");
+    section.setBackgroundImage(backgroundImage);
+    Container parent = new Container();
+    parent.setChildren(new ArrayList<>(List.of(EntityMapper.toModelObject(section))));
+    Page storedPage = systemPage();
+    storedPage.setChildren(new ArrayList<>(List.of(parent)));
+    return storedPage;
   }
 
   private File createZipFileWithStorageIds() throws IOException {
