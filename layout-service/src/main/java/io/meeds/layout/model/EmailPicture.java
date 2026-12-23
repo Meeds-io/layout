@@ -25,7 +25,7 @@ package io.meeds.layout.model;
  * @param reference the {@code src} the block's HTML carries for this picture,
  *                    replaced by the copy's address; an {@code img} whose
  *                    {@code src} is neither a reference nor an external
- *                    address is removed
+ *                    address is replaced by its {@code alt} text
  * @param mimeType  the picture's stored type
  * @param source    its bytes
  */
