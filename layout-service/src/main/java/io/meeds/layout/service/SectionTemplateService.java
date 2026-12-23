@@ -18,8 +18,12 @@
  */
 package io.meeds.layout.service;
 
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
@@ -35,12 +39,15 @@ import org.exoplatform.services.log.Log;
 import org.exoplatform.services.resources.LocaleConfigService;
 import org.exoplatform.social.attachment.AttachmentService;
 
+import io.meeds.layout.model.LayoutModel;
+import io.meeds.layout.model.PortletInstance;
 import io.meeds.layout.model.SectionTemplate;
 import io.meeds.layout.model.SectionTemplateDetail;
 import io.meeds.layout.plugin.attachment.SectionTemplateAttachmentPlugin;
 import io.meeds.layout.plugin.translation.SectionTemplateTranslationPlugin;
 import io.meeds.layout.storage.SectionTemplateLayoutStorage;
 import io.meeds.layout.storage.SectionTemplateStorage;
+import io.meeds.layout.util.JsonUtils;
 import io.meeds.social.translation.model.TranslationField;
 import io.meeds.social.translation.service.TranslationService;
 
@@ -73,6 +80,8 @@ public class SectionTemplateService {
 
   private ListenerService              listenerService;
 
+  private PortletInstanceService       portletInstanceService;
+
   public SectionTemplateService(LayoutAclService layoutAclService,
                                 TranslationService translationService,
                                 AttachmentService attachmentService,
@@ -80,7 +89,8 @@ public class SectionTemplateService {
                                 SectionTemplateStorage sectionTemplateStorage,
                                 SectionTemplateLayoutStorage sectionTemplateLayoutStorage,
                                 ContainerLayoutService containerLayoutService,
-                                ListenerService listenerService) {
+                                ListenerService listenerService,
+                                PortletInstanceService portletInstanceService) {
     this.layoutAclService = layoutAclService;
     this.translationService = translationService;
     this.attachmentService = attachmentService;
@@ -89,6 +99,7 @@ public class SectionTemplateService {
     this.sectionTemplateLayoutStorage = sectionTemplateLayoutStorage;
     this.containerLayoutService = containerLayoutService;
     this.listenerService = listenerService;
+    this.portletInstanceService = portletInstanceService;
   }
 
   public List<SectionTemplate> getSectionTemplates() {
@@ -99,6 +110,36 @@ public class SectionTemplateService {
     List<SectionTemplate> sectionTemplates = sectionTemplateStorage.getSectionTemplates();
     return sectionTemplates.stream()
                            .map(t -> computeSectionTemplateAttributes(t, locale))
+                           .toList();
+  }
+
+  /**
+   * @param  locale         the locale of the names and descriptions
+   * @param  newsletterOnly true for the templates a newsletter may hold: each window
+   *                          of the template is of an application that has an
+   *                          enabled instance offered for newsletters and that the
+   *                          user may add, a template with no window included. A
+   *                          window records its application, not the instance it
+   *                          was added from: another instance of such an
+   *                          application passes
+   * @param  username       the user
+   * @return                the section templates, named in the locale
+   */
+  public List<SectionTemplateDetail> getSectionTemplates(Locale locale, boolean newsletterOnly, String username) {
+    List<SectionTemplateDetail> sectionTemplates = getSectionTemplates(locale);
+    if (!newsletterOnly) {
+      return sectionTemplates;
+    }
+    Set<String> newsletterApplications = portletInstanceService.getPortletInstances(0, true, username, locale, false)
+                                                               .stream()
+                                                               .filter(instance -> !instance.isDisabled())
+                                                               .map(PortletInstance::getContentId)
+                                                               .collect(Collectors.toSet());
+    return sectionTemplates.stream()
+                           .filter(sectionTemplate -> {
+                             Set<String> applications = getApplications(sectionTemplate.getContent());
+                             return applications != null && newsletterApplications.containsAll(applications);
+                           })
                            .toList();
   }
 
@@ -276,6 +317,31 @@ public class SectionTemplateService {
     SectionTemplate updatedSectionTemplate = sectionTemplateStorage.updateSectionTemplate(sectionTemplate);
     listenerService.broadcast(TEMPLATE_UPDATED_EVENT, username, updatedSectionTemplate);
     return updatedSectionTemplate;
+  }
+
+  /**
+   * @return the applications of the windows a template's content holds, null when
+   *         the content can't be read
+   */
+  private Set<String> getApplications(String content) {
+    try {
+      Set<String> applications = new HashSet<>();
+      collectApplications(List.of(JsonUtils.fromJsonString(content, LayoutModel.class)), applications);
+      return applications;
+    } catch (Exception e) { // NOSONAR the JSON reader throws its checked parse errors unchecked
+      LOG.debug("The content of a section template can't be read", e);
+      return null; // NOSONAR the caller tells an unreadable content from an empty one
+    }
+  }
+
+  private void collectApplications(Collection<LayoutModel> elements, Set<String> applications) {
+    for (LayoutModel element : elements) {
+      if (element.getContentId() != null) {
+        applications.add(element.getContentId());
+      } else if (element.getChildren() != null) {
+        collectApplications(element.getChildren(), applications);
+      }
+    }
   }
 
 }

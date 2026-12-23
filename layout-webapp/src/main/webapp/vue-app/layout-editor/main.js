@@ -56,6 +56,12 @@ export function init() {
         i18n,
         data: () => ({
           containerTypes: extensionRegistry.loadExtensions('layout-editor', 'container'),
+          // The mode the editor is opened in, null for a page: a mode's
+          // toolbar actions replace Save draft and Publish
+          mode: new URLSearchParams(window.location.search).get('mode'),
+          // The draft node a mode hands the editor, which then clones none
+          givenDraftNodeId: new URLSearchParams(window.location.search).get('draftNodeId'),
+          toolbarActions: [],
           collator: new Intl.Collator(eXo.env.portal.language, {numeric: true, sensitivity: 'base'}),
           hoveredParentId: null,
           hoveredSectionId: null,
@@ -138,6 +144,14 @@ export function init() {
           isSpaceSiteTemplate() {
             return this.pageRef?.toLowerCase?.()?.indexOf('group_template::') === 0;
           },
+          newsletterMode() {
+            return this.mode === 'newsletter';
+          },
+          // A mode hands the editor the draft it works on: the editor loads
+          // it, clones none and leaves co-editing to the mode
+          hasGivenDraft() {
+            return !!this.mode && !!this.givenDraftNodeId;
+          },
         },
         watch: {
           movingParentId() {
@@ -167,6 +181,8 @@ export function init() {
           // This will ensure to preserve the original Page location URI
           new MutationObserver(this.setOriginalUri).observe(document, { subtree: true, childList: true });
           document.addEventListener('extension-layout-editor-container-updated', this.refreshContainerTypes);
+          document.addEventListener('extension-layout-editor-toolbar-action-updated', this.refreshToolbarActions);
+          this.refreshToolbarActions();
           this.$on('layout-editor-portlet-instances-refresh', this.refreshPortletInstances);
           document.addEventListener('drawerOpened', this.setDrawerOpened);
           document.addEventListener('drawerClosed', this.setDrawerClosed);
@@ -192,9 +208,11 @@ export function init() {
           async refreshPortletInstances() {
             this.loadingPortletInstances = true;
             try {
-              this.portletInstanceCategories =  await this.$portletInstanceCategoryService.getPortletInstanceCategories();
+              // A newsletter's page offers only the instances marked for
+              // newsletters, and the categories holding one: the server filters
+              this.portletInstanceCategories =  await this.$portletInstanceCategoryService.getPortletInstanceCategories(this.newsletterMode);
 
-              const applications = await this.$portletInstanceService.getPortletInstances();
+              const applications = await this.$portletInstanceService.getPortletInstances(0, this.newsletterMode);
               this.portletInstances = applications.filter(a => !a.disabled);
 
               const portlets = await this.$portletService.getPortlets();
@@ -209,6 +227,13 @@ export function init() {
           },
           refreshContainerTypes() {
             this.containerTypes = extensionRegistry.loadExtensions('layout-editor', 'container');
+          },
+          refreshToolbarActions() {
+            // Only the actions declared for the mode the editor is opened in
+            const actions = this.mode && extensionRegistry.loadExtensions('layout-editor', 'toolbar-action') || [];
+            this.toolbarActions = actions
+              .filter(action => action.mode === this.mode && action.id && action.vueComponent)
+              .sort((action1, action2) => (action1.rank || 0) - (action2.rank || 0));
           },
           updateParentAppDimensions() {
             this.parentAppDimensions = document.querySelector('#layoutEditor').getBoundingClientRect();

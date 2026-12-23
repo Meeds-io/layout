@@ -107,7 +107,8 @@ public class PageLayoutService {
 
   private static final String    PAGE_NOT_EDITABLE_MESSAGE       = "Page with ref %s isn't editable for user %s";
 
-  private static final String    PAGE_OUTDATED_ERROR             = "layout.pageOutdatedError";
+  /** The refusal of a layout naming elements its page no longer holds */
+  public static final String     PAGE_OUTDATED_ERROR             = "layout.pageOutdatedError";
 
   @Autowired
   private LayoutService          layoutService;
@@ -302,6 +303,25 @@ public class PageLayoutService {
 
   public PageKey clonePage(PageKey pageKey, String username) throws IllegalAccessException,
                                                              ObjectNotFoundException {
+    return clonePage(pageKey, username, username);
+  }
+
+  /**
+   * Clones a page into the draft of a user, for a caller whose own right to
+   * write the page is the one checked: the editor clones its user's draft,
+   * both being the same, and a module that makes a draft for one of its
+   * users calls it under the identity its page rights admit.
+   *
+   * @param  pageKey                 the page cloned
+   * @param  ownerUsername           the user the draft is named for
+   * @param  username                the caller, who must be able to write the
+   *                                   page
+   * @return                         the draft page's key
+   * @throws ObjectNotFoundException when the page does not exist
+   * @throws IllegalAccessException  when the caller may not write the page
+   */
+  public PageKey clonePage(PageKey pageKey, String ownerUsername, String username) throws IllegalAccessException,
+                                                                                   ObjectNotFoundException {
     Page page = getPageLayout(pageKey);
     if (page == null) {
       throw new ObjectNotFoundException(String.format(PAGE_NOT_EXISTS_MESSAGE, pageKey.format()));
@@ -313,8 +333,8 @@ public class PageLayoutService {
     // thus generate a dedicated storage identifier for
     // applications and thus a dedicated portlet preferences
     page.resetStorage();
-    page.setName(LayoutDraftService.draftPageKey(pageKey, username).getName());
-    page.setTitle(page.getTitle() + " Draft " + username);
+    page.setName(LayoutDraftService.draftPageKey(pageKey, ownerUsername).getName());
+    page.setTitle(page.getTitle() + " Draft " + ownerUsername);
     // A draft carries no access permission of its own: UserACL falls back to
     // the edit permission copied from the live page, so only the page's
     // editors open the draft, by its address, the REST and the tools alike

@@ -1211,6 +1211,51 @@ public class PortletInstanceServiceTest {
     assertEquals(List.of(offered), portletInstanceService.getPortletInstances(0, true, USERNAME, null, false));
   }
 
+  /**
+   * In newsletter mode a category is offered only while it holds an instance
+   * offered in newsletters that the user may add to a page: neither a
+   * category whose only such instance the user may not add, nor one whose
+   * instances are not offered there, nor one the user may not open
+   */
+  @Test
+  public void getPortletInstanceCategoriesHoldingAnInstanceOfferedInNewsletters() {
+    PortletInstanceCategory withOffered = newCategory(11l, Collections.emptyList());
+    PortletInstanceCategory withRefused = newCategory(12l, Collections.emptyList());
+    PortletInstanceCategory withNotOffered = newCategory(13l, Collections.emptyList());
+    PortletInstanceCategory empty = newCategory(14l, Collections.emptyList());
+    PortletInstanceCategory closed = newCategory(15l, List.of(INST_PERM + "-category"));
+    when(portletInstanceCategoryStorage.getPortletInstanceCategories()).thenReturn(List.of(withOffered,
+                                                                                         withRefused,
+                                                                                         withNotOffered,
+                                                                                         empty,
+                                                                                         closed));
+    PortletInstance offered = newPortletInstance(2l, true, Collections.emptyList());
+    offered.setCategoryId(11l);
+    PortletInstance refused = newPortletInstance(3l, true, List.of(INST_PERM));
+    refused.setCategoryId(12l);
+    PortletInstance notOffered = newPortletInstance(4l, false, Collections.emptyList());
+    notOffered.setCategoryId(13l);
+    PortletInstance inClosedCategory = newPortletInstance(5l, true, Collections.emptyList());
+    inClosedCategory.setCategoryId(15l);
+    when(portletInstanceStorage.getPortletInstances()).thenReturn(List.of(offered, refused, notOffered, inClosedCategory));
+
+    assertEquals(List.of(withOffered), portletInstanceService.getPortletInstanceCategories(true, USERNAME, null, false));
+    assertEquals(List.of(withOffered, withRefused, withNotOffered, empty),
+                 portletInstanceService.getPortletInstanceCategories(false, USERNAME, null, false));
+    assertEquals(List.of(withOffered, withRefused, withNotOffered, empty),
+                 portletInstanceService.getPortletInstanceCategories(USERNAME, null, false));
+
+    when(layoutAclService.hasPermission(USERNAME, INST_PERM)).thenReturn(true);
+    assertEquals(List.of(withOffered, withRefused), portletInstanceService.getPortletInstanceCategories(true, USERNAME, null, false));
+  }
+
+  private PortletInstanceCategory newCategory(long id, List<String> permissions) {
+    PortletInstanceCategory category = new PortletInstanceCategory();
+    category.setId(id);
+    category.setPermissions(permissions);
+    return category;
+  }
+
   @Test
   public void updatePortletInstanceNotStatingNewsletterKeepsTheStoredValue() throws ObjectNotFoundException,
                                                                              IllegalAccessException {

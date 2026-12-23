@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -76,6 +77,12 @@ class EmailRendererKeylessTest {
     assertEquals("content/ActivityList keys no setting",
                  assertThrows(UnsupportedOperationException.class,
                               () -> activityListRenderer.deleteSetting("Untitled-1-y", null)).getMessage());
+  }
+
+  /** Asked of every renderer when a page's unused content is looked for: none, never a refusal */
+  @Test
+  void shouldListNoSettingOfAPageByDefault() {
+    assertEquals(List.of(), activityListRenderer.getSettingNames("portal::site::page"));
   }
 
 }

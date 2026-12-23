@@ -106,7 +106,15 @@ public class SectionTemplateRestTest {
   void getSectionTemplatesWithUser() throws Exception {
     ResultActions response = mockMvc.perform(get(REST_PATH).with(testSimpleUser()));
     response.andExpect(status().isOk());
-    verify(sectionTemplateService).getSectionTemplates(any());
+    verify(sectionTemplateService).getSectionTemplates(any(), eq(false), eq(SIMPLE_USER));
+  }
+
+  /** The templates of a newsletter are those whose applications the user may add there */
+  @Test
+  void getSectionTemplatesOfANewsletterWithUser() throws Exception {
+    ResultActions response = mockMvc.perform(get(REST_PATH).param("newsletter", "true").with(testSimpleUser()));
+    response.andExpect(status().isOk());
+    verify(sectionTemplateService).getSectionTemplates(any(), eq(true), eq(SIMPLE_USER));
   }
 
   @Test

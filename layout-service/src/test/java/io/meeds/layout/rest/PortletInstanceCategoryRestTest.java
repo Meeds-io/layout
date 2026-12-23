@@ -103,7 +103,14 @@ public class PortletInstanceCategoryRestTest {
   void getPortletInstanceCategorysWithUser() throws Exception {
     ResultActions response = mockMvc.perform(get(REST_PATH).with(testSimpleUser()));
     response.andExpect(status().isOk());
-    verify(portletInstanceService).getPortletInstanceCategories(any(), any(), anyBoolean());
+    verify(portletInstanceService).getPortletInstanceCategories(eq(false), any(), any(), eq(true));
+  }
+
+  @Test
+  void getPortletInstanceCategorysOfferedInNewsletters() throws Exception {
+    ResultActions response = mockMvc.perform(get(REST_PATH).param("newsletter", "true").with(testSimpleUser()));
+    response.andExpect(status().isOk());
+    verify(portletInstanceService).getPortletInstanceCategories(eq(true), any(), any(), eq(true));
   }
 
   @Test

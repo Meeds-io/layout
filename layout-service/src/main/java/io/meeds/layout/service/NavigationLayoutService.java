@@ -367,10 +367,29 @@ public class NavigationLayoutService {
 
   public NodeData createDraftNode(Long nodeId, String username) throws ObjectNotFoundException,
                                                                 IllegalAccessException {
-    NodeData node = getNode(nodeId, username);
-    PageKey clonedPageKey = pageLayoutService.clonePage(node.getState().getPageRef(), username);
+    return createDraftNode(nodeId, username, username);
+  }
 
-    String clonedNodeName = node.getName() + "_draft_" + username;
+  /**
+   * Creates the draft node of a user, or points it at a new clone of the
+   * page when it exists, for a caller whose own rights are the ones checked:
+   * to view the node, to write its page and, when the draft node is created,
+   * to edit the site's navigation.
+   *
+   * @param  nodeId                  the navigation node of the live page
+   * @param  ownerUsername           the user the draft node and page are
+   *                                   named for
+   * @param  username                the caller
+   * @return                         the draft node
+   * @throws ObjectNotFoundException when the node or its page does not exist
+   * @throws IllegalAccessException  when the caller lacks one of those rights
+   */
+  public NodeData createDraftNode(Long nodeId, String ownerUsername, String username) throws ObjectNotFoundException,
+                                                                                      IllegalAccessException {
+    NodeData node = getNode(nodeId, username);
+    PageKey clonedPageKey = pageLayoutService.clonePage(node.getState().getPageRef(), ownerUsername, username);
+
+    String clonedNodeName = node.getName() + "_draft_" + ownerUsername;
     NodeContext<NodeContext<Object>> parentNode = navigationService.loadNode(node.getSiteKey());
     NodeContext<NodeContext<Object>> clonedNode = findNode(parentNode, clonedNodeName);
     if (clonedNode == null) {
