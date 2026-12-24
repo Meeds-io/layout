@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 
@@ -83,6 +84,11 @@ public class SectionTemplateImportService {
   private static final Log                LOG                           = ExoLogger.getLogger(SectionTemplateImportService.class);
 
   private static final Random             RANDOM                        = new Random();
+
+  private static final String             DATA_INIT_PREFERENCE          = "data.init";
+
+  /** Prefix of a text a window's initial data takes from the bundles */
+  public static final String              I18N_TEXT_PREFIX              = "i18n:";
 
   @Autowired
   private LayoutAclService                layoutAclService;
@@ -171,7 +177,11 @@ public class SectionTemplateImportService {
                                                       sectionTemplateId));
       }
     } else {
-      saveSectionTemplate(descriptor, sectionTemplateId);
+      try {
+        saveSectionTemplate(descriptor, sectionTemplateId);
+      } finally {
+        layoutTranslationService.clearBundles();
+      }
     }
   }
 
@@ -235,6 +245,30 @@ public class SectionTemplateImportService {
     return DatabindUtils.hasBackgroundImage(section) ? sectionTemplateDatabindPlugin.storeSectionContent(section) : content;
   }
 
+  /**
+   * Translates the texts of the windows' initial data ("data.init" preference,
+   * JSON only): an object whose single entry is "i18n:&lt;key&gt;", such as a
+   * Button's label {"en":"i18n:key"} or a Block of content's pages
+   * {"":"i18n:key"}, keeps its entry with the English text and gets the other
+   * languages' texts as {@link #translateEntry} says.
+   *
+   * @param  content the section content as the descriptor gives it
+   * @return         the content with its texts translated, unchanged when it
+   *                 has none
+   */
+  protected String translateTexts(String content) {
+    if (StringUtils.isBlank(content) || !content.contains(I18N_TEXT_PREFIX)) {
+      return content;
+    }
+    try {
+      Map<String, Object> section = JsonUtils.fromJsonString(content, Map.class);
+      return translateWindows(section) ? JsonUtils.toJsonString(section) : content;
+    } catch (Exception e) {
+      LOG.warn("Section template content isn't JSON, its texts are left untranslated", e);
+      return content;
+    }
+  }
+
   protected void saveNames(SectionTemplateDescriptor d, SectionTemplate sectionTemplate) {
     layoutTranslationService.saveTranslationLabels(SectionTemplateTranslationPlugin.OBJECT_TYPE,
                                                    sectionTemplate.getId(),
@@ -261,7 +295,7 @@ public class SectionTemplateImportService {
     if (isNew) {
       sectionTemplate = new SectionTemplate();
     }
-    sectionTemplate.setContent(toStoredContent(d.getContent()));
+    sectionTemplate.setContent(toStoredContent(translateTexts(d.getContent())));
     sectionTemplate.setCategory(d.getCategory());
     sectionTemplate.setSystem(d.isSystem());
     sectionTemplate.setDisabled(d.isDisabled());
@@ -327,6 +361,93 @@ public class SectionTemplateImportService {
       FileUtils.copyInputStreamToFile(inputStream, tempFile);
       return tempFile;
     }
+  }
+
+  @SuppressWarnings("unchecked")
+  private boolean translateWindows(Object node) {
+    boolean translated = false;
+    if (node instanceof Map<?, ?> map) {
+      if (DATA_INIT_PREFERENCE.equals(map.get("name")) && map.get("value") instanceof String data) {
+        String translatedData = translateData(data);
+        if (!translatedData.equals(data)) {
+          ((Map<String, Object>) map).put("value", translatedData);
+          translated = true;
+        }
+      }
+      for (Object child : map.values()) {
+        translated = translateWindows(child) || translated;
+      }
+    } else if (node instanceof List<?> list) {
+      for (Object child : list) {
+        translated = translateWindows(child) || translated;
+      }
+    }
+    return translated;
+  }
+
+  private String translateData(String data) {
+    if (!data.contains(I18N_TEXT_PREFIX)) {
+      return data;
+    }
+    Object dataNode;
+    try {
+      dataNode = JsonUtils.fromJsonString(data, Object.class);
+    } catch (Exception e) {
+      // Initial data that isn't JSON, such as an image, holds no text
+      return data;
+    }
+    return translateNode(dataNode) ? JsonUtils.toJsonString(dataNode) : data;
+  }
+
+  @SuppressWarnings("unchecked")
+  private boolean translateNode(Object node) {
+    if (node instanceof Map<?, ?> map) {
+      if (map.size() == 1) {
+        Map.Entry<?, ?> entry = map.entrySet().iterator().next();
+        if (entry.getValue() instanceof String text && text.startsWith(I18N_TEXT_PREFIX)) {
+          translateEntry((Map<String, Object>) map, (String) entry.getKey(), text.substring(I18N_TEXT_PREFIX.length()));
+          return true;
+        }
+      }
+      boolean translated = false;
+      for (Object child : map.values()) {
+        translated = translateNode(child) || translated;
+      }
+      return translated;
+    } else if (node instanceof List<?> list) {
+      boolean translated = false;
+      for (Object child : list) {
+        translated = translateNode(child) || translated;
+      }
+      return translated;
+    }
+    return false;
+  }
+
+  /**
+   * Gives a text its English entry and one entry per language that translates
+   * it. The texts of a block, keyed by language, also give the English text to
+   * every other platform language, as a section template's name does, so that
+   * a section shows one language when the platform's default isn't English; a
+   * page's texts, whose "" entry is the default note, get no English copy.
+   */
+  private void translateEntry(Map<String, Object> texts, String language, String i18nKey) {
+    Map<String, String> translations = layoutTranslationService.getTranslations(i18nKey);
+    if (translations.isEmpty()) {
+      LOG.warn("No English text for key {} of a section template, the key is shown instead", i18nKey);
+      texts.put(language, i18nKey);
+      return;
+    }
+    String englishText = translations.get("en");
+    texts.put(language, englishText);
+    if (!language.isEmpty()) {
+      layoutTranslationService.getLanguages().forEach(platformLanguage -> texts.put(platformLanguage, englishText));
+    }
+    translations.forEach((translationLanguage, text) -> {
+      if (!"en".equals(translationLanguage)) {
+        texts.put(translationLanguage, text);
+      }
+    });
   }
 
 }
