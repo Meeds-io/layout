@@ -86,6 +86,27 @@ public class LayoutTranslationImportService {
                                                                         isRichText));
   }
 
+  /**
+   * @return the platform languages as a reader's page sends them
+   */
+  public List<String> getLanguages() {
+    return localeConfigService.getLocalConfigs()
+                              .stream()
+                              .map(LocaleConfig::getLocale)
+                              .filter(locale -> !StringUtils.equals(locale.toLanguageTag(), "ma"))
+                              .map(this::getPageLanguage)
+                              .distinct()
+                              .toList();
+  }
+
+  /**
+   * Forgets the bundles read since the last import, once a template is
+   * restored out of an import
+   */
+  public void clearBundles() {
+    bundles.clear();
+  }
+
   public void postImport(String objectType) {
     List<Runnable> runnables = postImportProcessors.get(objectType);
     if (runnables != null) {

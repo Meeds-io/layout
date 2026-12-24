@@ -25,7 +25,6 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -39,10 +38,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
-
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.commons.api.settings.SettingValue;
@@ -182,7 +177,11 @@ public class SectionTemplateImportService {
                                                       sectionTemplateId));
       }
     } else {
-      saveSectionTemplate(descriptor, sectionTemplateId);
+      try {
+        saveSectionTemplate(descriptor, sectionTemplateId);
+      } finally {
+        layoutTranslationService.clearBundles();
+      }
     }
   }
 
@@ -241,6 +240,11 @@ public class SectionTemplateImportService {
    * @param  content the content of a shipped section template
    * @return         the content to store
    */
+  protected String toStoredContent(String content) {
+    LayoutModel section = JsonUtils.fromJsonString(content, LayoutModel.class);
+    return DatabindUtils.hasBackgroundImage(section) ? sectionTemplateDatabindPlugin.storeSectionContent(section) : content;
+  }
+
   /**
    * Translates the texts of the windows' initial data ("data.init" preference,
    * JSON only): an object whose single entry is "i18n:&lt;key&gt;", such as a
@@ -257,17 +261,12 @@ public class SectionTemplateImportService {
       return content;
     }
     try {
-      JsonNode section = JsonUtils.OBJECT_MAPPER.readTree(content);
-      return translateWindows(section) ? JsonUtils.OBJECT_MAPPER.writeValueAsString(section) : content;
-    } catch (JsonProcessingException e) {
+      Map<String, Object> section = JsonUtils.fromJsonString(content, Map.class);
+      return translateWindows(section) ? JsonUtils.toJsonString(section) : content;
+    } catch (Exception e) {
       LOG.warn("Section template content isn't JSON, its texts are left untranslated", e);
       return content;
     }
-  }
-
-  protected String toStoredContent(String content) {
-    LayoutModel section = JsonUtils.fromJsonString(content, LayoutModel.class);
-    return DatabindUtils.hasBackgroundImage(section) ? sectionTemplateDatabindPlugin.storeSectionContent(section) : content;
   }
 
   protected void saveNames(SectionTemplateDescriptor d, SectionTemplate sectionTemplate) {
@@ -364,20 +363,24 @@ public class SectionTemplateImportService {
     }
   }
 
-  private boolean translateWindows(JsonNode node) {
+  @SuppressWarnings("unchecked")
+  private boolean translateWindows(Object node) {
     boolean translated = false;
-    if (node instanceof ObjectNode objectNode
-        && DATA_INIT_PREFERENCE.equals(objectNode.path("name").asText(null))
-        && objectNode.path("value").isTextual()) {
-      String data = objectNode.get("value").asText();
-      String translatedData = translateData(data);
-      if (!translatedData.equals(data)) {
-        objectNode.put("value", translatedData);
-        translated = true;
+    if (node instanceof Map<?, ?> map) {
+      if (DATA_INIT_PREFERENCE.equals(map.get("name")) && map.get("value") instanceof String data) {
+        String translatedData = translateData(data);
+        if (!translatedData.equals(data)) {
+          ((Map<String, Object>) map).put("value", translatedData);
+          translated = true;
+        }
       }
-    }
-    for (JsonNode child : node) {
-      translated = translateWindows(child) || translated;
+      for (Object child : map.values()) {
+        translated = translateWindows(child) || translated;
+      }
+    } else if (node instanceof List<?> list) {
+      for (Object child : list) {
+        translated = translateWindows(child) || translated;
+      }
     }
     return translated;
   }
@@ -386,39 +389,60 @@ public class SectionTemplateImportService {
     if (!data.contains(I18N_TEXT_PREFIX)) {
       return data;
     }
+    Object dataNode;
     try {
-      JsonNode dataNode = JsonUtils.OBJECT_MAPPER.readTree(data);
-      return dataNode != null && translateNode(dataNode) ? JsonUtils.OBJECT_MAPPER.writeValueAsString(dataNode) : data;
-    } catch (JsonProcessingException e) {
+      dataNode = JsonUtils.fromJsonString(data, Object.class);
+    } catch (Exception e) {
       // Initial data that isn't JSON, such as an image, holds no text
       return data;
     }
+    return translateNode(dataNode) ? JsonUtils.toJsonString(dataNode) : data;
   }
 
-  private boolean translateNode(JsonNode node) {
-    if (node instanceof ObjectNode objectNode && objectNode.size() == 1) {
-      Map.Entry<String, JsonNode> entry = objectNode.fields().next();
-      if (entry.getValue().isTextual() && entry.getValue().asText().startsWith(I18N_TEXT_PREFIX)) {
-        translateEntry(objectNode, entry.getKey(), entry.getValue().asText().substring(I18N_TEXT_PREFIX.length()));
-        return true;
+  @SuppressWarnings("unchecked")
+  private boolean translateNode(Object node) {
+    if (node instanceof Map<?, ?> map) {
+      if (map.size() == 1) {
+        Map.Entry<?, ?> entry = map.entrySet().iterator().next();
+        if (entry.getValue() instanceof String text && text.startsWith(I18N_TEXT_PREFIX)) {
+          translateEntry((Map<String, Object>) map, (String) entry.getKey(), text.substring(I18N_TEXT_PREFIX.length()));
+          return true;
+        }
       }
+      boolean translated = false;
+      for (Object child : map.values()) {
+        translated = translateNode(child) || translated;
+      }
+      return translated;
+    } else if (node instanceof List<?> list) {
+      boolean translated = false;
+      for (Object child : list) {
+        translated = translateNode(child) || translated;
+      }
+      return translated;
     }
-    boolean translated = false;
-    Iterator<JsonNode> children = node.elements();
-    while (children.hasNext()) {
-      translated = translateNode(children.next()) || translated;
-    }
-    return translated;
+    return false;
   }
 
-  private void translateEntry(ObjectNode texts, String language, String i18nKey) {
+  /**
+   * Gives a text its English entry and one entry per language that translates
+   * it. The texts of a block, keyed by language, also give the English text to
+   * every other platform language, as a section template's name does, so that
+   * a section shows one language when the platform's default isn't English; a
+   * page's texts, whose "" entry is the default note, get no English copy.
+   */
+  private void translateEntry(Map<String, Object> texts, String language, String i18nKey) {
     Map<String, String> translations = layoutTranslationService.getTranslations(i18nKey);
     if (translations.isEmpty()) {
       LOG.warn("No English text for key {} of a section template, the key is shown instead", i18nKey);
       texts.put(language, i18nKey);
       return;
     }
-    texts.put(language, translations.get("en"));
+    String englishText = translations.get("en");
+    texts.put(language, englishText);
+    if (!language.isEmpty()) {
+      layoutTranslationService.getLanguages().forEach(platformLanguage -> texts.put(platformLanguage, englishText));
+    }
     translations.forEach((translationLanguage, text) -> {
       if (!"en".equals(translationLanguage)) {
         texts.put(translationLanguage, text);

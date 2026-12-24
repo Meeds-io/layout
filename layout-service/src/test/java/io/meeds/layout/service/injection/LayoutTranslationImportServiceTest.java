@@ -45,7 +45,8 @@ public class LayoutTranslationImportServiceTest {
                                                                Locale.FRENCH, "Voir plus de vidéos",
                                                                Locale.of("pt", "BR"), "Ver mais vídeos",
                                                                Locale.of("pt", "PT"), "Ver mais vídeos (PT)",
-                                                               Locale.GERMAN, "Watch more videos"),
+                                                               Locale.GERMAN, "Watch more videos",
+                                                               Locale.of("ma"), "Not a platform language"),
                                                         Locale.ENGLISH,
                                                         Locale.FRENCH,
                                                         Locale.of("pt", "BR"),
@@ -64,6 +65,12 @@ public class LayoutTranslationImportServiceTest {
                         "pt-PT",
                         "Ver mais vídeos (PT)"),
                  service.getTranslations(KEY));
+  }
+
+  @Test
+  public void thePlatformLanguagesAreGivenAsAPageSendsThem() {
+    LayoutTranslationImportService service = newService(Map.of(), Locale.ENGLISH, Locale.of("pt", "BR"), Locale.of("ma"));
+    assertEquals(List.of("en", "pt-BR"), service.getLanguages());
   }
 
   @Test

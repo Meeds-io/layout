@@ -49,7 +49,6 @@ import io.meeds.layout.service.PortletService;
 import io.meeds.layout.service.SectionTemplateService;
 import io.meeds.layout.util.JsonUtils;
 
-import com.fasterxml.jackson.databind.JsonNode;
 
 @SpringBootTest(classes = { SectionTemplateImportService.class })
 @ExtendWith(MockitoExtension.class)
@@ -114,17 +113,20 @@ public class SectionTemplateImportServiceTest {
   }
 
   @Test
+  @SuppressWarnings("unchecked")
   public void aButtonLabelKeyIsGivenInEachLanguageThatTranslatesIt() {
     when(layoutTranslationService.getTranslations("k.button")).thenReturn(translations("en", "Watch more videos",
                                                                                        "fr", "Voir plus de vidéos",
                                                                                        "pt", "Ver mais vídeos"));
+    when(layoutTranslationService.getLanguages()).thenReturn(java.util.List.of("en", "fr", "pt", "de"));
     String content = section("{\"type\":\"button\",\"settings\":{\"label\":{\"en\":\"i18n:k.button\"},\"style\":\"outline\"}}");
 
-    JsonNode data = dataInit(sectionTemplateImportService.translateTexts(content));
+    Map<String, Object> settings = (Map<String, Object>) dataInit(sectionTemplateImportService.translateTexts(content)).get("settings");
 
-    assertEquals("{\"en\":\"Watch more videos\",\"fr\":\"Voir plus de vidéos\",\"pt\":\"Ver mais vídeos\"}",
-                 data.at("/settings/label").toString());
-    assertEquals("outline", data.at("/settings/style").asText());
+    // German has no translation: its readers get the English text, as a template's name
+    assertEquals(Map.of("en", "Watch more videos", "fr", "Voir plus de vidéos", "pt", "Ver mais vídeos", "de", "Watch more videos"),
+                 settings.get("label"));
+    assertEquals("outline", settings.get("style"));
   }
 
   @Test
@@ -133,9 +135,11 @@ public class SectionTemplateImportServiceTest {
                                                                                      "fr", "<h2>Titre</h2>"));
     String content = section("{\"pages\":{\"\":\"i18n:k.text\"}}");
 
-    JsonNode data = dataInit(sectionTemplateImportService.translateTexts(content));
+    when(layoutTranslationService.getLanguages()).thenReturn(java.util.List.of("en", "fr", "de"));
 
-    assertEquals("{\"\":\"<h2>Title</h2>\",\"fr\":\"<h2>Titre</h2>\"}", data.get("pages").toString());
+    Map<String, Object> data = dataInit(sectionTemplateImportService.translateTexts(content));
+
+    assertEquals(Map.of("", "<h2>Title</h2>", "fr", "<h2>Titre</h2>"), data.get("pages"));
   }
 
   @Test
@@ -143,7 +147,7 @@ public class SectionTemplateImportServiceTest {
     when(layoutTranslationService.getTranslations("k.missing")).thenReturn(Map.of());
     String content = section("{\"pages\":{\"\":\"i18n:k.missing\"}}");
 
-    assertEquals("{\"\":\"k.missing\"}", dataInit(sectionTemplateImportService.translateTexts(content)).get("pages").toString());
+    assertEquals(Map.of("", "k.missing"), dataInit(sectionTemplateImportService.translateTexts(content)).get("pages"));
   }
 
   @Test
@@ -160,6 +164,7 @@ public class SectionTemplateImportServiceTest {
   }
 
   @Test
+  @SuppressWarnings("unchecked")
   public void anImportedOrRestoredTemplateIsSavedWithItsTextsTranslated() {
     when(layoutTranslationService.getTranslations("k.button")).thenReturn(translations("en", "Learn more", "fr", "En savoir plus"));
     when(sectionTemplateService.createSectionTemplate(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -168,7 +173,30 @@ public class SectionTemplateImportServiceTest {
 
     SectionTemplate saved = sectionTemplateImportService.saveSectionTemplate(descriptor, 0);
 
-    assertEquals("{\"en\":\"Learn more\",\"fr\":\"En savoir plus\"}", dataInit(saved.getContent()).at("/settings/label").toString());
+    assertEquals(Map.of("en", "Learn more", "fr", "En savoir plus"),
+                 ((Map<String, Object>) dataInit(saved.getContent()).get("settings")).get("label"));
+  }
+
+  @Test
+  public void aRestoreSavesTheShippedTemplateAndForgetsTheBundlesItRead() throws Exception {
+    when(layoutAclService.isAdministrator("root")).thenReturn(true);
+    SectionTemplate template = new SectionTemplate();
+    template.setId(5);
+    template.setSystem(true);
+    when(sectionTemplateService.getSectionTemplate(5)).thenReturn(template);
+    SectionTemplateDescriptor descriptor = new SectionTemplateDescriptor();
+    descriptor.setNameId("textAndVideo");
+    descriptor.setContent(section("{\"settings\":{\"label\":{\"en\":\"i18n:k.button\"}}}"));
+    org.springframework.test.util.ReflectionTestUtils.setField(sectionTemplateImportService,
+                                                               "sectionTemplateDescriptors",
+                                                               java.util.List.of(descriptor));
+    org.mockito.Mockito.doReturn(org.exoplatform.commons.api.settings.SettingValue.create("5")).when(settingService).get(any(), any(), org.mockito.ArgumentMatchers.eq("textAndVideo"));
+    when(layoutTranslationService.getTranslations("k.button")).thenReturn(translations("en", "Learn more"));
+
+    sectionTemplateImportService.restoreSectionTemplate(5, "root");
+
+    verify(sectionTemplateService).updateSectionTemplate(argThat(saved -> saved.getContent().contains("Learn more")));
+    verify(layoutTranslationService).clearBundles();
   }
 
   private static String section(String dataInit) {
@@ -187,9 +215,13 @@ public class SectionTemplateImportServiceTest {
                                                                                                                     dataInit))))))));
   }
 
-  private static JsonNode dataInit(String content) {
-    JsonNode window = JsonUtils.fromJsonString(content, JsonNode.class).at("/children/0/children/0");
-    return JsonUtils.fromJsonString(window.at("/preferences/0/value").asText(), JsonNode.class);
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> dataInit(String content) {
+    Map<String, Object> section = JsonUtils.fromJsonString(content, Map.class);
+    Map<String, Object> cell = ((java.util.List<Map<String, Object>>) section.get("children")).get(0);
+    Map<String, Object> window = ((java.util.List<Map<String, Object>>) cell.get("children")).get(0);
+    Map<String, Object> preference = ((java.util.List<Map<String, Object>>) window.get("preferences")).get(0);
+    return JsonUtils.fromJsonString((String) preference.get("value"), Map.class);
   }
 
   private static Map<String, String> translations(String... languageAndTexts) {
