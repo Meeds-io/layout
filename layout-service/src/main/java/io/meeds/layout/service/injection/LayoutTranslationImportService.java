@@ -97,9 +97,10 @@ public class LayoutTranslationImportService {
 
   /**
    * Gives the texts an i18n key has in the platform languages, keyed by the
-   * language a reader's page sends ({@link Locale#getLanguage()}): the English
-   * text under "en", then each language whose text differs from it, the first
-   * locale of a language winning (pt_BR before pt_PT when configured so).
+   * language as a reader's page sends it, its country appended when it has one
+   * ("fr", "pt-BR"): the English text under "en", then each language whose text
+   * differs from it. A language whose bundle gives the English text has no
+   * entry, so that its readers get the content's own fallback.
    *
    * @param  i18nKey the key of the locale.portlet.Portlets and
    *                   locale.portlet.LayoutEditor bundles
@@ -120,7 +121,7 @@ public class LayoutTranslationImportService {
                        .forEach(locale -> {
                          String text = getBundleText(i18nKey, locale);
                          if (text != null && !text.equals(englishText)) {
-                           translations.putIfAbsent(locale.getLanguage(), text);
+                           translations.put(getPageLanguage(locale), text);
                          }
                        });
     return translations;
@@ -160,6 +161,10 @@ public class LayoutTranslationImportService {
       return text;
     }
     return defaultLabel == null ? label : defaultLabel;
+  }
+
+  private String getPageLanguage(Locale locale) {
+    return StringUtils.isBlank(locale.getCountry()) ? locale.getLanguage() : locale.getLanguage() + "-" + locale.getCountry();
   }
 
   private String getBundleText(String key, Locale locale) {

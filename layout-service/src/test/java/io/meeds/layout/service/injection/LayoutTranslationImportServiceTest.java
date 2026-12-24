@@ -54,9 +54,15 @@ public class LayoutTranslationImportServiceTest {
                                                         Locale.ITALIAN,
                                                         Locale.of("ma"));
     // German falls back to the English text and Italian has no bundle text: no
-    // entry for them; Portuguese is keyed as a page sends it, its first locale
-    // winning
-    assertEquals(Map.of("en", "Watch more videos", "fr", "Voir plus de vidéos", "pt", "Ver mais vídeos"),
+    // entry for them; each Portuguese is keyed as a page sends its language
+    assertEquals(Map.of("en",
+                        "Watch more videos",
+                        "fr",
+                        "Voir plus de vidéos",
+                        "pt-BR",
+                        "Ver mais vídeos",
+                        "pt-PT",
+                        "Ver mais vídeos (PT)"),
                  service.getTranslations(KEY));
   }
 
