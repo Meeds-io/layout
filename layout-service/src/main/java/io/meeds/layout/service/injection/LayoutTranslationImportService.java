@@ -20,6 +20,7 @@ package io.meeds.layout.service.injection;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -35,6 +36,7 @@ import org.springframework.stereotype.Component;
 import org.exoplatform.container.PortalContainer;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
+import org.exoplatform.services.resources.LocaleConfig;
 import org.exoplatform.services.resources.LocaleConfigService;
 import org.exoplatform.services.resources.ResourceBundleService;
 
@@ -93,6 +95,37 @@ public class LayoutTranslationImportService {
     bundles.clear();
   }
 
+  /**
+   * Gives the texts an i18n key has in the platform languages, keyed by the
+   * language a reader's page sends ({@link Locale#getLanguage()}): the English
+   * text under "en", then each language whose text differs from it, the first
+   * locale of a language winning (pt_BR before pt_PT when configured so).
+   *
+   * @param  i18nKey the key of the locale.portlet.Portlets and
+   *                   locale.portlet.LayoutEditor bundles
+   * @return         the texts by language, empty when no English text exists
+   *                 for the key
+   */
+  public Map<String, String> getTranslations(String i18nKey) {
+    Map<String, String> translations = new LinkedHashMap<>();
+    String englishText = getBundleText(i18nKey, Locale.ENGLISH);
+    if (englishText == null) {
+      return translations;
+    }
+    translations.put(Locale.ENGLISH.getLanguage(), englishText);
+    localeConfigService.getLocalConfigs()
+                       .stream()
+                       .map(LocaleConfig::getLocale)
+                       .filter(locale -> !StringUtils.equals(locale.toLanguageTag(), "ma"))
+                       .forEach(locale -> {
+                         String text = getBundleText(i18nKey, locale);
+                         if (text != null && !text.equals(englishText)) {
+                           translations.putIfAbsent(locale.getLanguage(), text);
+                         }
+                       });
+    return translations;
+  }
+
   @SneakyThrows
   @ContainerTransactional
   private void saveTranslationLabelsForAllLanguages(String objectType,
@@ -122,19 +155,26 @@ public class LayoutTranslationImportService {
   }
 
   private String getI18NLabel(String label, Locale locale, String defaultLabel) {
-    try {
-      ResourceBundle resourceBundle = getResourceBundle(locale);
-      if (resourceBundle != null
-          && resourceBundle.containsKey(label)) {
-        return resourceBundle.getString(label);
-      }
-    } catch (Exception e) {
-      LOG.debug("Resource Bundle not found with locale {}", locale, e);
+    String text = getBundleText(label, locale);
+    if (text != null) {
+      return text;
     }
     return defaultLabel == null ? label : defaultLabel;
   }
 
-  private ResourceBundle getResourceBundle(Locale locale) {
+  private String getBundleText(String key, Locale locale) {
+    try {
+      ResourceBundle resourceBundle = getResourceBundle(locale);
+      if (resourceBundle != null && resourceBundle.containsKey(key)) {
+        return resourceBundle.getString(key);
+      }
+    } catch (Exception e) {
+      LOG.debug("Resource Bundle not found with locale {}", locale, e);
+    }
+    return null;
+  }
+
+  protected ResourceBundle getResourceBundle(Locale locale) {
     return bundles.computeIfAbsent(locale,
                                    l -> resourceBundleService.getResourceBundle(new String[] { "locale.portlet.Portlets",
                                                                                                "locale.portlet.LayoutEditor" },

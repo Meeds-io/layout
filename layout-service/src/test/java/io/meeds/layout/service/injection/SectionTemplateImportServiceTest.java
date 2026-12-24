@@ -27,6 +27,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -38,10 +41,15 @@ import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.container.configuration.ConfigurationManager;
 import org.exoplatform.social.attachment.AttachmentService;
 
+import io.meeds.layout.model.SectionTemplate;
+import io.meeds.layout.model.SectionTemplateDescriptor;
 import io.meeds.layout.plugin.SectionTemplateDatabindPlugin;
 import io.meeds.layout.service.LayoutAclService;
 import io.meeds.layout.service.PortletService;
 import io.meeds.layout.service.SectionTemplateService;
+import io.meeds.layout.util.JsonUtils;
+
+import com.fasterxml.jackson.databind.JsonNode;
 
 @SpringBootTest(classes = { SectionTemplateImportService.class })
 @ExtendWith(MockitoExtension.class)
@@ -103,6 +111,93 @@ public class SectionTemplateImportServiceTest {
     verify(sectionTemplateDatabindPlugin).storeSectionContent(argThat(section -> image.equals(section.getChildren()
                                                                                                      .getFirst()
                                                                                                      .getBackgroundImage())));
+  }
+
+  @Test
+  public void aButtonLabelKeyIsGivenInEachLanguageThatTranslatesIt() {
+    when(layoutTranslationService.getTranslations("k.button")).thenReturn(translations("en", "Watch more videos",
+                                                                                       "fr", "Voir plus de vidéos",
+                                                                                       "pt", "Ver mais vídeos"));
+    String content = section("{\"type\":\"button\",\"settings\":{\"label\":{\"en\":\"i18n:k.button\"},\"style\":\"outline\"}}");
+
+    JsonNode data = dataInit(sectionTemplateImportService.translateTexts(content));
+
+    assertEquals("{\"en\":\"Watch more videos\",\"fr\":\"Voir plus de vidéos\",\"pt\":\"Ver mais vídeos\"}",
+                 data.at("/settings/label").toString());
+    assertEquals("outline", data.at("/settings/style").asText());
+  }
+
+  @Test
+  public void aPageKeyKeepsItsDefaultEntryInEnglishWithNoEnglishCopy() {
+    when(layoutTranslationService.getTranslations("k.text")).thenReturn(translations("en", "<h2>Title</h2>",
+                                                                                     "fr", "<h2>Titre</h2>"));
+    String content = section("{\"pages\":{\"\":\"i18n:k.text\"}}");
+
+    JsonNode data = dataInit(sectionTemplateImportService.translateTexts(content));
+
+    assertEquals("{\"\":\"<h2>Title</h2>\",\"fr\":\"<h2>Titre</h2>\"}", data.get("pages").toString());
+  }
+
+  @Test
+  public void aKeyWithNoEnglishTextIsShownAsTheKey() {
+    when(layoutTranslationService.getTranslations("k.missing")).thenReturn(Map.of());
+    String content = section("{\"pages\":{\"\":\"i18n:k.missing\"}}");
+
+    assertEquals("{\"\":\"k.missing\"}", dataInit(sectionTemplateImportService.translateTexts(content)).get("pages").toString());
+  }
+
+  @Test
+  public void aContentWithNoKeyIsLeftAsWritten() {
+    clearInvocations(layoutTranslationService);
+    String plainText = section("{\"pages\":{\"\":\"<p>Hello</p>\"}}");
+    String notJson = "{\"template\":\"FlexContainer\",\"children\":[{\"contentId\":\"content/Image\",\"preferences\":[{\"name\":\"data.init\",\"value\":\"i18n:UklGR\"}]}]}";
+    String otherPreference = "{\"template\":\"FlexContainer\",\"children\":[{\"contentId\":\"content/Button\",\"preferences\":[{\"name\":\"title\",\"value\":\"{\\\"en\\\":\\\"i18n:k\\\"}\"}]}]}";
+
+    assertEquals(plainText, sectionTemplateImportService.translateTexts(plainText));
+    assertEquals(notJson, sectionTemplateImportService.translateTexts(notJson));
+    assertEquals(otherPreference, sectionTemplateImportService.translateTexts(otherPreference));
+    verifyNoInteractions(layoutTranslationService);
+  }
+
+  @Test
+  public void anImportedOrRestoredTemplateIsSavedWithItsTextsTranslated() {
+    when(layoutTranslationService.getTranslations("k.button")).thenReturn(translations("en", "Learn more", "fr", "En savoir plus"));
+    when(sectionTemplateService.createSectionTemplate(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    SectionTemplateDescriptor descriptor = new SectionTemplateDescriptor();
+    descriptor.setContent(section("{\"settings\":{\"label\":{\"en\":\"i18n:k.button\"}}}"));
+
+    SectionTemplate saved = sectionTemplateImportService.saveSectionTemplate(descriptor, 0);
+
+    assertEquals("{\"en\":\"Learn more\",\"fr\":\"En savoir plus\"}", dataInit(saved.getContent()).at("/settings/label").toString());
+  }
+
+  private static String section(String dataInit) {
+    return JsonUtils.toJsonString(Map.of("template",
+                                         "FlexContainer",
+                                         "children",
+                                         java.util.List.of(Map.of("template",
+                                                                  "CellContainer",
+                                                                  "children",
+                                                                  java.util.List.of(Map.of("contentId",
+                                                                                           "content/Button",
+                                                                                           "preferences",
+                                                                                           java.util.List.of(Map.of("name",
+                                                                                                                    "data.init",
+                                                                                                                    "value",
+                                                                                                                    dataInit))))))));
+  }
+
+  private static JsonNode dataInit(String content) {
+    JsonNode window = JsonUtils.fromJsonString(content, JsonNode.class).at("/children/0/children/0");
+    return JsonUtils.fromJsonString(window.at("/preferences/0/value").asText(), JsonNode.class);
+  }
+
+  private static Map<String, String> translations(String... languageAndTexts) {
+    Map<String, String> translations = new LinkedHashMap<>();
+    for (int i = 0; i < languageAndTexts.length; i += 2) {
+      translations.put(languageAndTexts[i], languageAndTexts[i + 1]);
+    }
+    return translations;
   }
 
 }

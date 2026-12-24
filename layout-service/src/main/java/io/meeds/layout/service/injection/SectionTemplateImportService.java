@@ -25,7 +25,9 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 
@@ -37,6 +39,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.commons.api.settings.SettingValue;
@@ -83,6 +89,11 @@ public class SectionTemplateImportService {
   private static final Log                LOG                           = ExoLogger.getLogger(SectionTemplateImportService.class);
 
   private static final Random             RANDOM                        = new Random();
+
+  private static final String             DATA_INIT_PREFERENCE          = "data.init";
+
+  /** Prefix of a text a window's initial data takes from the bundles */
+  public static final String              I18N_TEXT_PREFIX              = "i18n:";
 
   @Autowired
   private LayoutAclService                layoutAclService;
@@ -230,6 +241,30 @@ public class SectionTemplateImportService {
    * @param  content the content of a shipped section template
    * @return         the content to store
    */
+  /**
+   * Translates the texts of the windows' initial data ("data.init" preference,
+   * JSON only): an object whose single entry is "i18n:&lt;key&gt;", such as a
+   * Button's label {"en":"i18n:key"} or a Block of content's pages
+   * {"":"i18n:key"}, keeps its entry with the English text and gets one entry
+   * per language that translates the key.
+   *
+   * @param  content the section content as the descriptor gives it
+   * @return         the content with its texts translated, unchanged when it
+   *                 has none
+   */
+  protected String translateTexts(String content) {
+    if (StringUtils.isBlank(content) || !content.contains(I18N_TEXT_PREFIX)) {
+      return content;
+    }
+    try {
+      JsonNode section = JsonUtils.OBJECT_MAPPER.readTree(content);
+      return translateWindows(section) ? JsonUtils.OBJECT_MAPPER.writeValueAsString(section) : content;
+    } catch (JsonProcessingException e) {
+      LOG.warn("Section template content isn't JSON, its texts are left untranslated", e);
+      return content;
+    }
+  }
+
   protected String toStoredContent(String content) {
     LayoutModel section = JsonUtils.fromJsonString(content, LayoutModel.class);
     return DatabindUtils.hasBackgroundImage(section) ? sectionTemplateDatabindPlugin.storeSectionContent(section) : content;
@@ -261,7 +296,7 @@ public class SectionTemplateImportService {
     if (isNew) {
       sectionTemplate = new SectionTemplate();
     }
-    sectionTemplate.setContent(toStoredContent(d.getContent()));
+    sectionTemplate.setContent(toStoredContent(translateTexts(d.getContent())));
     sectionTemplate.setCategory(d.getCategory());
     sectionTemplate.setSystem(d.isSystem());
     sectionTemplate.setDisabled(d.isDisabled());
@@ -327,6 +362,68 @@ public class SectionTemplateImportService {
       FileUtils.copyInputStreamToFile(inputStream, tempFile);
       return tempFile;
     }
+  }
+
+  private boolean translateWindows(JsonNode node) {
+    boolean translated = false;
+    if (node instanceof ObjectNode objectNode
+        && DATA_INIT_PREFERENCE.equals(objectNode.path("name").asText(null))
+        && objectNode.path("value").isTextual()) {
+      String data = objectNode.get("value").asText();
+      String translatedData = translateData(data);
+      if (!translatedData.equals(data)) {
+        objectNode.put("value", translatedData);
+        translated = true;
+      }
+    }
+    for (JsonNode child : node) {
+      translated = translateWindows(child) || translated;
+    }
+    return translated;
+  }
+
+  private String translateData(String data) {
+    if (!data.contains(I18N_TEXT_PREFIX)) {
+      return data;
+    }
+    try {
+      JsonNode dataNode = JsonUtils.OBJECT_MAPPER.readTree(data);
+      return dataNode != null && translateNode(dataNode) ? JsonUtils.OBJECT_MAPPER.writeValueAsString(dataNode) : data;
+    } catch (JsonProcessingException e) {
+      // Initial data that isn't JSON, such as an image, holds no text
+      return data;
+    }
+  }
+
+  private boolean translateNode(JsonNode node) {
+    if (node instanceof ObjectNode objectNode && objectNode.size() == 1) {
+      Map.Entry<String, JsonNode> entry = objectNode.fields().next();
+      if (entry.getValue().isTextual() && entry.getValue().asText().startsWith(I18N_TEXT_PREFIX)) {
+        translateEntry(objectNode, entry.getKey(), entry.getValue().asText().substring(I18N_TEXT_PREFIX.length()));
+        return true;
+      }
+    }
+    boolean translated = false;
+    Iterator<JsonNode> children = node.elements();
+    while (children.hasNext()) {
+      translated = translateNode(children.next()) || translated;
+    }
+    return translated;
+  }
+
+  private void translateEntry(ObjectNode texts, String language, String i18nKey) {
+    Map<String, String> translations = layoutTranslationService.getTranslations(i18nKey);
+    if (translations.isEmpty()) {
+      LOG.warn("No English text for key {} of a section template, the key is shown instead", i18nKey);
+      texts.put(language, i18nKey);
+      return;
+    }
+    texts.put(language, translations.get("en"));
+    translations.forEach((translationLanguage, text) -> {
+      if (!"en".equals(translationLanguage)) {
+        texts.put(translationLanguage, text);
+      }
+    });
   }
 
 }
