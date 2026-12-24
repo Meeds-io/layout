@@ -96,6 +96,8 @@ public class NavigationLayoutService {
 
   public static final String             NODE_NAME_NOT_ACCEPTED              = "navigation.nodeName.notAccepted";
 
+  public static final String             NODE_MOVE_NOT_ACCEPTED              = "navigation.move.notAccepted";
+
   public static final String             SCHEDULE_END_BEFORE_START           = "end schedule date must be after start schedule date";
 
   public static final String             SCHEDULE_START_PAST                 = "start schedule date must be after current date";
@@ -623,14 +625,42 @@ public class NavigationLayoutService {
     }
   }
 
+  /**
+   * Moves a navigation node under a destination node, with its subtree. The
+   * user needs the right to edit the navigation of the site the node is in and
+   * of the site of the destination. A node of SYSTEM visibility moves inside
+   * its own site only. The destination is neither the node nor one of its
+   * descendants, and the node is not the root of a site.
+   *
+   * @param  nodeId                   the node to move
+   * @param  destinationParentId      the new parent, the current one when null
+   * @param  previousNodeId           the sibling the node is placed after: first
+   *                                    when null, last when it is not a child of
+   *                                    the destination
+   * @param  username                 the user moving it
+   * @throws ObjectNotFoundException  node or destination absent
+   * @throws IllegalAccessException   the user cannot edit the navigation of the
+   *                                    node's site or of the destination's
+   *                                    site, a SYSTEM node would leave its
+   *                                    site, or a page of a subtree moved to
+   *                                    another site cannot be viewed
+   * @throws IllegalArgumentException the node is the root of a site, or the
+   *                                    destination is the node or one of its
+   *                                    descendants
+   */
   public void moveNode(long nodeId,
                        Long destinationParentId,
                        Long previousNodeId,
                        String username) throws ObjectNotFoundException,
-                                        IllegalAccessException {
+                                        IllegalAccessException,
+                                        IllegalArgumentException {
     NodeData nodeData = navigationService.getNodeById(nodeId);
     if (nodeData == null) {
       throw new ObjectNotFoundException(String.format(NODE_NOT_FOUND_MESSAGE, nodeId));
+    } else if (!aclService.canEditNavigation(nodeData.getSiteKey(), username)) {
+      throw new IllegalAccessException();
+    } else if (isSiteRoot(nodeData)) {
+      throw new IllegalArgumentException(NODE_MOVE_NOT_ACCEPTED);
     }
     if (destinationParentId == null) {
       destinationParentId = Long.parseLong(nodeData.getParentId());
@@ -641,17 +671,53 @@ public class NavigationLayoutService {
     } else if (!aclService.canEditNavigation(destinationNodeData.getSiteKey(), username)) {
       throw new IllegalAccessException();
     }
-    if (!Objects.equals(destinationNodeData.getSiteKey(), nodeData.getSiteKey())) {
+    boolean changesSite = !Objects.equals(destinationNodeData.getSiteKey(), nodeData.getSiteKey());
+    if (changesSite && isSystemVisibility(nodeData)) {
+      throw new IllegalAccessException();
+    } else if (isNodeOrDescendant(destinationNodeData, nodeId)) {
+      throw new IllegalArgumentException(NODE_MOVE_NOT_ACCEPTED);
+    }
+    if (changesSite) {
       requireSubtreePagesViewable(nodeData, nodeId, username);
     }
     navigationService.moveNode(nodeId, Long.parseLong(nodeData.getParentId()), destinationParentId, previousNodeId);
 
     // The moved subtree has to be looked up in the site it landed in, not the
     // one it came from: the destination parent is allowed to belong to another
-    // site (that's the site the ACL check above runs against), and the node
-    // wouldn't be found in the source site's tree anymore — leaving every page
-    // it carries indexed with the URI it had before the move.
+    // site, and the node wouldn't be found in the source site's tree anymore —
+    // leaving every page it carries indexed with the URI it had before the move.
     broadcastPagesUpdated(destinationNodeData.getSiteKey(), nodeId, username);
+  }
+
+  /**
+   * Whether the destination is the node itself or sits under it, read by walking
+   * up from the destination to the root of its site
+   *
+   * @param  destinationNodeData the destination, as stored
+   * @param  nodeId              the id of the node moved
+   * @return                     true when the walk meets the node
+   */
+  private boolean isNodeOrDescendant(NodeData destinationNodeData, long nodeId) {
+    String movedNodeId = String.valueOf(nodeId);
+    NodeData current = destinationNodeData;
+    while (current != null) {
+      if (movedNodeId.equals(current.getId())) {
+        return true;
+      }
+      current = isSiteRoot(current) ? null : navigationService.getNodeById(Long.parseLong(current.getParentId()));
+    }
+    return false;
+  }
+
+  /**
+   * As the navigation storage reads it, the root of a site has no parent or is
+   * its own parent
+   *
+   * @param  nodeData the node, as stored
+   * @return          true when it is the root of a site
+   */
+  private boolean isSiteRoot(NodeData nodeData) {
+    return nodeData.getParentId() == null || nodeData.getParentId().equals(nodeData.getId());
   }
 
   /**
