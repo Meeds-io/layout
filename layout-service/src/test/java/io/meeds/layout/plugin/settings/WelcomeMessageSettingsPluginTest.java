@@ -101,6 +101,8 @@ class WelcomeMessageSettingsPluginTest {
       invocation.getArgument(3, WindowWrite.class).write();
       return null;
     }).when(hiddenApplicationService).setHideAllowed(any(), any(), anyBoolean(), any());
+    // Stubbed for the save checks to report this call: strict stubs would fail it before them
+    lenient().doNothing().when(hiddenApplicationService).setHideAllowed(any(), any(), anyBoolean());
   }
 
   /** A viewer gets the option the block applies, and changing it needs the right to edit that block */
@@ -339,6 +341,7 @@ class WelcomeMessageSettingsPluginTest {
     assertThrows(IllegalStateException.class, () -> plugin.apply(context, Map.of("allow_hiding", false, "mobile", Map.of("show_date", true))));
 
     verify(applicationSettingsService, never()).updatePreferences(any(), any());
+    verifyNoHidingWriteOutsideTheSave();
   }
 
   /** The window is written inside the hiding service's transaction, never beside it */
@@ -350,6 +353,7 @@ class WelcomeMessageSettingsPluginTest {
     plugin.apply(context("{\"allowHiding\":true}"), Map.of("allow_hiding", false));
 
     verify(applicationSettingsService, never()).updatePreferences(any(), any());
+    verifyNoHidingWriteOutsideTheSave();
   }
 
   /** A refused window write fails the save with its own error, which rolls the hiding back */
@@ -360,6 +364,7 @@ class WelcomeMessageSettingsPluginTest {
     doThrow(new IllegalAccessException("not allowed")).when(applicationSettingsService).updatePreferences(eq(context), any());
 
     assertThrows(IllegalAccessException.class, () -> plugin.apply(context, Map.of("allow_hiding", false)));
+    verifyNoHidingWriteOutsideTheSave();
   }
 
   /** The option kept by name wins over the one the settings still carry */
@@ -404,6 +409,11 @@ class WelcomeMessageSettingsPluginTest {
     verify(windowKindService, never()).canEditPageWindowSettings(any(), any());
   }
 
+  /** A save writes Allow hiding in the transaction of the window write, which the three-argument call is outside */
+  private void verifyNoHidingWriteOutsideTheSave() {
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
+  }
+
   private void assertRefused(ApplicationSettingsContext context, Map<String, Object> settings, String option) {
     assertEquals("value is not accepted for " + option,
                  assertThrows(IllegalArgumentException.class, () -> plugin.validate(context, settings)).getMessage());
@@ -413,6 +423,7 @@ class WelcomeMessageSettingsPluginTest {
   private Map<String, String> applied(ApplicationSettingsContext context, Map<String, Object> settings) throws Exception {
     plugin.validate(context, settings);
     plugin.apply(context, settings);
+    verifyNoHidingWriteOutsideTheSave();
     ArgumentCaptor<Map<String, String>> preferences = ArgumentCaptor.forClass(Map.class);
     verify(applicationSettingsService).updatePreferences(eq(context), preferences.capture());
     return preferences.getValue();
