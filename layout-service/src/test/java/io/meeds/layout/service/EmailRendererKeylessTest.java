@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 
+import io.meeds.layout.model.EmailBlock;
+import io.meeds.layout.model.EmailRenderContext;
 import io.meeds.layout.model.EmailRendererSettingContext;
 import io.meeds.layout.plugin.EmailRendererPlugin;
 
@@ -83,6 +86,18 @@ class EmailRendererKeylessTest {
   @Test
   void shouldListNoSettingOfAPageByDefault() {
     assertEquals(List.of(), activityListRenderer.getSettingNames("portal::site::page"));
+  }
+
+  /** An application whose renderer renders nothing is left out of the email, never a refusal of the whole email */
+  @Test
+  void shouldRenderNoBlockByDefault() throws Exception {
+    assertNull(activityListRenderer.render(new EmailRenderContext(null, Locale.ENGLISH, "https://platform.example", null, null)));
+  }
+
+  @Test
+  void shouldGiveARendererNoNullPreferencesNorPictures() {
+    assertEquals(Map.of(), new EmailRenderContext(null, Locale.ENGLISH, "https://platform.example", null, null).preferences());
+    assertEquals(List.of(), new EmailBlock("<p>Hello</p>", "Hello", null).pictures());
   }
 
 }
