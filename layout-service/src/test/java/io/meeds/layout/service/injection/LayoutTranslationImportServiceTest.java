@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.ListResourceBundle;
 import java.util.Locale;
@@ -93,7 +94,7 @@ public class LayoutTranslationImportServiceTest {
       }
     };
     LocaleConfigService localeConfigService = mock(LocaleConfigService.class);
-    List<LocaleConfig> configs = java.util.Arrays.stream(locales).map(locale -> {
+    List<LocaleConfig> configs = Arrays.stream(locales).map(locale -> {
       LocaleConfig config = mock(LocaleConfig.class);
       when(config.getLocale()).thenReturn(locale);
       return config;

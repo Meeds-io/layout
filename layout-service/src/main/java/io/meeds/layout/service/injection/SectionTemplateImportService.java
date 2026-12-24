@@ -249,8 +249,8 @@ public class SectionTemplateImportService {
    * Translates the texts of the windows' initial data ("data.init" preference,
    * JSON only): an object whose single entry is "i18n:&lt;key&gt;", such as a
    * Button's label {"en":"i18n:key"} or a Block of content's pages
-   * {"":"i18n:key"}, keeps its entry with the English text and gets one entry
-   * per language that translates the key.
+   * {"":"i18n:key"}, keeps its entry with the English text and gets the other
+   * languages' texts as {@link #translateEntry} says.
    *
    * @param  content the section content as the descriptor gives it
    * @return         the content with its texts translated, unchanged when it

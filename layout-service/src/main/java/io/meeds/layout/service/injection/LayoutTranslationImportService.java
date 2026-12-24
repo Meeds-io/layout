@@ -121,7 +121,7 @@ public class LayoutTranslationImportService {
    * language as a reader's page sends it, its country appended when it has one
    * ("fr", "pt-BR"): the English text under "en", then each language whose text
    * differs from it. A language whose bundle gives the English text has no
-   * entry, so that its readers get the content's own fallback.
+   * entry: the caller decides its fallback.
    *
    * @param  i18nKey the key of the locale.portlet.Portlets and
    *                   locale.portlet.LayoutEditor bundles

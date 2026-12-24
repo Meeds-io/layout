@@ -22,12 +22,15 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -36,8 +39,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import org.exoplatform.commons.api.settings.SettingService;
+import org.exoplatform.commons.api.settings.SettingValue;
 import org.exoplatform.container.configuration.ConfigurationManager;
 import org.exoplatform.social.attachment.AttachmentService;
 
@@ -48,7 +53,6 @@ import io.meeds.layout.service.LayoutAclService;
 import io.meeds.layout.service.PortletService;
 import io.meeds.layout.service.SectionTemplateService;
 import io.meeds.layout.util.JsonUtils;
-
 
 @SpringBootTest(classes = { SectionTemplateImportService.class })
 @ExtendWith(MockitoExtension.class)
@@ -118,7 +122,7 @@ public class SectionTemplateImportServiceTest {
     when(layoutTranslationService.getTranslations("k.button")).thenReturn(translations("en", "Watch more videos",
                                                                                        "fr", "Voir plus de vidéos",
                                                                                        "pt", "Ver mais vídeos"));
-    when(layoutTranslationService.getLanguages()).thenReturn(java.util.List.of("en", "fr", "pt", "de"));
+    when(layoutTranslationService.getLanguages()).thenReturn(List.of("en", "fr", "pt", "de"));
     String content = section("{\"type\":\"button\",\"settings\":{\"label\":{\"en\":\"i18n:k.button\"},\"style\":\"outline\"}}");
 
     Map<String, Object> settings = (Map<String, Object>) dataInit(sectionTemplateImportService.translateTexts(content)).get("settings");
@@ -135,7 +139,7 @@ public class SectionTemplateImportServiceTest {
                                                                                      "fr", "<h2>Titre</h2>"));
     String content = section("{\"pages\":{\"\":\"i18n:k.text\"}}");
 
-    when(layoutTranslationService.getLanguages()).thenReturn(java.util.List.of("en", "fr", "de"));
+    when(layoutTranslationService.getLanguages()).thenReturn(List.of("en", "fr", "de"));
 
     Map<String, Object> data = dataInit(sectionTemplateImportService.translateTexts(content));
 
@@ -187,10 +191,10 @@ public class SectionTemplateImportServiceTest {
     SectionTemplateDescriptor descriptor = new SectionTemplateDescriptor();
     descriptor.setNameId("textAndVideo");
     descriptor.setContent(section("{\"settings\":{\"label\":{\"en\":\"i18n:k.button\"}}}"));
-    org.springframework.test.util.ReflectionTestUtils.setField(sectionTemplateImportService,
+    ReflectionTestUtils.setField(sectionTemplateImportService,
                                                                "sectionTemplateDescriptors",
-                                                               java.util.List.of(descriptor));
-    org.mockito.Mockito.doReturn(org.exoplatform.commons.api.settings.SettingValue.create("5")).when(settingService).get(any(), any(), org.mockito.ArgumentMatchers.eq("textAndVideo"));
+                                                               List.of(descriptor));
+    doReturn(SettingValue.create("5")).when(settingService).get(any(), any(), eq("textAndVideo"));
     when(layoutTranslationService.getTranslations("k.button")).thenReturn(translations("en", "Learn more"));
 
     sectionTemplateImportService.restoreSectionTemplate(5, "root");
@@ -203,13 +207,13 @@ public class SectionTemplateImportServiceTest {
     return JsonUtils.toJsonString(Map.of("template",
                                          "FlexContainer",
                                          "children",
-                                         java.util.List.of(Map.of("template",
+                                         List.of(Map.of("template",
                                                                   "CellContainer",
                                                                   "children",
-                                                                  java.util.List.of(Map.of("contentId",
+                                                                  List.of(Map.of("contentId",
                                                                                            "content/Button",
                                                                                            "preferences",
-                                                                                           java.util.List.of(Map.of("name",
+                                                                                           List.of(Map.of("name",
                                                                                                                     "data.init",
                                                                                                                     "value",
                                                                                                                     dataInit))))))));
@@ -218,9 +222,9 @@ public class SectionTemplateImportServiceTest {
   @SuppressWarnings("unchecked")
   private static Map<String, Object> dataInit(String content) {
     Map<String, Object> section = JsonUtils.fromJsonString(content, Map.class);
-    Map<String, Object> cell = ((java.util.List<Map<String, Object>>) section.get("children")).get(0);
-    Map<String, Object> window = ((java.util.List<Map<String, Object>>) cell.get("children")).get(0);
-    Map<String, Object> preference = ((java.util.List<Map<String, Object>>) window.get("preferences")).get(0);
+    Map<String, Object> cell = ((List<Map<String, Object>>) section.get("children")).get(0);
+    Map<String, Object> window = ((List<Map<String, Object>>) cell.get("children")).get(0);
+    Map<String, Object> preference = ((List<Map<String, Object>>) window.get("preferences")).get(0);
     return JsonUtils.fromJsonString((String) preference.get("value"), Map.class);
   }
 
