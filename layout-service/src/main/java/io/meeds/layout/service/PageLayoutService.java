@@ -23,7 +23,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -62,6 +61,7 @@ import io.meeds.layout.util.EntityMapper;
 import io.meeds.layout.util.JsonUtils;
 import io.meeds.layout.util.LayoutStorageValidator;
 import io.meeds.layout.util.LayoutStyleValidator;
+import io.meeds.layout.util.PortletUtils;
 
 import lombok.SneakyThrows;
 
@@ -351,6 +351,25 @@ public class PageLayoutService {
     updatePageApplicationPreferences(pageKey, applicationId, preferences, username, false);
 
   }
+
+  /**
+   * Sets preferences of a window of a page's layout: the given values replace
+   * the window's preferences, or are set over them when keepExisting is true,
+   * but for its protected preferences, which only the portlet writes: a posted
+   * one is refused, a stored one is kept. A preference only an administrator
+   * writes accepts from another user its stored value or null alone, and keeps
+   * its stored value when the values replace the whole set, unless they send
+   * null.
+   *
+   * @param pageKey the page holding the window
+   * @param applicationId the window
+   * @param preferences the values to set
+   * @param username the user writing them
+   * @param keepExisting whether the values are set over the stored ones
+   * @throws IllegalAccessException when the user may not edit the page, or may
+   *           not set one of the values
+   * @throws ObjectNotFoundException when the page or the window doesn't exist
+   */
   public void updatePageApplicationPreferences(PageKey pageKey,
                                                long applicationId,
                                                List<PortletInstancePreference> preferences,
@@ -368,32 +387,15 @@ public class PageLayoutService {
                                                       applicationId,
                                                       pageKey));
     }
-    // a protected preference is written by its portlet only: refused when
-    // posted, and its stored value kept whatever the mode
-    Set<String> protectedPreferences = portletService.getProtectedPreferences(layoutService.getId(application.getState()));
-    if (preferences.stream().anyMatch(preference -> protectedPreferences.contains(preference.getName()))) {
-      throw new IllegalAccessException(String.format("A protected preference of application %s can't be set by user %s",
-                                                     applicationId,
-                                                     username));
-    }
-    Portlet storedPreferences = keepExisting || !protectedPreferences.isEmpty() ? layoutService.load(application.getState())
-                                                                                : null;
-    Portlet portletPreferences;
-    if (keepExisting) {
-      portletPreferences = storedPreferences == null ? new Portlet() : storedPreferences;
-    } else {
-      portletPreferences = new Portlet();
-      if (storedPreferences != null) {
-        protectedPreferences.stream()
-                            .map(storedPreferences::getPreference)
-                            .filter(Objects::nonNull)
-                            .forEach(portletPreferences::putPreference);
-      }
-    }
-    for (PortletInstancePreference preference : preferences) {
-      portletPreferences.setValue(preference.getName(), preference.getValue());
-    }
-
+    String contentId = layoutService.getId(application.getState());
+    Portlet portletPreferences =
+                               PortletUtils.getPreferencesToSave(preferences,
+                                                                 portletService.getProtectedPreferences(contentId),
+                                                                 portletService.getReservedPreferences(contentId, username),
+                                                                 () -> layoutService.load(application.getState()),
+                                                                 keepExisting,
+                                                                 applicationId,
+                                                                 username);
     layoutService.save(application.getState(), portletPreferences);
     listenerService.broadcast(PAGE_UPDATED_EVENT, username, pageKey.format());
   }
@@ -411,9 +413,12 @@ public class PageLayoutService {
     } else if (!aclService.canEditPage(pageKey, username)) {
       throw new IllegalAccessException(String.format(PAGE_NOT_EDITABLE_MESSAGE, pageKey.format(), username));
     }
-    // a window the client creates gets no protected preference; a stored one
-    // keeps its own, which the storage reset copies
+    // a window to create gets no protected preference, and an administrator
+    // preference only as section templates and portlet instances hold it,
+    // unless the user is an administrator; a window sent by its storage id
+    // keeps its stored preferences
     portletService.stripProtectedPreferences(page.getChildren());
+    portletService.stripUnknownAdministratorPreferences(page.getChildren(), username);
 
     try {
       if (publish) {

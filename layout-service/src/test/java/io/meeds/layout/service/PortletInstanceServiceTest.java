@@ -590,6 +590,11 @@ public class PortletInstanceServiceTest {
     assertEquals(1, portletInstancePreferences.size());
     assertEquals("test", portletInstancePreferences.get(0).getName());
     assertEquals("testValue", portletInstancePreferences.get(0).getValue());
+
+    // without a portlet name, there is no plugin to ask
+    when(portletInstanceLayoutStorage.getApplicationPortletName(application)).thenReturn(null);
+    assertEquals(portletInstancePreferences,
+                 portletInstanceService.getPortletInstancePreferences(2, new PortletInstanceContext(), USERNAME));
   }
 
   @Test

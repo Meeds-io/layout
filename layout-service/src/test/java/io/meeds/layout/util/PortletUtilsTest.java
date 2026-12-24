@@ -26,12 +26,13 @@ import org.junit.jupiter.api.Test;
 class PortletUtilsTest {
 
   @Test
-  void portletNameIsTheSegmentAfterTheLastSlash() {
+  void thePortletNameOfAContentId() {
     assertEquals("PeopleList", PortletUtils.getPortletName("social/PeopleList"));
     assertEquals("PeopleList", PortletUtils.getPortletName("other/PeopleList"));
     assertEquals("PeopleList", PortletUtils.getPortletName("/social/PeopleList"));
     assertEquals("PeopleList", PortletUtils.getPortletName("PeopleList"));
-    assertEquals("", PortletUtils.getPortletName("social/"));
+    assertEquals("PeopleList", PortletUtils.getPortletName(" social / PeopleList "));
+    assertNull(PortletUtils.getPortletName("social/"));
     assertNull(PortletUtils.getPortletName(" "));
     assertNull(PortletUtils.getPortletName(null));
   }

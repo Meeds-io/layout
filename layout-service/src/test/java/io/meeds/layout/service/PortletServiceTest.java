@@ -44,7 +44,9 @@ import org.exoplatform.portal.config.model.TransientApplicationState;
 import org.exoplatform.portal.pom.spi.portlet.Portlet;
 
 import io.meeds.layout.model.PortletDescriptor;
+import io.meeds.layout.storage.PortletInstanceStorage;
 import io.meeds.layout.storage.PortletStorage;
+import io.meeds.layout.storage.SectionTemplateStorage;
 
 /**
  * The protected preferences of a portlet (EXO-93257): only the portlet
@@ -66,13 +68,41 @@ class PortletServiceTest {
                                                               PEOPLE_LIST_NAME);
 
   @Mock
-  private PortletStorage      portletStorage;
+  private PortletStorage         portletStorage;
 
-  private PortletService      portletService;
+  @Mock
+  private SectionTemplateStorage sectionTemplateStorage;
+
+  @Mock
+  private PortletInstanceStorage portletInstanceStorage;
+
+  @Mock
+  private LayoutAclService       aclService;
+
+  private PortletService         portletService;
 
   @BeforeEach
   void setUp() {
-    portletService = new PortletService(portletStorage);
+    portletService = new PortletService(portletStorage, sectionTemplateStorage, portletInstanceStorage, aclService);
+  }
+
+  @Test
+  void administratorPreferencesAreFoundByThePortletNameAndReservedToAdministrators() {
+    PortletDescriptor descriptor = new PortletDescriptor();
+    descriptor.setAdministratorPreferences(List.of("groupIds"));
+    lenient().when(portletStorage.getPortletDescriptor(anyString())).thenReturn(null);
+    lenient().when(portletStorage.getPortletDescriptor(PEOPLE_LIST_NAME)).thenReturn(descriptor);
+    lenient().when(aclService.isAdministrator("admin")).thenReturn(true);
+
+    for (String id : PEOPLE_LIST_IDS) {
+      assertEquals(Set.of("groupIds"), portletService.getAdministratorPreferences(id), id);
+      assertEquals(Set.of("groupIds"), portletService.getReservedPreferences(id, "editor"), id);
+      assertEquals(Set.of(), portletService.getReservedPreferences(id, "admin"), id);
+    }
+    assertEquals(Set.of(), portletService.getAdministratorPreferences("social/Unknown"));
+    assertEquals(Set.of(), portletService.getAdministratorPreferences(null));
+    descriptor.setAdministratorPreferences(null);
+    assertEquals(Set.of(), portletService.getAdministratorPreferences(PEOPLE_LIST));
   }
 
   @Test
