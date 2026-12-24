@@ -51,6 +51,16 @@ public class PortletStorage {
    */
   public static final String      PROTECTED_PREFERENCES_PARAM = "layout-protected-preferences";
 
+  /**
+   * The portlet init parameter whose value {@code false} withholds the EDIT mode
+   * from the instances of the portlet in the Portlets administration and the
+   * site layout editor, for a portlet whose EDIT form only works on a page of
+   * the page editor
+   */
+  private static final String     INSTANCE_EDIT_MODE_PARAMETER = "layout-instance-edit-mode";
+
+  private static final String     EDIT_MODE                    = "edit";
+
   // Can't be injected using @Autowired since it's injected by code
   // in org.exoplatform.portal.pc.ExoKernelIntegration
   @Autowired(required = false)
@@ -93,9 +103,11 @@ public class PortletStorage {
     portletDescriptor.setPortletName(info.getName());
     portletDescriptor.setName(getLocalizedStringOrDefault(nameLS, info.getName()));
     portletDescriptor.setDescription(getLocalizedStringOrDefault(descriptionLS, info.getName()));
-    portletDescriptor.setSupportedModes(allModes.stream()
-                                        .map(m -> m.getModeName())
-                                        .toList());
+    List<String> supportedModes = allModes.stream()
+                                          .map(ModeInfo::getModeName)
+                                          .toList();
+    portletDescriptor.setSupportedModes(supportedModes);
+    portletDescriptor.setInstanceSupportedModes(supportedModes);
     if(info instanceof ContainerPortletInfo containerPortletInfo) {
       portletDescriptor.setEditable(StringUtils.equals("true", containerPortletInfo.getInitParameter("layout-content-editable")));
       portletDescriptor.setProtectedPreferences(Arrays.stream(StringUtils.split(StringUtils.defaultString(containerPortletInfo.getInitParameter(PROTECTED_PREFERENCES_PARAM)),
@@ -104,6 +116,11 @@ public class PortletStorage {
                                                       .filter(StringUtils::isNotBlank)
                                                       .distinct()
                                                       .toList());
+      if (StringUtils.equals("false", containerPortletInfo.getInitParameter(INSTANCE_EDIT_MODE_PARAMETER))) {
+        portletDescriptor.setInstanceSupportedModes(supportedModes.stream()
+                                                                  .filter(m -> !StringUtils.equalsIgnoreCase(EDIT_MODE, m))
+                                                                  .toList());
+      }
     }
     return portletDescriptor;
   }
