@@ -1,3 +1,4 @@
+<%@page import="org.json.JSONObject"%>
 <%@page import="org.exoplatform.portal.application.PortalRequestContext"%>
 <%@page import="io.meeds.layout.service.LayoutAclService"%>
 <%@page import="org.exoplatform.container.ExoContainerContext"%>
@@ -32,7 +33,7 @@
   <div id="siteNavigation">
     <script type="text/javascript">
       eXo.env.portal.isAdministrator = <%=isAdministrator%>;
-      eXo.env.portal.siteLabel = '<%=rcontext.getSiteLabel() == null ? "" : rcontext.getSiteLabel()%>';
+      eXo.env.portal.siteLabel = <%=JSONObject.quote(rcontext.getSiteLabel() == null ? "" : rcontext.getSiteLabel()).replace("<", "\\u003c")%>;
     </script>
   </div>
 </div>
