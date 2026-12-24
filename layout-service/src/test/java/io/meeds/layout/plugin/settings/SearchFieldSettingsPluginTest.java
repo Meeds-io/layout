@@ -323,6 +323,8 @@ class SearchFieldSettingsPluginTest {
   private Map<String, String> applied(ApplicationSettingsContext context, Map<String, Object> settings) throws Exception {
     plugin.validate(context, settings);
     plugin.apply(context, settings);
+    // A save writes Allow hiding in the transaction of the window write, which the three-argument call is outside
+    verify(hiddenApplicationService, never()).setHideAllowed(any(), any(), anyBoolean());
     ArgumentCaptor<Map<String, String>> preferences = ArgumentCaptor.forClass(Map.class);
     verify(applicationSettingsService).updatePreferences(eq(context), preferences.capture());
     return preferences.getValue();
