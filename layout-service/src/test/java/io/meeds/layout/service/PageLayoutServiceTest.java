@@ -18,6 +18,13 @@
  */
 package io.meeds.layout.service;
 
+import static io.meeds.layout.util.ContainerTemplateFixtures.CONTAINER;
+import static io.meeds.layout.util.ContainerTemplateFixtures.OTHER_TEMPLATE;
+import static io.meeds.layout.util.ContainerTemplateFixtures.PAGE_LAYOUT;
+import static io.meeds.layout.util.ContainerTemplateFixtures.SITE_LAYOUT;
+import static io.meeds.layout.util.ContainerTemplateFixtures.STORED;
+import static io.meeds.layout.util.ContainerTemplateFixtures.templated;
+import static io.meeds.layout.util.ContainerTemplateFixtures.templates;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -149,6 +156,38 @@ public class PageLayoutServiceTest {
                                                                    "/" + "a".repeat(2048),
                                                                    "",
                                                                    null);
+
+  private static final List<String> KEPT_TEMPLATES     = Arrays.asList(SITE_LAYOUT,
+                                                                       PAGE_LAYOUT,
+                                                                       CONTAINER,
+                                                                       "FlexContainer",
+                                                                       "GridContainer",
+                                                                       "CellContainer",
+                                                                       "Sidebar",
+                                                                       "SidebarCell",
+                                                                       "Banner",
+                                                                       "BannerCell",
+                                                                       "SiteMiddleBody",
+                                                                       "SiteMiddleCenterBody",
+                                                                       "nop",
+                                                                       "Container",
+                                                                       "Banni\u00e8re",
+                                                                       "",
+                                                                       "  ",
+                                                                       null);
+
+  private static final List<String> REPLACED_TEMPLATES = List.of(OTHER_TEMPLATE,
+                                                                 "system:/groovy/other/Other.gtmpl",
+                                                                 "system:/groovy/portal/webui/container/UIAddOnContainer.gtmpl",
+                                                                 "war:/groovy/portal/webui/container/UIContainer.gtmpl",
+                                                                 "groovy/portal/webui/container/UIContainer.gtmpl",
+                                                                 CONTAINER + " ",
+                                                                 "UIContainer.gtmpl",
+                                                                 "Other-Container",
+                                                                 "Other Container",
+                                                                 "Container1",
+                                                                 "FlexContainer ",
+                                                                 "FlexContainer\n");
 
   @MockitoBean
   private LayoutService           layoutService;
@@ -952,6 +991,159 @@ public class PageLayoutServiceTest {
   }
 
   @Test
+  public void updatePageLayoutDraftKeepsTheStoredTemplateOfAHeldContainer() throws Exception {
+    Page storedPage = storedPage();
+    storedPage.setChildren(new ArrayList<>(List.of(templated("10",
+                                                             "GridContainer",
+                                                             templated("11", STORED),
+                                                             templated("12", "", templated("13", "CellContainer"))))));
+    Page submittedPage = submittedPage(templated("10",
+                                                 OTHER_TEMPLATE,
+                                                 templated("11", "FlexContainer"),
+                                                 templated("12", "Banner", templated("13", OTHER_TEMPLATE))));
+
+    pageLayoutService.updatePageLayout(PAGE_KEY.format(), submittedPage, false, TEST_USER);
+
+    assertEquals(List.of("GridContainer", STORED, "", "CellContainer"), templates(storedPage.getChildren()));
+  }
+
+  @Test
+  public void updatePageLayoutDraftKeepsTheAcceptedTemplatesOfNewContainers() throws Exception {
+    Page storedPage = storedPage();
+    Page submittedPage = submittedPage(newContainers(KEPT_TEMPLATES));
+
+    pageLayoutService.updatePageLayout(PAGE_KEY.format(), submittedPage, false, TEST_USER);
+
+    assertEquals(KEPT_TEMPLATES, templates(storedPage.getChildren()));
+  }
+
+  @Test
+  public void updatePageLayoutDraftSavesAnyOtherTemplateOfANewContainerAsThePlainContainer() throws Exception {
+    Page storedPage = storedPage();
+    Page submittedPage = submittedPage(newContainers(REPLACED_TEMPLATES));
+
+    pageLayoutService.updatePageLayout(PAGE_KEY.format(), submittedPage, false, TEST_USER);
+
+    assertEquals(Collections.nCopies(REPLACED_TEMPLATES.size(), CONTAINER), templates(storedPage.getChildren()));
+  }
+
+  @Test
+  public void updatePageLayoutDraftSetsTheTemplateOfNewContainersAtAnyDepth() throws Exception {
+    Page storedPage = storedPage();
+    storedPage.setChildren(new ArrayList<>(List.of(templated("10", STORED))));
+    Page submittedPage = submittedPage(templated("10",
+                                                 "FlexContainer",
+                                                 templated(null,
+                                                           OTHER_TEMPLATE,
+                                                           templated(null, "Sidebar", templated(null, OTHER_TEMPLATE))),
+                                                 templated("abc", OTHER_TEMPLATE),
+                                                 templated("0", OTHER_TEMPLATE),
+                                                 templated("-5", OTHER_TEMPLATE)));
+
+    pageLayoutService.updatePageLayout(PAGE_KEY.format(), submittedPage, false, TEST_USER);
+
+    assertEquals(List.of(STORED, CONTAINER, "Sidebar", CONTAINER, CONTAINER, CONTAINER, CONTAINER),
+                 templates(storedPage.getChildren()));
+  }
+
+  /**
+   * The storage reset is the real one here: it clears the storage ids the stored
+   * templates are found by
+   */
+  @Test
+  public void updatePageLayoutPublicationKeepsTheStoredTemplates() throws Exception {
+    Page storedPage = storedPage();
+    storedPage.setChildren(new ArrayList<>(List.of(templated("10", "GridContainer"))));
+    draftPage(TEST_USER, templated("30", "FlexContainer", templated("31", STORED)));
+    Page submittedPage = new Page();
+    submittedPage.setChildren(new ArrayList<>(List.of(templated("30",
+                                                                OTHER_TEMPLATE,
+                                                                templated("31", OTHER_TEMPLATE),
+                                                                templated(null, OTHER_TEMPLATE)),
+                                                      templated("10", OTHER_TEMPLATE))));
+
+    pageLayoutService.updatePageLayout(PAGE_KEY.format(), submittedPage, true, TEST_USER);
+
+    assertEquals(List.of("FlexContainer", STORED, CONTAINER, "GridContainer"), templates(storedPage.getChildren()));
+  }
+
+  @Test
+  @SneakyThrows
+  public void createPageFromTemplateSavesEachContainerWithAnAcceptedTemplate() {
+    PageCreateModel pageModel = mock(PageCreateModel.class);
+    when(pageModel.getPageSiteType()).thenReturn(SITE_KEY.getTypeName());
+    when(pageModel.getPageSiteName()).thenReturn(SITE_KEY.getName());
+    when(pageModel.getPageName()).thenReturn(PAGE_KEY.getName());
+    when(pageModel.getPageTemplateId()).thenReturn(2l);
+    when(portalConfig.getAccessPermissions()).thenReturn(new String[] { "site permission" });
+    when(portalConfig.getEditPermission()).thenReturn("site edit permission");
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(portalConfig);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
+    PageTemplate pageTemplate = mock(PageTemplate.class);
+    when(pageTemplate.getContent()).thenReturn("""
+        {"children":[{"template":"system:/groovy/portal/webui/container/UIPageLayout.gtmpl","children":[
+          {"storageId":"600","template":"FlexContainer","children":[
+            {"template":"war:/groovy/other/Other.gtmpl","children":[]},
+            {"template":"CellContainer","children":[]}]}]}]}
+        """);
+    when(pageTemplateService.getPageTemplate(2l)).thenReturn(pageTemplate);
+
+    pageLayoutService.createPage(pageModel, TEST_USER);
+
+    ArgumentCaptor<Page> savedPage = ArgumentCaptor.forClass(Page.class);
+    verify(layoutService).save(any(PageContext.class), savedPage.capture());
+    assertEquals(List.of(PAGE_LAYOUT, "FlexContainer", CONTAINER, "CellContainer"),
+                 templates(savedPage.getValue().getChildren()));
+  }
+
+  @Test
+  public void importPageLayoutKeepsTheTemplatesOfTheImportedFile() throws Exception {
+    Page storedPage = storedPage();
+    PageContext pageContext = mock(PageContext.class);
+    when(layoutService.getPageContext(any())).thenReturn(pageContext);
+    Page importedPage = submittedPage(templated(null,
+                                                OTHER_TEMPLATE,
+                                                templated(null, "FlexContainer", templated(null, OTHER_TEMPLATE))));
+
+    PageContext savedPageContext = pageLayoutService.importPageLayout(PAGE_KEY.format(), importedPage, TEST_USER);
+
+    assertEquals(List.of(OTHER_TEMPLATE, "FlexContainer", OTHER_TEMPLATE), templates(storedPage.getChildren()));
+    verify(importedPage).resetStorage();
+    verify(layoutService).save(storedPage);
+    verify(listenerService).broadcast(PageLayoutService.PAGE_UPDATED_EVENT, TEST_USER, PAGE_KEY.format());
+    verify(listenerService).broadcast(PageLayoutService.PAGE_PUBLISHED_EVENT, TEST_USER, PAGE_KEY.format());
+    assertSame(pageContext, savedPageContext);
+  }
+
+  @Test
+  public void importPageLayoutRefusesAContainerThePageDoesNotHold() throws Exception {
+    Page storedPage = storedPage();
+    ArrayList<ModelObject> storedChildren = storedPage.getChildren();
+    Page importedPage = submittedPage(container("999"));
+
+    IllegalStateException exception = assertThrows(IllegalStateException.class,
+                                                   () -> pageLayoutService.importPageLayout(PAGE_KEY.format(),
+                                                                                            importedPage,
+                                                                                            TEST_USER));
+
+    assertEquals("layout.pageOutdatedError", exception.getMessage());
+    verify(importedPage, never()).resetStorage();
+    assertSame(storedChildren, storedPage.getChildren());
+    verify(layoutService, never()).save(any(Page.class));
+    verify(listenerService, never()).broadcast(any(String.class), any(), any());
+  }
+
+  @Test
+  public void importPageLayoutRefusesAUserWhoCantEditThePage() {
+    when(layoutService.getPage(PAGE_KEY)).thenReturn(new Page("1"));
+
+    assertThrows(IllegalAccessException.class,
+                 () -> pageLayoutService.importPageLayout(PAGE_KEY.format(), new Page(), TEST_USER));
+
+    verify(layoutService, never()).save(any(Page.class));
+  }
+
+  @Test
   public void restorePageLayout() throws IllegalAccessException, ObjectNotFoundException {
     assertThrows(ObjectNotFoundException.class, () -> pageLayoutService.restorePageLayout(PAGE_KEY, TEST_USER));
     when(layoutService.getPageContext(PAGE_KEY)).thenReturn(pageContext);
@@ -1136,6 +1328,10 @@ public class PageLayoutServiceTest {
     lenient().doNothing().when(submittedPage).checkStorage();
     lenient().doNothing().when(submittedPage).resetStorage();
     return submittedPage;
+  }
+
+  private static ModelObject[] newContainers(List<String> templates) {
+    return templates.stream().map(template -> templated(null, template)).toArray(ModelObject[]::new);
   }
 
   private static Container container(String storageId, ModelObject... children) {

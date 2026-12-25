@@ -19,6 +19,7 @@
 package io.meeds.layout.service;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +59,7 @@ import io.meeds.layout.model.PageTemplate;
 import io.meeds.layout.model.PermissionUpdateModel;
 import io.meeds.layout.model.PortletInstanceContext;
 import io.meeds.layout.model.PortletInstancePreference;
+import io.meeds.layout.util.ContainerTemplateUtils;
 import io.meeds.layout.util.EntityMapper;
 import io.meeds.layout.util.JsonUtils;
 import io.meeds.layout.util.LayoutStorageValidator;
@@ -403,6 +405,35 @@ public class PageLayoutService {
                                       boolean publish,
                                       String username) throws IllegalAccessException,
                                                        ObjectNotFoundException {
+    return savePageLayout(pageRef, page, publish, false, username);
+  }
+
+  /**
+   * Saves the page of an imported site with the templates of the imported file,
+   * as a publication of the page.
+   *
+   * @param pageRef the key of the page to save
+   * @param page the imported page
+   * @param username the user importing the site
+   * @return the {@link PageContext} of the saved page
+   * @throws ObjectNotFoundException when the page doesn't exist
+   * @throws IllegalAccessException when the user can't edit the page's layout
+   * @throws IllegalStateException when the page holds a window or container
+   *           storage id that the saved page doesn't hold
+   */
+  public PageContext importPageLayout(String pageRef,
+                                      Page page,
+                                      String username) throws IllegalAccessException,
+                                                       ObjectNotFoundException {
+    return savePageLayout(pageRef, page, true, true, username);
+  }
+
+  private PageContext savePageLayout(String pageRef,
+                                     Page page,
+                                     boolean publish,
+                                     boolean imported,
+                                     String username) throws IllegalAccessException,
+                                                      ObjectNotFoundException {
     // Security and existence check
     PageKey pageKey = PageKey.parse(pageRef);
     Page existingPage = layoutService.getPage(pageKey);
@@ -420,15 +451,19 @@ public class PageLayoutService {
         // A publication copies each window it names by storage id, with its
         // preferences, into a new window of the edited page: each one must be
         // held by the edited page or by the editor's own draft of it
-        LayoutStorageValidator.validateHeldStorageIds(getPublishableElements(existingPage, pageKey, username),
-                                                      page.getChildren(),
-                                                      PAGE_OUTDATED_ERROR);
+        List<ModelObject> publishableElements = getPublishableElements(existingPage, pageKey, username);
+        LayoutStorageValidator.validateHeldStorageIds(publishableElements, page.getChildren(), PAGE_OUTDATED_ERROR);
+        if (!imported) {
+          // Read the stored templates before the storage ids are reset
+          ContainerTemplateUtils.setSavedTemplates(publishableElements, page.getChildren());
+        }
         // Update Page Layout only without resetting preferences
         page.resetStorage();
       } else {
         // A draft save keeps the windows and containers it names by storage
         // id: each one must already be held by the edited page
         LayoutStorageValidator.validateHeldStorageIds(existingPage.getChildren(), page.getChildren(), PAGE_OUTDATED_ERROR);
+        ContainerTemplateUtils.setSavedTemplates(existingPage.getChildren(), page.getChildren());
         // Check Page Layout consistency before saving
         page.checkStorage();
       }
@@ -575,6 +610,7 @@ public class PageLayoutService {
       templateLayout.resetStorage();
       Page pageLayout = templateLayout.toPage();
       page.setChildren(pageLayout.getChildren());
+      ContainerTemplateUtils.setSavedTemplates(Collections.emptyList(), page.getChildren());
       page.resetStorage();
       page.setType(pageType.name());
       yield page;

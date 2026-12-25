@@ -61,8 +61,7 @@ import io.meeds.layout.util.EntityMapper;
  */
 public class SiteLayoutAssembler {
 
-  public static final String                                SITE_TEMPLATE                   =
-                                                                          "system:/groovy/portal/webui/container/UISiteLayout.gtmpl";
+  public static final String                                SITE_TEMPLATE                   = EntityMapper.SITE_LAYOUT_TEMPLATE;
 
   public static final String                                SITE_MIDDLE_TEMPLATE            = "SiteMiddleBody";
 

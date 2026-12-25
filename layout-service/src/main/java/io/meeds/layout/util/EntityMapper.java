@@ -66,6 +66,10 @@ public class EntityMapper {
 
   public static final String PAGE_LAYOUT_TEMPLATE = "system:/groovy/portal/webui/container/UIPageLayout.gtmpl";
 
+  public static final String SITE_LAYOUT_TEMPLATE = "system:/groovy/portal/webui/container/UISiteLayout.gtmpl";
+
+  public static final String CONTAINER_TEMPLATE   = "system:/groovy/portal/webui/container/UIContainer.gtmpl";
+
   public static final String SITE_ENABLED_PROP    = "SITE_ENABLED";
 
   private EntityMapper() {
