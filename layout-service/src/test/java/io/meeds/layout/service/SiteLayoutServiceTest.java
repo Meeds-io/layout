@@ -100,6 +100,7 @@ import io.meeds.layout.model.PortletInstancePreference;
 import io.meeds.layout.model.SiteCreateModel;
 import io.meeds.layout.model.SitePropertiesUpdate;
 import io.meeds.layout.model.SiteUpdateModel;
+import io.meeds.layout.util.LayoutPermissionValidator;
 import io.meeds.social.translation.service.TranslationService;
 
 import lombok.SneakyThrows;
@@ -111,6 +112,14 @@ import lombok.SneakyThrows;
 public class SiteLayoutServiceTest {
 
   private static final String     TEST_USER = "testuser";
+
+  private static final String     GUESTS_GROUP = "/platform/guests";
+
+  private static final List<String> REFUSED_PERMISSIONS = List.of("Everyone",
+                                                                  "*:Everyone",
+                                                                  "manager:Everyone",
+                                                                  GUESTS_GROUP,
+                                                                  "*:" + GUESTS_GROUP);
 
   private static final SiteKey    SITE_KEY  = SiteKey.portal("test");
 
@@ -389,6 +398,57 @@ public class SiteLayoutServiceTest {
     verify(portalConfig).setEditPermission("editPermission");
     verify(portalConfig).setDisplayed(false);
     verify(portalConfig).setDisplayOrder(0);
+  }
+
+  @Test
+  @SneakyThrows
+  public void createSiteRefusesAnInvalidEditPermission() {
+    SiteCreateModel createModel = mock(SiteCreateModel.class);
+    when(createModel.getPortalConfig()).thenReturn(portalConfig);
+    when(portalConfig.getName()).thenReturn(SITE_KEY.getName());
+    when(aclService.canAddSite(TEST_USER)).thenReturn(true);
+    when(aclService.getGuestsGroup()).thenReturn(GUESTS_GROUP);
+    when(createModel.getSiteId()).thenReturn(7l);
+    PortalConfig templatePortalConfig = mock(PortalConfig.class);
+    when(layoutService.getPortalConfig(7l)).thenReturn(templatePortalConfig);
+
+    for (String permission : REFUSED_PERMISSIONS) {
+      when(portalConfig.getEditPermission()).thenReturn(permission);
+      assertEquals(LayoutPermissionValidator.INVALID_EDIT_PERMISSION,
+                   assertThrows(IllegalArgumentException.class,
+                                () -> siteLayoutService.createSite(createModel, TEST_USER)).getMessage(),
+                   permission);
+    }
+    verify(portalConfigService, never()).createSiteFromTemplate(any(), any());
+    verify(layoutService, never()).save(any(PortalConfig.class));
+  }
+
+  @Test
+  @SneakyThrows
+  public void createSiteKeepsTheEditPermissionOfTheDuplicatedSite() {
+    SiteCreateModel createModel = mock(SiteCreateModel.class);
+    when(createModel.getPortalConfig()).thenReturn(portalConfig);
+    when(portalConfig.getName()).thenReturn(SITE_KEY.getName());
+    when(portalConfig.getEditPermission()).thenReturn("*:" + GUESTS_GROUP);
+    when(aclService.canAddSite(TEST_USER)).thenReturn(true);
+    when(aclService.getGuestsGroup()).thenReturn(GUESTS_GROUP);
+    when(createModel.getSiteId()).thenReturn(7l);
+    PortalConfig duplicatedSite = mock(PortalConfig.class);
+    when(duplicatedSite.getType()).thenReturn(PortalConfig.PORTAL_TYPE);
+    when(duplicatedSite.getName()).thenReturn("duplicated");
+    when(duplicatedSite.getEditPermission()).thenReturn(GUESTS_GROUP);
+    when(layoutService.getPortalConfig(7l)).thenReturn(duplicatedSite);
+    PortalConfig createdSite = new PortalConfig(SITE_KEY.getTypeName(), SITE_KEY.getName());
+    doAnswer(invocation -> {
+      when(layoutService.getPortalConfig(invocation.getArgument(1, SiteKey.class))).thenReturn(createdSite);
+      return null;
+    }).when(portalConfigService)
+      .createSiteFromTemplate(SiteKey.portal("duplicated"), SITE_KEY);
+
+    siteLayoutService.createSite(createModel, TEST_USER);
+
+    verify(layoutService).save(createdSite);
+    assertEquals("*:" + GUESTS_GROUP, createdSite.getEditPermission());
   }
 
   @Test
@@ -1156,6 +1216,50 @@ public class SiteLayoutServiceTest {
     verify(layoutService).save(portalConfig);
     portalConfig.setAccessPermissions(argThat(p -> Arrays.asList("access", "permissions").equals(Arrays.asList(p))));
     portalConfig.setEditPermission(argThat(editPermission::equals));
+  }
+
+  @Test
+  @SneakyThrows
+  public void updateSitePermissionsRefusesAnInvalidEditPermission() {
+    PortalConfig stored = new PortalConfig(SITE_KEY.getTypeName(), SITE_KEY.getName());
+    stored.setEditPermission("*:/platform/users");
+    stored.setAccessPermissions(new String[] { "*:/platform/users" });
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(stored);
+    when(aclService.canEditSite(SITE_KEY, TEST_USER)).thenReturn(true);
+    when(aclService.getGuestsGroup()).thenReturn(GUESTS_GROUP);
+
+    for (String permission : REFUSED_PERMISSIONS) {
+      PermissionUpdateModel permissionModel = new PermissionUpdateModel(SITE_KEY.getTypeName(),
+                                                                        SITE_KEY.getName(),
+                                                                        List.of("*:/platform/administrators"),
+                                                                        permission);
+      assertEquals(LayoutPermissionValidator.INVALID_EDIT_PERMISSION,
+                   assertThrows(IllegalArgumentException.class,
+                                () -> siteLayoutService.updateSitePermissions(permissionModel, TEST_USER)).getMessage(),
+                   permission);
+    }
+    verify(layoutService, never()).save(any(PortalConfig.class));
+    assertEquals("*:/platform/users", stored.getEditPermission());
+    assertArrayEquals(new String[] { "*:/platform/users" }, stored.getAccessPermissions());
+  }
+
+  @Test
+  @SneakyThrows
+  public void updateSitePermissionsSavesAnAccessChangeWithTheStoredEditPermission() {
+    PortalConfig stored = new PortalConfig(SITE_KEY.getTypeName(), SITE_KEY.getName());
+    stored.setEditPermission("Everyone");
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(stored);
+    when(aclService.canEditSite(SITE_KEY, TEST_USER)).thenReturn(true);
+
+    siteLayoutService.updateSitePermissions(new PermissionUpdateModel(SITE_KEY.getTypeName(),
+                                                                      SITE_KEY.getName(),
+                                                                      List.of("*:/platform/users"),
+                                                                      "Everyone"),
+                                            TEST_USER);
+
+    verify(layoutService).save(stored);
+    assertEquals("Everyone", stored.getEditPermission());
+    assertArrayEquals(new String[] { "*:/platform/users" }, stored.getAccessPermissions());
   }
 
   @Test
