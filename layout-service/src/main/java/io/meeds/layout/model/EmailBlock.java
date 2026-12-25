@@ -30,12 +30,19 @@ import java.util.List;
  * @param items    the titles of the contents the block lists, in their order,
  *                   none for a block that lists none
  * @param pictures the platform's pictures the HTML shows
+ * @param listed   the contents the block lists with who may open each, one
+ *                   that has no title included, none for a block that lists none
  */
-public record EmailBlock(String html, String text, List<String> items, List<EmailPicture> pictures) {
+public record EmailBlock(String html, String text, List<String> items, List<EmailPicture> pictures, List<EmailListedItem> listed) {
 
   public EmailBlock {
     items = items == null ? List.of() : List.copyOf(items);
     pictures = pictures == null ? List.of() : List.copyOf(pictures);
+    listed = listed == null ? List.of() : List.copyOf(listed);
+  }
+
+  public EmailBlock(String html, String text, List<String> items, List<EmailPicture> pictures) {
+    this(html, text, items, pictures, null);
   }
 
   public EmailBlock(String html, String text, List<EmailPicture> pictures) {
