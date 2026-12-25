@@ -231,7 +231,7 @@ export default {
         if (this.sectionTemplate.illustrationId) {
           const illustrationSrc = `${eXo.env.portal.context}/${eXo.env.portal.rest}/v1/social/attachments/sectionTemplate/${this.sectionTemplate.id}/${this.sectionTemplate.illustrationId}`;
           const file = await this.getIllustrationFile(illustrationSrc);
-          const uploadId = await this.uploadFile(file);
+          const uploadId = await this.$applicationUtils.uploadFile(file);
           await this.$fileAttachmentService.saveAttachments({
             objectType: 'sectionTemplate',
             objectId: createdSectionTemplate.id,
@@ -243,21 +243,6 @@ export default {
       } finally {
         this.loading = false;
       }
-    },
-    async uploadFile(file) {
-      const uploadId =  await this.$uploadService.upload(file);
-      return await new Promise((resolve, reject) => {
-        const interval = window.setInterval(() => {
-          this.$uploadService.getUploadProgress(uploadId)
-            .then(percent => {
-              if (Number(percent) === 100) {
-                window.clearInterval(interval);
-                resolve(uploadId);
-              }
-            })
-            .catch(e => reject(e));
-        }, 200);
-      });
     },
     getIllustrationFile(src) {
       return fetch(src, {

@@ -168,6 +168,7 @@ export default {
   },
   methods: {
     async open(template, duplicate, generateIllustration, editLayoutProperties) {
+      this.illustrationUploadId = null;
       this.templateId = template.id || this.$root.pageTemplate?.id || null;
       this.editLayoutProperties = editLayoutProperties;
       this.pageLayoutContent = template.content;

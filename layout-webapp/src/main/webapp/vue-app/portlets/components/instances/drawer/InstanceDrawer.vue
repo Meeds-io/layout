@@ -220,6 +220,7 @@ export default {
       this.titleTranslations = {};
       this.descriptionTranslations = {};
       this.description = instance?.description || null;
+      this.illustrationUploadId = null;
       this.$nextTick().then(() => this.$refs.drawer.open());
     },
     close() {

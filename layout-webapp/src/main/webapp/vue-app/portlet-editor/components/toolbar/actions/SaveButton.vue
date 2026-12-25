@@ -71,19 +71,7 @@ export default {
       const previewCanvas = await window.html2canvas(this.$root.portletInstanceElement);
       const previewImage = previewCanvas.toDataURL('image/png');
       const previewBlob = this.convertPreviewToFile(previewImage);
-      const uploadId =  await this.$uploadService.upload(previewBlob);
-      await new Promise((resolve, reject) => {
-        const interval = window.setInterval(() => {
-          this.$uploadService.getUploadProgress(uploadId)
-            .then(percent => {
-              if (Number(percent) === 100) {
-                window.clearInterval(interval);
-                resolve();
-              }
-            })
-            .catch(e => reject(e));
-        }, 200);
-      });
+      const uploadId = await this.$applicationUtils.uploadFile(previewBlob);
       return await this.$fileAttachmentService.saveAttachments({
         objectType: 'portletInstance',
         objectId: this.$root.portletInstanceId,

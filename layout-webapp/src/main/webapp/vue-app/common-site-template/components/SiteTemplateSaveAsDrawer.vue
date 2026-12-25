@@ -148,11 +148,11 @@ export default {
       this.description = null;
       this.titleTranslations = {};
       this.descriptionTranslations = {};
+      this.illustrationUploadId = null;
+      this.previewImage = null;
       try {
         if (previewElement) {
           this.illustrationUploadId = await this.generatePreview(previewElement);
-        } else {
-          this.previewImage = null;
         }
       } finally {
         this.$nextTick().then(() => this.$refs.drawer.open());
@@ -162,19 +162,7 @@ export default {
       const previewCanvas = await window.html2canvas(previewElement);
       this.previewImage = previewCanvas.toDataURL('image/png');
       const previewBlob = this.convertPreviewToFile(this.previewImage);
-      const uploadId =  await this.$uploadService.upload(previewBlob);
-      return await new Promise((resolve, reject) => {
-        const interval = window.setInterval(() => {
-          this.$uploadService.getUploadProgress(uploadId)
-            .then(percent => {
-              if (Number(percent) === 100) {
-                window.clearInterval(interval);
-                resolve(uploadId);
-              }
-            })
-            .catch(e => reject(e));
-        }, 200);
-      });
+      return this.$applicationUtils.uploadFile(previewBlob);
     },
     convertPreviewToFile(previewImage) {
       const imgString = window.atob(previewImage.replace(/^data:image\/\w+;base64,/, ''));

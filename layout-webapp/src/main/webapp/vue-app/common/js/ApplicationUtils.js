@@ -1093,6 +1093,21 @@ export function handlePortletInstanceContent(applicationContent, applicationElem
   installApplicationContent(applicationContent, applicationElement, true);
 }
 
+// Uploads a file and resolves its upload id once the server holds it. The upload request has answered when upload()
+// resolves, so a single progress check decides: an empty id, or a progress other than 100 (a failed status rejects
+// the check itself), means that the server does not hold the file.
+export async function uploadFile(file) {
+  const uploadId = await Vue.prototype.$uploadService.upload(file);
+  if (!uploadId) {
+    throw new Error('Upload request failed');
+  }
+  const percent = await Vue.prototype.$uploadService.getUploadProgress(uploadId);
+  if (Number(percent) !== 100) {
+    throw new Error('Upload not completed');
+  }
+  return uploadId;
+}
+
 function installApplicationContent(applicationContent, applicationElement, ignorePortletEditorPlaceholder) {
   const newHeadContent = applicationContent.search('<head') > -1 && applicationContent.substring(applicationContent.search('<head') + applicationContent.match(/<head.*>/g)[0].length, applicationContent.search('</head>')) || '';
   let newBodyContent = applicationContent.substring(applicationContent.search('<body') + applicationContent.match(/<body.*>/g)[0].length, applicationContent.lastIndexOf('</body>'));
