@@ -16,18 +16,18 @@
  * along with this program; if not, write to the Free Software Foundation,
  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
  */
-package io.meeds.layout.mcp.model;
+package io.meeds.layout.model;
 
-import java.util.Map;
+import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-import io.meeds.layout.constant.ThemePart;
-
 /**
- * A part of the theme as stored after an update: every option of the part
- * that holds a value, stored or configured default.
+ * The themes of the platform and the display modes offered to users.
+ *
+ * @param themes every theme, by id
+ * @param modesOffered light_and_dark, light or dark
  */
-public record ThemeDescription(@JsonProperty("part") ThemePart part,
-                               @JsonProperty("options") Map<String, String> options) {
+public record ThemesDescription(@JsonProperty("themes") List<ThemeSummary> themes,
+                                @JsonProperty("modes_offered") String modesOffered) {
 }
