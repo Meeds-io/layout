@@ -32,6 +32,10 @@
   <artifactId>layout-webapp</artifactId>
   <packaging>war</packaging>
   <name>Meeds - Layout Addon - Webapp</name>
+  <properties>
+    <!-- the ratio the module's tests measure: they render the templates, none runs a class -->
+    <exo.test.coverage.ratio>0</exo.test.coverage.ratio>
+  </properties>
   <dependencies>
     <dependency>
       <groupId>io.meeds.layout</groupId>
@@ -43,6 +47,17 @@
       <artifactId>platform-ui-skin</artifactId>
       <classifier>sources</classifier>
       <scope>provided</scope>
+    </dependency>
+    <!-- Test -->
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.mockito</groupId>
+      <artifactId>mockito-core</artifactId>
+      <scope>test</scope>
     </dependency>
   </dependencies>
   <build>
