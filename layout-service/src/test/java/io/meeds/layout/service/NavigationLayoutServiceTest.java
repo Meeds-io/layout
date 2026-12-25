@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -42,6 +43,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -100,6 +102,8 @@ public class NavigationLayoutServiceTest {
   private static final String     TEST_USER = "testuser";
 
   private static final SiteKey    SITE_KEY  = SiteKey.portal("test");
+
+  private static final SiteKey    SAME_NAME_GROUP_SITE_KEY = SiteKey.group("test");
 
   private static final PageKey    PAGE_KEY  = PageKey.parse("portal::test::test");
 
@@ -486,6 +490,7 @@ public class NavigationLayoutServiceTest {
   public void moveNodeReindexesPagesOfTheMovedSubtree() throws ObjectNotFoundException, IllegalAccessException {
     when(navigationService.getNodeById(2l)).thenReturn(nodeData);
     when(nodeData.getParentId()).thenReturn("55");
+    when(nodeData.getSiteKey()).thenReturn(SITE_KEY);
     when(navigationService.getNodeById(55l)).thenReturn(parentNodeData);
     when(parentNodeData.getSiteKey()).thenReturn(SITE_KEY);
     when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
@@ -509,14 +514,16 @@ public class NavigationLayoutServiceTest {
   @Test
   public void moveNodeAcrossSitesLooksTheSubtreeUpInTheDestinationSite() throws ObjectNotFoundException,
                                                                         IllegalAccessException {
-    // The destination parent is allowed to belong to another site — that's the
-    // site the ACL check runs against — and after the move the node is only
+    // The destination parent is allowed to belong to another site, the user
+    // editing the navigation of both, and after the move the node is only
     // found in that site's tree, never in the one it came from
     SiteKey destinationSiteKey = SiteKey.portal("destination");
     when(navigationService.getNodeById(2l)).thenReturn(nodeData);
     when(nodeData.getParentId()).thenReturn("55");
+    when(nodeData.getSiteKey()).thenReturn(SITE_KEY);
     when(navigationService.getNodeById(3l)).thenReturn(parentNodeData);
     when(parentNodeData.getSiteKey()).thenReturn(destinationSiteKey);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
     when(aclService.canEditNavigation(destinationSiteKey, TEST_USER)).thenReturn(true);
 
     NodeContext<NodeContext<Object>> destinationRoot = newNodeContext();
@@ -533,7 +540,10 @@ public class NavigationLayoutServiceTest {
     navigationLayoutService.moveNode(2l, 3l, 4l, TEST_USER);
 
     verify(listenerService).broadcast(PageLayoutService.PAGE_UPDATED_EVENT, TEST_USER, PAGE_KEY.format());
-    verify(navigationService, never()).loadNode(SITE_KEY);
+    InOrder afterTheMove = inOrder(navigationService);
+    afterTheMove.verify(navigationService).moveNode(2l, 55l, 3l, 4l);
+    afterTheMove.verify(navigationService).loadNode(destinationSiteKey);
+    afterTheMove.verify(navigationService, never()).loadNode(SITE_KEY);
   }
 
   /**
@@ -737,6 +747,7 @@ public class NavigationLayoutServiceTest {
     when(nodeState.getPageRef()).thenReturn(PAGE_KEY);
     when(navigationService.getNodeById(3L)).thenReturn(parentNodeData);
     when(parentNodeData.getSiteKey()).thenReturn(destinationSiteKey);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
     when(aclService.canEditNavigation(destinationSiteKey, TEST_USER)).thenReturn(true);
     NodeContext<NodeContext<Object>> root = newNodeContext();
     NodeContext<NodeContext<Object>> moved = newNodeContext();
@@ -778,11 +789,13 @@ public class NavigationLayoutServiceTest {
     SiteKey destinationSiteKey = SiteKey.portal("destination");
     existingPage(PAGE_KEY, false);
     when(navigationService.getNodeById(2L)).thenReturn(nodeData);
+    when(nodeData.getParentId()).thenReturn("55");
     when(nodeData.getSiteKey()).thenReturn(SITE_KEY);
     when(nodeData.getState()).thenReturn(nodeState);
     when(nodeState.getPageRef()).thenReturn(PAGE_KEY);
     when(navigationService.getNodeById(3L)).thenReturn(parentNodeData);
     when(parentNodeData.getSiteKey()).thenReturn(destinationSiteKey);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
     when(aclService.canEditNavigation(destinationSiteKey, TEST_USER)).thenReturn(true);
 
     assertThrows(IllegalAccessException.class, () -> navigationLayoutService.moveNode(2L, 3L, 4L, TEST_USER));
@@ -809,6 +822,7 @@ public class NavigationLayoutServiceTest {
     when(nodeState.getPageRef()).thenReturn(PAGE_KEY);
     when(navigationService.getNodeById(3L)).thenReturn(parentNodeData);
     when(parentNodeData.getSiteKey()).thenReturn(destinationSiteKey);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
     when(aclService.canEditNavigation(destinationSiteKey, TEST_USER)).thenReturn(true);
     NodeContext<NodeContext<Object>> root = newNodeContext();
     NodeContext<NodeContext<Object>> moved = newNodeContext();
@@ -854,6 +868,7 @@ public class NavigationLayoutServiceTest {
     when(nodeState.getPageRef()).thenReturn(PAGE_KEY);
     when(navigationService.getNodeById(3L)).thenReturn(parentNodeData);
     when(parentNodeData.getSiteKey()).thenReturn(destinationSiteKey);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
     when(aclService.canEditNavigation(destinationSiteKey, TEST_USER)).thenReturn(true);
     NodeContext<NodeContext<Object>> root = newNodeContext();
     NodeContext<NodeContext<Object>> moved = newNodeContext();
@@ -986,6 +1001,8 @@ public class NavigationLayoutServiceTest {
 
     when(navigationService.getNodeById(2l)).thenReturn(nodeData);
     when(nodeData.getParentId()).thenReturn("55");
+    when(nodeData.getSiteKey()).thenReturn(SITE_KEY);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
     assertThrows(ObjectNotFoundException.class, () -> navigationLayoutService.moveNode(2l, 3l, 4l, TEST_USER));
 
     when(navigationService.getNodeById(55l)).thenReturn(parentNodeData);
@@ -1000,6 +1017,154 @@ public class NavigationLayoutServiceTest {
     when(navigationService.getNodeById(3l)).thenReturn(parentNodeData);
     navigationLayoutService.moveNode(2l, 3l, 4l, TEST_USER);
     verify(navigationService).moveNode(2l, 55l, 3l, 4l);
+  }
+
+  @Test
+  public void moveNodeNeedsTheRightToEditTheSiteOfTheMovedNode() {
+    storedTrees();
+    mayEdit(SAME_NAME_GROUP_SITE_KEY);
+
+    // one refusal whatever the destination: another site, an absent node, the
+    // node itself, a descendant, none
+    for (Long destinationId : Arrays.asList(11L, 99L, 2L, 3L, null)) {
+      assertThrows(IllegalAccessException.class,
+                   () -> navigationLayoutService.moveNode(2L, destinationId, null, TEST_USER));
+    }
+    // the root of a site as well
+    assertThrows(IllegalAccessException.class, () -> navigationLayoutService.moveNode(1L, 11L, null, TEST_USER));
+    verifyNothingMoved();
+  }
+
+  @Test
+  public void moveNodeNeedsTheRightToEditTheDestinationSite() {
+    storedTrees();
+    mayEdit(SITE_KEY);
+
+    assertThrows(IllegalAccessException.class, () -> navigationLayoutService.moveNode(2L, 11L, null, TEST_USER));
+    verifyNothingMoved();
+  }
+
+  @Test
+  public void moveNodeToAnotherSiteWithTheRightToEditBothSites() throws Exception {
+    storedTrees();
+    mayEdit(SITE_KEY);
+    mayEdit(SAME_NAME_GROUP_SITE_KEY);
+
+    navigationLayoutService.moveNode(2L, 11L, null, TEST_USER);
+
+    verify(navigationService).moveNode(2L, 1L, 11L, null);
+  }
+
+  @Test
+  public void moveNodeOfSystemVisibilityStaysInItsSite() throws Exception {
+    storedTrees();
+    storedNode(2L, 1L, SITE_KEY, Visibility.SYSTEM);
+    mayEdit(SITE_KEY);
+    mayEdit(SAME_NAME_GROUP_SITE_KEY);
+
+    // the group site of the same name is another site
+    assertThrows(IllegalAccessException.class, () -> navigationLayoutService.moveNode(2L, 11L, null, TEST_USER));
+    verifyNothingMoved();
+
+    navigationLayoutService.moveNode(2L, 5L, null, TEST_USER);
+    verify(navigationService).moveNode(2L, 1L, 5L, null);
+  }
+
+  @Test
+  public void moveNodeUnderItselfOrADescendantIsNotAccepted() throws Exception {
+    storedTrees();
+    mayEdit(SITE_KEY);
+
+    for (Long destinationId : Arrays.asList(2L, 3L, 4L)) {
+      IllegalArgumentException refused =
+                                       assertThrows(IllegalArgumentException.class,
+                                                    () -> navigationLayoutService.moveNode(2L,
+                                                                                           destinationId,
+                                                                                           null,
+                                                                                           TEST_USER));
+      assertEquals(NavigationLayoutService.NODE_MOVE_NOT_ACCEPTED, refused.getMessage());
+    }
+    verifyNothingMoved();
+
+    // a node beside it, and the parent it is under, are destinations
+    navigationLayoutService.moveNode(2L, 5L, null, TEST_USER);
+    verify(navigationService).moveNode(2L, 1L, 5L, null);
+    navigationLayoutService.moveNode(3L, 1L, 2L, TEST_USER);
+    verify(navigationService).moveNode(3L, 2L, 1L, 2L);
+  }
+
+  @Test
+  public void moveNodeInASiteWhoseRootIsItsOwnParent() {
+    storedTrees();
+    storedNode(1L, 1L, SITE_KEY);
+    mayEdit(SITE_KEY);
+    mayEdit(SAME_NAME_GROUP_SITE_KEY);
+
+    for (Long destinationId : Arrays.asList(5L, 11L, null)) {
+      assertThrows(IllegalArgumentException.class,
+                   () -> navigationLayoutService.moveNode(1L, destinationId, null, TEST_USER));
+    }
+    verifyNothingMoved();
+
+    assertTimeoutPreemptively(Duration.ofSeconds(10),
+                              () -> navigationLayoutService.moveNode(2L, 5L, null, TEST_USER));
+    verify(navigationService).moveNode(2L, 1L, 5L, null);
+  }
+
+  @Test
+  public void moveNodeOfASiteRootIsNotAccepted() {
+    storedTrees();
+    mayEdit(SITE_KEY);
+
+    for (Long destinationId : Arrays.asList(5L, null)) {
+      IllegalArgumentException refused =
+                                       assertThrows(IllegalArgumentException.class,
+                                                    () -> navigationLayoutService.moveNode(1L,
+                                                                                           destinationId,
+                                                                                           null,
+                                                                                           TEST_USER));
+      assertEquals(NavigationLayoutService.NODE_MOVE_NOT_ACCEPTED, refused.getMessage());
+    }
+    verifyNothingMoved();
+  }
+
+  /**
+   * Stores in the portal site the root 1, under it the node 2, with its child 3
+   * and grandchild 4, and the node 5; in the group site of the same name the
+   * root 10 and under it the node 11
+   */
+  private void storedTrees() {
+    storedNode(1L, null, SITE_KEY);
+    storedNode(2L, 1L, SITE_KEY);
+    storedNode(3L, 2L, SITE_KEY);
+    storedNode(4L, 3L, SITE_KEY);
+    storedNode(5L, 1L, SITE_KEY);
+    storedNode(10L, null, SAME_NAME_GROUP_SITE_KEY);
+    storedNode(11L, 10L, SAME_NAME_GROUP_SITE_KEY);
+  }
+
+  private void storedNode(long id, Long parentId, SiteKey siteKey) {
+    storedNode(id, parentId, siteKey, Visibility.DISPLAYED);
+  }
+
+  private void storedNode(long id, Long parentId, SiteKey siteKey, Visibility visibility) {
+    NodeData node = new NodeData(parentId == null ? null : String.valueOf(parentId),
+                                 String.valueOf(id),
+                                 siteKey,
+                                 "node" + id,
+                                 new NodeState.Builder().visibility(visibility).build(),
+                                 new String[0],
+                                 null,
+                                 0L);
+    when(navigationService.getNodeById(id)).thenReturn(node);
+  }
+
+  private void mayEdit(SiteKey siteKey) {
+    when(aclService.canEditNavigation(siteKey, TEST_USER)).thenReturn(true);
+  }
+
+  private void verifyNothingMoved() {
+    verify(navigationService, never()).moveNode(any(), any(), any(), any());
   }
 
   @Test
