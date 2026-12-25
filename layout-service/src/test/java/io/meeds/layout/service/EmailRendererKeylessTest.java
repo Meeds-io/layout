@@ -34,6 +34,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 
 import io.meeds.layout.model.EmailBlock;
+import io.meeds.layout.model.EmailListedItem;
 import io.meeds.layout.model.EmailRenderContext;
 import io.meeds.layout.model.EmailRendererSettingContext;
 import io.meeds.layout.plugin.EmailRendererPlugin;
@@ -98,6 +99,22 @@ class EmailRendererKeylessTest {
   void shouldGiveARendererNoNullPreferencesNorPictures() {
     assertEquals(Map.of(), new EmailRenderContext(null, Locale.ENGLISH, "https://platform.example", null, null).preferences());
     assertEquals(List.of(), new EmailBlock("<p>Hello</p>", "Hello", null).pictures());
+  }
+
+  /** The newsletter module checks who may open each listed content: a block that says nothing of it lists none */
+  @Test
+  void shouldTellWhoMayOpenEachListedContent() {
+    assertEquals(List.of(), new EmailBlock("<p>Hello</p>", "Hello", List.of("Title"), null).listed());
+    assertEquals(List.of(new EmailListedItem("news", "1", true, 0),
+                         new EmailListedItem("activity", "2", false, 5),
+                         new EmailListedItem("activity", "3", false, 0)),
+                 new EmailBlock("<p>Hello</p>",
+                                null,
+                                null,
+                                null,
+                                List.of(EmailListedItem.ofAllUsers("news", "1"),
+                                        EmailListedItem.ofSpace("activity", "2", 5),
+                                        EmailListedItem.ofNoUser("activity", "3"))).listed());
   }
 
 }
