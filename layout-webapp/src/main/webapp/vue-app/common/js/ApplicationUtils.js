@@ -1070,11 +1070,31 @@ export function getApplicationContent(navUri, applicationStorageId, applicationM
   })
     .then(resp => {
       if (resp?.status === 200) {
+        startAnnouncedRequests(resp);
         return resp.text();
       } else {
         throw new Error('The retrieved page is not a portal page');
       }
     });
+}
+
+// Starts the requests that the answer of an application announces in its Link header
+// (`<address>; rel=preload; as=fetch; crossorigin=use-credentials`): their answers arrive while
+// the application's script is loading.
+function startAnnouncedRequests(resp) {
+  const announcements = resp.headers.get('Link') || '';
+  // Several announcements are separated by commas, that an address may contain too
+  for (const [, address, params] of announcements.matchAll(/<([^>]+)>([^<]*)/g)) {
+    // The request has to be the one that the application's script sends: a fetch with the credentials
+    if (/rel="?preload\b/.test(params) && /as="?fetch\b/.test(params) && /crossorigin="?use-credentials\b/.test(params)) {
+      const link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'fetch';
+      link.crossOrigin = 'use-credentials';
+      link.href = address;
+      document.head.append(link);
+    }
+  }
 }
 
 // The root element of the Portlet Editor portlet (portletEditor.html)
