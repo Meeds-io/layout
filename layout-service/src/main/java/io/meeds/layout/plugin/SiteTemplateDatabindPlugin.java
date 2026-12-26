@@ -454,7 +454,7 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
         page.setHideSharedLayout(false);
 
         layoutService.save(new PageContext(page.getPageKey(), Utils.toPageState(page)));
-        pageLayoutService.updatePageLayout(page.getPageKey().format(), page, true, username);
+        pageLayoutService.importPageLayout(page.getPageKey().format(), page, username);
       }
     }
 

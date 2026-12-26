@@ -19,6 +19,7 @@
 package io.meeds.layout.service;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -62,6 +63,7 @@ import org.exoplatform.services.resources.LocaleContextInfo;
 import org.exoplatform.social.core.plugin.SiteTranslationPlugin;
 
 import io.meeds.common.ContainerTransactional;
+import io.meeds.layout.util.ContainerTemplateUtils;
 import io.meeds.layout.util.LayoutStorageValidator;
 import io.meeds.layout.util.LayoutStyleValidator;
 import io.meeds.social.translation.service.TranslationService;
@@ -409,6 +411,8 @@ public class SiteLayoutService {
    * publication event, as the site layout editor's publish does. Both refuse,
    * before writing, a window or container the site does not hold by storage
    * id, a publication accepting too those of the user's own draft of the site.
+   * Each container is saved with the template
+   * {@link ContainerTemplateUtils#setSavedSiteTemplates} gives it.
    */
   public void updateSiteLayout(SiteKey siteKey,
                                PortalConfig site,
@@ -430,10 +434,12 @@ public class SiteLayoutService {
     // and a publication copies each window it names with its preferences:
     // each one must already be held by the edited site layout, which a
     // publication also takes from the editor's own draft of the site
-    LayoutStorageValidator.validateHeldStorageIds(publish ? getPublishableLayouts(portalConfig, username) :
-                                                          Collections.singletonList(portalConfig.getPortalLayout()),
+    Collection<? extends ModelObject> heldLayouts = publish ? getPublishableLayouts(portalConfig, username) :
+                                                            Collections.singletonList(portalConfig.getPortalLayout());
+    LayoutStorageValidator.validateHeldStorageIds(heldLayouts,
                                                   Collections.singletonList(site.getPortalLayout()),
                                                   SITE_OUTDATED_ERROR);
+    ContainerTemplateUtils.setSavedSiteTemplates(heldLayouts, site.getPortalLayout());
     portalConfig.setPortalLayout(site.getPortalLayout());
     try {
       if (publish) {
