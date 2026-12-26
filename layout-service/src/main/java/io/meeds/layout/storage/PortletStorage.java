@@ -52,6 +52,12 @@ public class PortletStorage {
   public static final String      PROTECTED_PREFERENCES_PARAM = "layout-protected-preferences";
 
   /**
+   * The portlet.xml init-param naming, comma-separated, the preferences only
+   * an administrator writes.
+   */
+  public static final String      ADMINISTRATOR_PREFERENCES_PARAM = "layout-administrator-preferences";
+
+  /**
    * The portlet init parameter whose value {@code false} withholds the EDIT mode
    * from the instances of the portlet in the Portlets administration and the
    * site layout editor, for a portlet whose EDIT form only works on a page of
@@ -110,12 +116,8 @@ public class PortletStorage {
     portletDescriptor.setInstanceSupportedModes(supportedModes);
     if(info instanceof ContainerPortletInfo containerPortletInfo) {
       portletDescriptor.setEditable(StringUtils.equals("true", containerPortletInfo.getInitParameter("layout-content-editable")));
-      portletDescriptor.setProtectedPreferences(Arrays.stream(StringUtils.split(StringUtils.defaultString(containerPortletInfo.getInitParameter(PROTECTED_PREFERENCES_PARAM)),
-                                                                                ','))
-                                                      .map(StringUtils::trim)
-                                                      .filter(StringUtils::isNotBlank)
-                                                      .distinct()
-                                                      .toList());
+      portletDescriptor.setProtectedPreferences(toNames(containerPortletInfo.getInitParameter(PROTECTED_PREFERENCES_PARAM)));
+      portletDescriptor.setAdministratorPreferences(toNames(containerPortletInfo.getInitParameter(ADMINISTRATOR_PREFERENCES_PARAM)));
       if (StringUtils.equals("false", containerPortletInfo.getInitParameter(INSTANCE_EDIT_MODE_PARAMETER))) {
         portletDescriptor.setInstanceSupportedModes(supportedModes.stream()
                                                                   .filter(m -> !StringUtils.equalsIgnoreCase(EDIT_MODE, m))
@@ -123,6 +125,18 @@ public class PortletStorage {
       }
     }
     return portletDescriptor;
+  }
+
+  /**
+   * @return the preference names of a comma-separated init-param value, none
+   *         when it is absent
+   */
+  private List<String> toNames(String initParameter) {
+    return Arrays.stream(StringUtils.split(StringUtils.defaultString(initParameter), ','))
+                 .map(StringUtils::trim)
+                 .filter(StringUtils::isNotBlank)
+                 .distinct()
+                 .toList();
   }
 
   private String getLocalizedStringOrDefault(LocalizedString localizedString, String portletName) {
