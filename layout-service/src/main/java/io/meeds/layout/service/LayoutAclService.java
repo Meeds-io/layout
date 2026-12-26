@@ -124,6 +124,10 @@ public class LayoutAclService {
     return userAcl.getAdminGroups();
   }
 
+  public String getGuestsGroup() {
+    return userAcl.getGuestsGroup();
+  }
+
   public ConversationState getSuperUserConversationState() {
     return new ConversationState(userAcl.getUserIdentity(userAcl.getSuperUser()));
   }

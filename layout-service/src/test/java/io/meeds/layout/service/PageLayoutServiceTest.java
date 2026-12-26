@@ -59,6 +59,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.exoplatform.commons.addons.AddOnService;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.container.ExoContainerContext;
+import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.portal.config.UserPortalConfigService;
 import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.ApplicationState;
@@ -87,6 +88,7 @@ import io.meeds.layout.model.PageTemplate;
 import io.meeds.layout.model.PermissionUpdateModel;
 import io.meeds.layout.model.PortletInstanceContext;
 import io.meeds.layout.model.PortletInstancePreference;
+import io.meeds.layout.util.LayoutPermissionValidator;
 
 import lombok.SneakyThrows;
 
@@ -101,6 +103,14 @@ public class PageLayoutServiceTest {
   private static final String     TEST_USER            = "testuser";
 
   private static final SiteKey    SITE_KEY             = SiteKey.portal("test");
+
+  private static final String     GUESTS_GROUP         = "/platform/guests";
+
+  private static final List<String> REFUSED_PERMISSIONS  = List.of("Everyone",
+                                                                   "*:Everyone",
+                                                                   "manager:Everyone",
+                                                                   GUESTS_GROUP,
+                                                                   "*:" + GUESTS_GROUP);
 
   private static final PageKey    PAGE_KEY             = PageKey.parse("portal::test::test");
 
@@ -1050,6 +1060,105 @@ public class PageLayoutServiceTest {
     verify(pageState).setEditPermission(permissionModel.getEditPermission());
     verify(pageState).setAccessPermissions(permissionModel.getAccessPermissions());
     verify(listenerService).broadcast(PageLayoutService.PAGE_PERMISSIONS_UPDATED_EVENT, TEST_USER, PAGE_KEY.format());
+  }
+
+  @Test
+  @SneakyThrows
+  public void createPageRefusesAnInvalidEditPermission() {
+    PageCreateModel pageModel = mock(PageCreateModel.class);
+    when(pageModel.getPageSiteType()).thenReturn(SITE_KEY.getTypeName());
+    when(pageModel.getPageSiteName()).thenReturn(SITE_KEY.getName());
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(portalConfig);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
+    when(aclService.getGuestsGroup()).thenReturn(GUESTS_GROUP);
+
+    for (String permission : REFUSED_PERMISSIONS) {
+      when(pageModel.getEditPermission()).thenReturn(permission);
+      assertEquals(LayoutPermissionValidator.INVALID_EDIT_PERMISSION,
+                   assertThrows(IllegalArgumentException.class,
+                                () -> pageLayoutService.createPage(pageModel, TEST_USER)).getMessage(),
+                   permission);
+    }
+    verify(layoutService, never()).save(any(PageContext.class), any(Page.class));
+  }
+
+  @Test
+  @SneakyThrows
+  public void createPageTakesTheSiteEditPermissionAsStored() {
+    PageCreateModel pageModel = mock(PageCreateModel.class);
+    when(pageModel.getPageSiteType()).thenReturn(SITE_KEY.getTypeName());
+    when(pageModel.getPageSiteName()).thenReturn(SITE_KEY.getName());
+    when(pageModel.getPageName()).thenReturn(PAGE_KEY.getName());
+    when(pageModel.getPageTitle()).thenReturn("pageTitle");
+    when(pageModel.getPageTemplateId()).thenReturn(2l);
+    PageTemplate pageTemplate = mock(PageTemplate.class);
+    when(pageTemplate.getContent()).thenReturn("{}");
+    when(pageTemplateService.getPageTemplate(2l)).thenReturn(pageTemplate);
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(portalConfig);
+    when(portalConfig.getAccessPermissions()).thenReturn(new String[] { "*:/platform/users" });
+    when(portalConfig.getEditPermission()).thenReturn(UserACL.EVERYONE);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
+
+    pageLayoutService.createPage(pageModel, TEST_USER);
+
+    verify(layoutService).save(any(PageContext.class),
+                               argThat((Page p) -> UserACL.EVERYONE.equals(p.getEditPermission())));
+  }
+
+  @Test
+  @SneakyThrows
+  public void updatePagePermissionsRefusesAnInvalidEditPermission() {
+    when(layoutService.getPageContext(PAGE_KEY)).thenReturn(pageContext);
+    when(aclService.canEditPage(PAGE_KEY, TEST_USER)).thenReturn(true);
+    when(aclService.getGuestsGroup()).thenReturn(GUESTS_GROUP);
+    when(pageContext.getState()).thenReturn(pageState);
+    when(pageState.getEditPermission()).thenReturn("*:/platform/users");
+
+    for (String permission : REFUSED_PERMISSIONS) {
+      PermissionUpdateModel permissionModel = new PermissionUpdateModel(List.of("*:/platform/users"), permission);
+      assertEquals(LayoutPermissionValidator.INVALID_EDIT_PERMISSION,
+                   assertThrows(IllegalArgumentException.class,
+                                () -> pageLayoutService.updatePagePermissions(PAGE_KEY, permissionModel, TEST_USER))
+                                                                                                            .getMessage(),
+                   permission);
+    }
+    verify(pageState, never()).setEditPermission(any());
+    verify(pageState, never()).setAccessPermissions(any());
+    verify(layoutService, never()).save(pageContext);
+    verify(listenerService, never()).broadcast(eq(PageLayoutService.PAGE_PERMISSIONS_UPDATED_EVENT), any(), any());
+  }
+
+  @Test
+  @SneakyThrows
+  public void updatePagePermissionsAcceptsAnUnchangedEditPermissionInItsOtherForm() {
+    when(layoutService.getPageContext(PAGE_KEY)).thenReturn(pageContext);
+    when(aclService.canEditPage(PAGE_KEY, TEST_USER)).thenReturn(true);
+    when(aclService.getGuestsGroup()).thenReturn(GUESTS_GROUP);
+    when(pageContext.getState()).thenReturn(pageState);
+    when(pageState.getEditPermission()).thenReturn(GUESTS_GROUP);
+    PermissionUpdateModel permissionModel = new PermissionUpdateModel(List.of("*:/platform/users"), "*:" + GUESTS_GROUP);
+
+    pageLayoutService.updatePagePermissions(PAGE_KEY, permissionModel, TEST_USER);
+
+    verify(pageState).setAccessPermissions(List.of("*:/platform/users"));
+    verify(pageState).setEditPermission("*:" + GUESTS_GROUP);
+    verify(layoutService).save(pageContext);
+  }
+
+  @Test
+  @SneakyThrows
+  public void updatePagePermissionsSavesAnAccessChangeWithTheStoredEditPermission() {
+    when(layoutService.getPageContext(PAGE_KEY)).thenReturn(pageContext);
+    when(aclService.canEditPage(PAGE_KEY, TEST_USER)).thenReturn(true);
+    when(pageContext.getState()).thenReturn(pageState);
+    when(pageState.getEditPermission()).thenReturn(UserACL.EVERYONE);
+    PermissionUpdateModel permissionModel = new PermissionUpdateModel(List.of("*:/platform/users"), UserACL.EVERYONE);
+
+    pageLayoutService.updatePagePermissions(PAGE_KEY, permissionModel, TEST_USER);
+
+    verify(pageState).setAccessPermissions(List.of("*:/platform/users"));
+    verify(pageState).setEditPermission(UserACL.EVERYONE);
+    verify(layoutService).save(pageContext);
   }
 
   private static void collectWindows(ModelObject element, List<Application> windows) {
