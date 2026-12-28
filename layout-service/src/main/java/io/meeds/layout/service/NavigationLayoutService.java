@@ -835,7 +835,9 @@ public class NavigationLayoutService {
 
   private NodeLabel getNodeLabels(NodeData nodeData, long nodeId) {
     Map<Locale, State> nodeLabels = descriptionService.getDescriptions(String.valueOf(nodeId));
-    if (MapUtils.isEmpty(nodeLabels)) {
+    // a language may store a description and no name: names are synthesized
+    // when none is stored, the descriptions kept beside them
+    if (nodeLabels == null || nodeLabels.values().stream().allMatch(state -> state.getName() == null)) {
       Map<Locale, State> nodeLocalizedLabels = new HashMap<>();
       localeConfigService.getLocalConfigs().forEach(localeConfig -> {
         Locale locale = localeConfig.getLocale();
@@ -849,8 +851,12 @@ public class NavigationLayoutService {
             label = ExpressionUtil.getExpressionValue(nodeLabelResourceBundle, label);
           }
         }
-        nodeLocalizedLabels.put(locale, new State(label, null));
+        State stored = nodeLabels == null ? null : nodeLabels.get(locale);
+        nodeLocalizedLabels.put(locale, new State(label, stored == null ? null : stored.getDescription()));
       });
+      if (nodeLabels != null) {
+        nodeLabels.forEach((locale, state) -> nodeLocalizedLabels.putIfAbsent(locale, new State(null, state.getDescription())));
+      }
       return toNodeLabel(nodeLocalizedLabels);
     } else {
       return toNodeLabel(nodeLabels);
@@ -1440,12 +1446,14 @@ public class NavigationLayoutService {
       for (Map.Entry<Locale, State> entry : nodeLabels.entrySet()) {
         Locale locale = entry.getKey();
         State state = entry.getValue();
-        localized.put(locale.toLanguageTag(), state.getName());
+        if (state.getName() != null) {
+          localized.put(locale.toLanguageTag(), state.getName());
+        }
       }
-      if (!nodeLabels.containsKey(defaultLocale) && !localized.isEmpty()) {
+      if (!localized.containsKey(defaultLocale.toLanguageTag()) && !localized.isEmpty()) {
         localized.put(defaultLocale.toLanguageTag(), localized.values().iterator().next());
       }
-      nodeLabel.setLabels(localized);
+      nodeLabel.setLabels(localized.isEmpty() ? null : localized);
     }
     Map<String, String> descriptions = new HashMap<>();
     if (MapUtils.isNotEmpty(nodeLabels)) {

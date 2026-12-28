@@ -1231,6 +1231,28 @@ public class NavigationLayoutServiceTest {
     assertEquals(nodeName, nodeLabel.getLabels().get(otherLocaleConfig.getLocale().toLanguageTag()));
   }
 
+  /**
+   * A language that stores a description and no name leaves the names
+   * synthesized from the node's label, and its description is answered
+   */
+  @Test
+  public void getNodeLabelsSynthesizesNamesBesideADescriptionOnlyLanguage() throws Exception {
+    when(navigationService.getNodeById(2L)).thenReturn(nodeData);
+    when(nodeData.getSiteKey()).thenReturn(SITE_KEY);
+    when(nodeData.getState()).thenReturn(new NodeState.Builder().label("Home").pageRef(PAGE_KEY).build());
+    when(aclService.canViewNavigation(SITE_KEY, PAGE_KEY, TEST_USER)).thenReturn(true);
+    when(localeConfigService.getDefaultLocaleConfig()).thenReturn(defaultLocaleConfig);
+    when(defaultLocaleConfig.getLocale()).thenReturn(Locale.ENGLISH);
+    LocaleConfig frenchConfig = mock(LocaleConfig.class);
+    when(frenchConfig.getLocale()).thenReturn(Locale.FRENCH);
+    when(localeConfigService.getLocalConfigs()).thenReturn(Arrays.asList(defaultLocaleConfig, frenchConfig));
+    when(descriptionService.getDescriptions("2")).thenReturn(Map.of(Locale.FRENCH, new State(null, "Nos équipes")));
+
+    NodeLabel nodeLabel = navigationLayoutService.getNodeLabels(2, TEST_USER);
+    assertEquals(Map.of("en", "Home", "fr", "Home"), nodeLabel.getLabels());
+    assertEquals(Map.of("fr", "Nos équipes"), nodeLabel.getDescriptions());
+  }
+
   @SuppressWarnings("unchecked")
   @Test
   public void getNodeUri() throws IllegalAccessException, ObjectNotFoundException {

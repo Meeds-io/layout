@@ -295,6 +295,8 @@ export default {
       description: null,
       descriptionChanged: false,
       descriptionsPerLanguage: {},
+      initialLabels: {},
+      initialDescriptions: {},
       maxDescriptionLength: 200,
       descriptionRules: {
         length: value => !value || value.trim().length <= this.maxDescriptionLength || this.$t('siteNavigation.label.description.tooLong', {0: this.maxDescriptionLength}),
@@ -338,6 +340,7 @@ export default {
         return null;
       }
       return {
+        ...this.removedLanguages(this.initialDescriptions, this.descriptionsPerLanguage),
         ...this.descriptionsPerLanguage,
         [eXo.env.portal.language]: this.description?.trim?.() || '',
       };
@@ -449,6 +452,8 @@ export default {
       this.description = null;
       this.descriptionChanged = false;
       this.descriptionsPerLanguage = {};
+      this.initialLabels = {};
+      this.initialDescriptions = {};
       this.$refs.siteNavigationAddNodeDrawer.close();
     },
     async saveNode(pageData) {
@@ -478,6 +483,7 @@ export default {
       const previousNodeId = nodeChildrenLength ? this.navigationNode.children[nodeChildrenLength -1].id : null;
       // names left untouched send none: the server keeps the stored ones and a translation key
       const labelsUntouched = this.editMode && this.labels == null && this.nodeLabel === this.initialNodeLabel;
+      const labelsTranslated = this.labels != null;
       if (!labelsUntouched) {
         if (this.labels == null) {
           this.labels = {
@@ -490,7 +496,10 @@ export default {
         this.labels[eXo.env.portal.language] = this.nodeLabel;
       }
       const nodeLabels = {
-        labels: labelsUntouched ? null : this.labels
+        labels: labelsUntouched ? null : {
+          ...(labelsTranslated && this.removedLanguages(this.initialLabels, this.labels) || {}),
+          ...this.labels,
+        },
       };
       if (this.editMode) {
         const pageRef = pageData?.pageRef ||  (this.elementType !== 'Group' && this.navigationNode.pageKey ? this.navigationNode.pageKey?.ref || `${ this.navigationNode.pageKey.site.typeName}::${ this.navigationNode.pageKey.site.name}::${this.navigationNode.pageKey?.name}` : '');
@@ -633,9 +642,17 @@ export default {
             };
           }
           this.descriptionsPerLanguage = this.editMode && data.descriptions || {};
+          this.initialLabels = {...(this.editMode && data.labels || {})};
+          this.initialDescriptions = {...this.descriptionsPerLanguage};
           this.defaultLanguage = data.defaultLanguage;
           this.supportedLanguages = data.supportedLanguages;
         });
+    },
+    // the server merges what it gets over what it stores: a language removed in a translation drawer is sent blank
+    removedLanguages(initialValues, values) {
+      return Object.fromEntries(Object.keys(initialValues || {})
+        .filter(language => !Object.hasOwn(values || {}, language))
+        .map(language => [language, '']));
     },
     openDescriptionTranslationDrawer() {
       this.descriptionsPerLanguage = {
