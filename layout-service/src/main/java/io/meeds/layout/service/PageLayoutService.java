@@ -413,12 +413,12 @@ public class PageLayoutService {
   }
 
   /**
-   * Saves the page of an imported site with the templates of the imported file,
-   * as a publication of the page.
+   * Saves a page of the site template import or of the space navigation import
+   * with the templates of the imported file, as a publication of the page.
    *
    * @param pageRef the key of the page to save
    * @param page the imported page
-   * @param username the user importing the site
+   * @param username the user running the import
    * @return the {@link PageContext} of the saved page
    * @throws ObjectNotFoundException when the page doesn't exist
    * @throws IllegalAccessException when the user can't edit the page's layout
