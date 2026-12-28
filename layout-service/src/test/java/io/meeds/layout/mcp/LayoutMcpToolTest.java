@@ -882,7 +882,9 @@ public class LayoutMcpToolTest {
     when(siteLayoutService.getSite(1L, USER)).thenThrow(new ObjectNotFoundException("internal detail"));
     assertEquals(LayoutMcpTool.SITE_NOT_FOUND, refusal(ObjectNotFoundException.class, () -> tool.setSiteLayout(1L, null, null, null, null)));
     PortalConfig site = site("portal", "test", "Test");
+    site.setPortalLayout(new Container("live"));
     when(siteLayoutService.getSite(SITE_ID, USER)).thenReturn(site);
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(site);
     when(aclService.canEditSite(SITE_KEY, USER)).thenReturn(false);
     assertEquals(LayoutMcpTool.SITE_NOT_ALLOWED, refusal(IllegalAccessException.class, () -> tool.setSiteLayout(SITE_ID, null, null, null, null)));
     verify(descriptionService, never()).toSiteLayout(any(), any(), any(), any(), any());
@@ -1228,7 +1230,9 @@ public class LayoutMcpToolTest {
     when(siteLayoutService.getSite(1L, USER)).thenThrow(new ObjectNotFoundException("internal detail"));
     assertEquals(LayoutMcpTool.SITE_NOT_FOUND, refusal(ObjectNotFoundException.class, () -> tool.setLayoutStyles(1L, null, elements)));
     PortalConfig site = site("portal", "test", "Test");
+    site.setPortalLayout(new Container("live"));
     when(siteLayoutService.getSite(SITE_ID, USER)).thenReturn(site);
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(site);
     when(aclService.canEditSite(SITE_KEY, USER)).thenReturn(false);
     assertEquals(LayoutMcpTool.SITE_NOT_ALLOWED, refusal(IllegalAccessException.class, () -> tool.setLayoutStyles(SITE_ID, null, elements)));
     verify(descriptionService, never()).toStyledSite(any(), any(), any(), any());
