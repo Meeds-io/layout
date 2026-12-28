@@ -69,11 +69,14 @@ function handlePopState(event) {
   // Moving in the history ends the scroll to the anchor the page was opened with
   stopLoadScroll();
   const top = event.state?.sectionScrollTop;
-  if (Number.isFinite(top)) {
-    getScrollParent()?.scrollTo?.({top, behavior: 'auto'});
-  } else {
-    scrollToHash('auto');
-  }
+  // The browser scrolls to the section by its id once this event is handled: its position is corrected after it
+  window.setTimeout(() => {
+    if (Number.isFinite(top)) {
+      getScrollParent()?.scrollTo?.({top, behavior: 'auto'});
+    } else {
+      scrollToHash('auto');
+    }
+  }, 0);
 }
 
 function getScrollParent(section) {
@@ -117,17 +120,18 @@ function getBehavior(behavior) {
 }
 
 // The height the top bar covers once the page is scrolled: a bar laid over the page, for which the skin sets a scroll
-// padding, or one that stays over the sections, none when it scrolls away with them
+// padding, and one that stays over the sections, below the first when a page has both, none when it scrolls away with them
 function getTopBarHeight(parent) {
   // The skin moves a floating bar down once the page is scrolled: it is measured in that state
   const scrolled = document.body.classList.contains('scroll-top');
   document.body.classList.add('scroll-top');
-  const height = [...parent.querySelectorAll('.layout-banner-top-section')].reduce((max, bar) => {
+  const scrollPadding = Number.parseFloat(window.getComputedStyle(parent).scrollPaddingTop) || 0;
+  const height = scrollPadding + [...parent.querySelectorAll('.layout-banner-top-section')].reduce((max, bar) => {
     const style = window.getComputedStyle(bar);
     return style.position === 'sticky' || style.position === 'fixed' ?
       Math.max(max, bar.offsetHeight + (Number.parseFloat(style.top) || 0))
       : max;
-  }, Number.parseFloat(window.getComputedStyle(parent).scrollPaddingTop) || 0);
+  }, 0);
   document.body.classList.toggle('scroll-top', scrolled);
   return height;
 }

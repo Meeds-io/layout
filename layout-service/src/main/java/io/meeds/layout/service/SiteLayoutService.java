@@ -384,6 +384,8 @@ public class SiteLayoutService {
                                     restorePages,
                                     restoreNavigationTree);
     if (restoreSiteConfig) {
+      PortalConfig restoredConfig = layoutService.getPortalConfig(siteKey);
+      updateMobileOrder(siteKey, restoredConfig.getPortalLayout(), restoredConfig.getProperty(MOBILE_ORDER_PROPERTY));
       // A restore that asked for the site's configuration may have put the packaged layout back, whatever the
       // import mode did: what a listener computes from the live layout is computed again
       listenerService.broadcast(SITE_UPDATED_EVENT, username, siteKey);
@@ -498,10 +500,10 @@ public class SiteLayoutService {
    * The default mobile order of the site's sections is chosen with the site
    * layout, which carries it from the draft to the publication, and pages read
    * it from a site property, which a whole-site save never changes: it is
-   * written on its own, only when it changed.
+   * written on its own, only when it changed, a restored layout's included.
    */
   private void updateMobileOrder(SiteKey siteKey, Container siteLayout, String storedMobileOrder) {
-    ModelStyle cssStyle = siteLayout.getCssStyle();
+    ModelStyle cssStyle = siteLayout == null ? null : siteLayout.getCssStyle();
     String mobileOrder = cssStyle != null && MOBILE_ORDER_REVERSED.equals(cssStyle.getMobileOrder()) ? MOBILE_ORDER_REVERSED : null;
     if (!Objects.equals(mobileOrder, storedMobileOrder)) {
       layoutService.updateSiteProperty(siteKey, MOBILE_ORDER_PROPERTY, mobileOrder, null);
