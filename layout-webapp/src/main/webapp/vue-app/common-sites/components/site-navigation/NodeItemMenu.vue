@@ -346,9 +346,10 @@ export default {
         } 
       }
       if (this.pasteMode === 'Cut') {
-        this.$navigationLayoutService.moveNode(this.nodeToPaste.id, this.navigationNode.id, null).then(() => {
-          this.$root.$emit('refresh-navigation-nodes');
-        });
+        this.$navigationLayoutService.moveNode(this.nodeToPaste.id, this.navigationNode.id, null)
+          .then(() => this.$root.$emit('refresh-navigation-nodes'))
+          .catch(e => this.$root.$emit('alert-message', this.$t(e?.message === 'navigation.move.notAccepted'
+            && 'siteNavigation.label.pasteNode.notAccepted' || 'siteNavigation.errorUpdatingNode'), 'error'));
       } else if (this.pasteMode === 'Copy') {
         this.pasteCopiedNode(this.navigationNode.id, this.nodeToPaste);
       }

@@ -1072,6 +1072,32 @@ public class NavigationLayoutServiceTest {
   }
 
   @Test
+  public void moveNodeHoldingASystemNodeStaysInItsSite() throws Exception {
+    storedTrees();
+    mayEdit(SITE_KEY);
+    mayEdit(SAME_NAME_GROUP_SITE_KEY);
+    NodeContext<NodeContext<Object>> root = newNodeContext();
+    NodeContext<NodeContext<Object>> moved = newNodeContext();
+    NodeContext<NodeContext<Object>> child = newNodeContext();
+    NodeContext<NodeContext<Object>> grandChild = newNodeContext();
+    when(navigationService.loadNode(SITE_KEY)).thenReturn(root);
+    when(root.getNodeCount()).thenReturn(1);
+    when(root.get(0)).thenReturn(moved);
+    when(moved.getId()).thenReturn("2");
+    when(moved.getNodeCount()).thenReturn(1);
+    when(moved.get(0)).thenReturn(child);
+    when(child.getNodeCount()).thenReturn(1);
+    when(child.get(0)).thenReturn(grandChild);
+    when(grandChild.getState()).thenReturn(new NodeState.Builder().visibility(Visibility.SYSTEM).build());
+
+    assertThrows(IllegalAccessException.class, () -> navigationLayoutService.moveNode(2L, 11L, null, TEST_USER));
+    verifyNothingMoved();
+
+    navigationLayoutService.moveNode(2L, 5L, null, TEST_USER);
+    verify(navigationService).moveNode(2L, 1L, 5L, null);
+  }
+
+  @Test
   public void moveNodeUnderItselfOrADescendantIsNotAccepted() throws Exception {
     storedTrees();
     mayEdit(SITE_KEY);

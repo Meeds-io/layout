@@ -149,7 +149,12 @@ export function moveNode(nodeId, destinationParentId, previousNodeId) {
     },
     body: params
   }).then((resp) => {
-    if (!resp?.ok) {
+    if (resp?.status === 400) {
+      // the message code of the refusal, navigation.move.notAccepted for a destination that is not accepted
+      return resp.json().catch(() => ({})).then(e => {
+        throw new Error(e?.message || 'Error when moving navigation node');
+      });
+    } else if (!resp?.ok) {
       throw new Error('Error when moving navigation node');
     }
   });

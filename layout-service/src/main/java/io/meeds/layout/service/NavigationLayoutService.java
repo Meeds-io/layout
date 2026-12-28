@@ -629,8 +629,9 @@ public class NavigationLayoutService {
    * Moves a navigation node under a destination node, with its subtree. The
    * user needs the right to edit the navigation of the site the node is in and
    * of the site of the destination. A node of SYSTEM visibility moves inside
-   * its own site only. The destination is neither the node nor one of its
-   * descendants, and the node is not the root of a site.
+   * its own site only, and so does a node holding one. The destination is
+   * neither the node nor one of its descendants, and the node is not the root
+   * of a site.
    *
    * @param  nodeId                   the node to move
    * @param  destinationParentId      the new parent, the current one when null
@@ -641,9 +642,10 @@ public class NavigationLayoutService {
    * @throws ObjectNotFoundException  node or destination absent
    * @throws IllegalAccessException   the user cannot edit the navigation of the
    *                                    node's site or of the destination's
-   *                                    site, a SYSTEM node would leave its
-   *                                    site, or a page of a subtree moved to
-   *                                    another site cannot be viewed
+   *                                    site, a SYSTEM node, moved or under the
+   *                                    moved one, would leave its site, or a
+   *                                    page of a subtree moved to another site
+   *                                    cannot be viewed
    * @throws IllegalArgumentException the node is the root of a site, or the
    *                                    destination is the node or one of its
    *                                    descendants
@@ -678,7 +680,12 @@ public class NavigationLayoutService {
       throw new IllegalArgumentException(NODE_MOVE_NOT_ACCEPTED);
     }
     if (changesSite) {
-      requireSubtreePagesViewable(nodeData, nodeId, username);
+      NodeContext<NodeContext<Object>> movedNode = findNodeById(navigationService.loadNode(nodeData.getSiteKey()),
+                                                                String.valueOf(nodeId));
+      if (hasSystemDescendant(movedNode)) {
+        throw new IllegalAccessException();
+      }
+      requireSubtreePagesViewable(nodeData, movedNode, username);
     }
     navigationService.moveNode(nodeId, Long.parseLong(nodeData.getParentId()), destinationParentId, previousNodeId);
 
@@ -732,19 +739,19 @@ public class NavigationLayoutService {
    * draft page does not refuse the move.
    *
    * @param  nodeData                the node moved, as stored
-   * @param  nodeId                  its id
+   * @param  movedNode               the node moved, with its subtree
    * @param  username                the user moving it
    * @throws IllegalAccessException a page the node or its descendants point
    *                                  at exists and the user may not view it
    */
   private void requireSubtreePagesViewable(NodeData nodeData,
-                                           long nodeId,
+                                           NodeContext<NodeContext<Object>> movedNode,
                                            String username) throws IllegalAccessException {
     Set<PageKey> pageKeys = new HashSet<>();
     if (nodeData.getState() != null && nodeData.getState().getPageRef() != null) {
       pageKeys.add(nodeData.getState().getPageRef());
     }
-    collectPagesOutsideDrafts(findNodeById(navigationService.loadNode(nodeData.getSiteKey()), String.valueOf(nodeId)), pageKeys);
+    collectPagesOutsideDrafts(movedNode, pageKeys);
     for (PageKey pageKey : pageKeys) {
       if (layoutService.getPageContext(pageKey) != null && !aclService.canViewPage(pageKey, username)) {
         throw new IllegalAccessException();
@@ -1381,6 +1388,18 @@ public class NavigationLayoutService {
 
   private boolean isSystemVisibility(NodeData nodeData) {
     return nodeData.getState() != null && Visibility.SYSTEM.equals(nodeData.getState().getVisibility());
+  }
+
+  private boolean hasSystemDescendant(NodeContext<NodeContext<Object>> node) {
+    int count = node == null ? 0 : node.getNodeCount();
+    for (int i = 0; i < count; i++) {
+      NodeContext<NodeContext<Object>> child = node.get(i);
+      NodeState state = child.getState();
+      if (state != null && state.getVisibility() == Visibility.SYSTEM || hasSystemDescendant(child)) {
+        return true;
+      }
+    }
+    return false;
   }
 
 }
