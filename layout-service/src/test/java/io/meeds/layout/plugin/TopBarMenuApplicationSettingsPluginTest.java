@@ -97,7 +97,9 @@ public class TopBarMenuApplicationSettingsPluginTest {
     Map<String, Object> properties = (Map<String, Object>) plugin.getSettingsSchema().get("properties");
     assertEquals(List.of("LINE", "BACKGROUND", "TEXT"), ((Map<?, ?>) properties.get("selectedItemStyle")).get("enum"));
     assertEquals("boolean", ((Map<?, ?>) properties.get("showIconsInSubmenus")).get("type"));
-    assertEquals(10, properties.size());
+    assertEquals(List.of("LIST", "COLUMNS"), ((Map<?, ?>) properties.get("submenus")).get("enum"));
+    assertEquals("string", ((Map<?, ?>) properties.get("submenuColumns")).get("type"));
+    assertEquals(11, properties.size());
   }
 
   @Test
@@ -115,12 +117,16 @@ public class TopBarMenuApplicationSettingsPluginTest {
     settings.put("onScroll", "");
     settings.put("showDescriptionsInSubmenus", true);
     settings.put("openSubmenusOn", "CLICK");
+    settings.put("submenus", "COLUMNS");
+    settings.put("submenuColumns", "{\"product\":{\"overview\":2}}");
     plugin.validate(context, settings);
     plugin.apply(context, settings);
     Map<String, String> expected = new LinkedHashMap<>();
     expected.put("onScroll", null);
     expected.put("showDescriptionsInSubmenus", "true");
     expected.put("openSubmenusOn", "CLICK");
+    expected.put("submenus", "COLUMNS");
+    expected.put("submenuColumns", "{\"product\":{\"overview\":2}}");
     verify(applicationSettingsService).updatePreferences(context, expected);
   }
 
@@ -130,7 +136,9 @@ public class TopBarMenuApplicationSettingsPluginTest {
     assertRefused("selectedItemColor", "javascript:alert(1)");
     assertRefused("selectedItemColor", "#abcde");
     assertRefused("alignment", "LEFT");
-    assertRefused("submenus", "COLUMNS");
+    assertRefused("submenus", "GRID");
+    assertRefused("submenuColumns", "{\"product\":{\"overview\":3}}");
+    assertRefused("submenuColumns", Map.of("product", Map.of("overview", 2)));
     assertRefused("showIconsInTopBar", "true");
     assertRefused("mobile", true);
     assertRefused("cardUrl", "https://meeds.io");

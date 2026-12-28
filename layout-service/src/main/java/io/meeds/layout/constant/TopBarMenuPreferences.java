@@ -39,6 +39,12 @@ public final class TopBarMenuPreferences {
 
   public static final String              SUBMENUS                      = "submenus";
 
+  /**
+   * The number of columns of the submenus' groups when submenus are shown in
+   * columns, a JSON object: page name in the top bar, then group name in its
+   * submenu, then 1 or 2. A group it does not name has one column.
+   */
+  public static final String              SUBMENU_COLUMNS               = "submenuColumns";
   public static final String              OPEN_SUBMENUS_ON              = "openSubmenusOn";
 
   public static final String              SHOW_ICONS_IN_TOP_BAR         = "showIconsInTopBar";
@@ -62,7 +68,7 @@ public final class TopBarMenuPreferences {
                                                                     Map.of(SELECTED_ITEM_STYLE,
                                                                            List.of("LINE", "BACKGROUND", "TEXT"),
                                                                            SUBMENUS,
-                                                                           List.of("LIST"),
+                                                                           List.of("LIST", "COLUMNS"),
                                                                            OPEN_SUBMENUS_ON,
                                                                            List.of("HOVER", "CLICK"),
                                                                            ON_SCROLL,
@@ -82,6 +88,7 @@ public final class TopBarMenuPreferences {
   public static final List<String>        NAMES                         = Arrays.asList(SELECTED_ITEM_STYLE,
                                                                                         SELECTED_ITEM_COLOR,
                                                                                         SUBMENUS,
+                                                                                        SUBMENU_COLUMNS,
                                                                                         OPEN_SUBMENUS_ON,
                                                                                         SHOW_ICONS_IN_TOP_BAR,
                                                                                         SHOW_ICONS_IN_SUBMENUS,
