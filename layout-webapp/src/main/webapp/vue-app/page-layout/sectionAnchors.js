@@ -66,6 +66,8 @@ function handleClick(event) {
 }
 
 function handlePopState(event) {
+  // Moving in the history ends the scroll to the anchor the page was opened with
+  stopLoadScroll();
   const top = event.state?.sectionScrollTop;
   if (Number.isFinite(top)) {
     getScrollParent()?.scrollTo?.({top, behavior: 'auto'});
