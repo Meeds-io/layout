@@ -42,6 +42,7 @@ import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.Container;
 import org.exoplatform.portal.config.model.ModelObject;
 import org.exoplatform.portal.config.model.Page;
+import org.exoplatform.portal.config.model.ModelStyle;
 import org.exoplatform.portal.config.model.PortalConfig;
 import org.exoplatform.portal.mop.SiteFilter;
 import org.exoplatform.portal.mop.SiteKey;
@@ -71,6 +72,11 @@ import lombok.SneakyThrows;
 
 @Service
 public class SiteLayoutService {
+
+  /** The site property pages read the default mobile order of their sections from. */
+  public static final String MOBILE_ORDER_PROPERTY = "mobileOrder";
+
+  private static final String MOBILE_ORDER_REVERSED = "REVERSED";
 
   public static final String      DISPLAYED_NOT_ACCEPTED = "value is not accepted for displayed";
 
@@ -478,11 +484,27 @@ public class SiteLayoutService {
       LOG.debug("Error while accessing Site applications storage information", e);
       throw new IllegalStateException(SITE_OUTDATED_ERROR);
     }
+    String storedMobileOrder = portalConfig.getProperty(MOBILE_ORDER_PROPERTY);
     layoutService.save(portalConfig);
+    updateMobileOrder(siteKey, site.getPortalLayout(), storedMobileOrder);
     if (publish) {
       listenerService.broadcast(SITE_PUBLISHED_EVENT, username, siteKey);
     } else if (siteKey.getType() != SiteType.DRAFT) {
       listenerService.broadcast(SITE_UPDATED_EVENT, username, siteKey);
+    }
+  }
+
+  /**
+   * The default mobile order of the site's sections is chosen with the site
+   * layout, which carries it from the draft to the publication, and pages read
+   * it from a site property, which a whole-site save never changes: it is
+   * written on its own, only when it changed.
+   */
+  private void updateMobileOrder(SiteKey siteKey, Container siteLayout, String storedMobileOrder) {
+    ModelStyle cssStyle = siteLayout.getCssStyle();
+    String mobileOrder = cssStyle != null && MOBILE_ORDER_REVERSED.equals(cssStyle.getMobileOrder()) ? MOBILE_ORDER_REVERSED : null;
+    if (!Objects.equals(mobileOrder, storedMobileOrder)) {
+      layoutService.updateSiteProperty(siteKey, MOBILE_ORDER_PROPERTY, mobileOrder, null);
     }
   }
 
