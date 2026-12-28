@@ -21,6 +21,7 @@
 <template>
   <div
     :style="cssStyle"
+    v-bind="sectionAttributes"
     class="layout-section">
     <div
       v-if="backgroundLayerStyle"
@@ -47,10 +48,10 @@ export default {
   },
   computed: {
     cssStyle() {
-      return this.$applicationUtils.getStyle(this.container, {
-        onlyBackgroundStyle: true,
-        sectionStyle: true,
-      });
+      return this.$applicationUtils.getSectionStyle(this.container);
+    },
+    sectionAttributes() {
+      return this.$applicationUtils.getSectionAttributes(this.container);
     },
     backgroundLayerStyle() {
       return this.$applicationUtils.getBackgroundLayerStyle(this.container, {});

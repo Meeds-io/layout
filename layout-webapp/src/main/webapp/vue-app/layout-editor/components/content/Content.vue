@@ -217,7 +217,11 @@ export default {
     editSection(index) {
       const parentContainer = this.$layoutUtils.getParentContainer(this.layoutToEdit);
       if (parentContainer) {
-        this.$refs.sectionEditDrawer.open(parentContainer.children[index], index, parentContainer.children.length);
+        this.$refs.sectionEditDrawer.open(
+          parentContainer.children[index],
+          index,
+          parentContainer.children.length,
+          parentContainer.children.filter((c, i) => i !== index && c.anchor).map(c => c.anchor));
       }
     },
     openApplicationCategoryDrawer(sectionId, container) {
@@ -350,6 +354,10 @@ export default {
     },
     handleAddSection(section, index) {
       const parentContainer = this.$layoutUtils.getParentContainer(this.layoutToEdit);
+      if (section.anchor && parentContainer.children.some(c => c.anchor?.toLowerCase?.() === section.anchor.toLowerCase())) {
+        // A page has an anchor once: the section already there keeps it
+        section.anchor = null;
+      }
       this.addSectionVersion(section.storageId);
       parentContainer.children.splice(index || 0, 0, section);
       if (this.mobileDisplayMode) {

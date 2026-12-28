@@ -23,6 +23,7 @@
   <div
     ref="section"
     :style="cssStyle"
+    v-bind="sectionAttributes"
     :class="{
       'layout-section-mobile-pages': mobileInColumns,
       'hidden-sm-and-down': isHiddenOnMobile,
@@ -152,10 +153,10 @@ export default {
       return !this.drawerOpened && (this.hover || this.hoverButton || this.hoverSection || this.movingSection);
     },
     cssStyle() {
-      return this.$applicationUtils.getStyle(this.container, {
-        onlyBackgroundStyle: true,
-        sectionStyle: true,
-      });
+      return this.$applicationUtils.getSectionStyle(this.container);
+    },
+    sectionAttributes() {
+      return this.$applicationUtils.getSectionAttributes(this.container);
     },
     backgroundLayerStyle() {
       return this.$applicationUtils.getBackgroundLayerStyle(this.container, {});
