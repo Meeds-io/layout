@@ -497,14 +497,22 @@ public class SiteLayoutService {
   }
 
   /**
+   * @return the value of the site property {@link #MOBILE_ORDER_PROPERTY} for
+   *         the site layout: REVERSED, or null for the natural order
+   */
+  public static String getMobileOrder(Container siteLayout) {
+    ModelStyle cssStyle = siteLayout == null ? null : siteLayout.getCssStyle();
+    return cssStyle != null && MOBILE_ORDER_REVERSED.equals(cssStyle.getMobileOrder()) ? MOBILE_ORDER_REVERSED : null;
+  }
+
+  /**
    * The default mobile order of the site's sections is chosen with the site
    * layout, which carries it from the draft to the publication, and pages read
    * it from a site property, which a whole-site save never changes: it is
    * written on its own, only when it changed, a restored layout's included.
    */
   private void updateMobileOrder(SiteKey siteKey, Container siteLayout, String storedMobileOrder) {
-    ModelStyle cssStyle = siteLayout == null ? null : siteLayout.getCssStyle();
-    String mobileOrder = cssStyle != null && MOBILE_ORDER_REVERSED.equals(cssStyle.getMobileOrder()) ? MOBILE_ORDER_REVERSED : null;
+    String mobileOrder = getMobileOrder(siteLayout);
     if (!Objects.equals(mobileOrder, storedMobileOrder)) {
       layoutService.updateSiteProperty(siteKey, MOBILE_ORDER_PROPERTY, mobileOrder, null);
     }

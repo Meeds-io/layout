@@ -255,6 +255,7 @@ class SiteTemplateDatabindPluginTest {
     ArgumentCaptor<PortalConfig> createdSite = ArgumentCaptor.forClass(PortalConfig.class);
     verify(layoutService).create(createdSite.capture());
     ArchiveLayoutFixtures.assertNoStoredElement(createdSite.getValue().getPortalLayout());
+    assertEquals("REVERSED", createdSite.getValue().getProperty("mobileOrder"));
     ArgumentCaptor<Page> publishedPage = ArgumentCaptor.forClass(Page.class);
     verify(pageLayoutService).updatePageLayout(anyString(), publishedPage.capture(), eq(true), eq("admin"));
     ArchiveLayoutFixtures.assertNoStoredElement(publishedPage.getValue());
