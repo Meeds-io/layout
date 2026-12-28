@@ -1078,19 +1078,23 @@ export function getApplicationContent(navUri, applicationStorageId, applicationM
     });
 }
 
-// Starts the requests that the answer of an application announces in its Link header
-// (`<address>; rel=preload; as=fetch; crossorigin=use-credentials`): their answers arrive while
-// the application's script is loading.
+// Starts the requests that the answer of an application announces in its Link header, so that their
+// answers arrive while the application's script is loading. Two forms are started, each asked the way
+// the application asks it: `<address>; rel=preload; as=fetch; crossorigin=use-credentials` for a fetch
+// with the credentials, and `<address>; rel=preload; as=image` for an image of an <img> with no crossorigin.
 function startAnnouncedRequests(resp) {
   const announcements = resp.headers.get('Link') || '';
   // Several announcements are separated by commas, that an address may contain too
   for (const [, address, params] of announcements.matchAll(/<([^>]+)>([^<]*)/g)) {
-    // The request has to be the one that the application's script sends: a fetch with the credentials
-    if (/rel="?preload\b/.test(params) && /as="?fetch\b/.test(params) && /crossorigin="?use-credentials\b/.test(params)) {
+    const data = /as="?fetch\b/.test(params) && /crossorigin="?use-credentials\b/.test(params);
+    const image = /as="?image\b/.test(params) && !/\bcrossorigin\b/.test(params);
+    if (/rel="?preload\b/.test(params) && (data || image)) {
       const link = document.createElement('link');
       link.rel = 'preload';
-      link.as = 'fetch';
-      link.crossOrigin = 'use-credentials';
+      link.as = data ? 'fetch' : 'image';
+      if (data) {
+        link.crossOrigin = 'use-credentials';
+      }
       link.href = address;
       document.head.append(link);
     }
