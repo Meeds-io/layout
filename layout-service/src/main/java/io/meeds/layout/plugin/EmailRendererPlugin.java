@@ -74,7 +74,10 @@ public interface EmailRendererPlugin {
    *
    * @param  context   the window, the user it is read as and the audience
    * @return           the block, null when the window shows nothing: no
-   *                   content, or none the user may read. None by default: an
+   *                   content, or none the user may read. A window that lists
+   *                   the contents of a period and lists none this time
+   *                   answers {@link EmailBlock#noNewContent} instead, which
+   *                   shows nothing either and says why. None by default: an
    *                   application that renders none is left out of the email.
    * @throws Exception when the content can't be read, which fails the
    *                   composition rather than send an email without it
