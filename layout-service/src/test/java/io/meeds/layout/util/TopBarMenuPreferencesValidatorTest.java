@@ -39,7 +39,6 @@ public class TopBarMenuPreferencesValidatorTest {
     preferences.put("selectedItemColor", "#1A2b3C");
     preferences.put("submenus", "LIST");
     preferences.put("openSubmenusOn", "CLICK");
-    preferences.put("alignment", "RIGHT");
     preferences.put("showIconsInTopBar", "true");
     preferences.put("showIconsInSubmenus", "false");
     preferences.put("showDescriptionsInSubmenus", "true");
@@ -65,6 +64,8 @@ public class TopBarMenuPreferencesValidatorTest {
                                                                                                          "5")));
     assertEquals(TopBarMenuPreferencesValidator.UNKNOWN_PREFERENCE, refusal.getMessage());
     assertEquals("cardUrl", TopBarMenuPreferencesValidator.findRefused(Map.of("cardUrl", "https://meeds.io")));
+    // The menu is aligned by the site layout's own options
+    assertEquals("alignment", TopBarMenuPreferencesValidator.findRefused(Map.of("alignment", "LEFT")));
   }
 
   @Test
@@ -74,7 +75,7 @@ public class TopBarMenuPreferencesValidatorTest {
 
   @ParameterizedTest
   @ValueSource(strings = { "selectedItemStyle=UNDERLINE", "selectedItemStyle=line", "submenus=COLUMNS", "openSubmenusOn=FOCUS",
-      "alignment=JUSTIFY", "onScroll=STICKY", "atTop=", "mobile=DRAWER", "showIconsInTopBar=yes", "showIconsInSubmenus=TRUE",
+      "onScroll=STICKY", "atTop=", "mobile=DRAWER", "showIconsInTopBar=yes", "showIconsInSubmenus=TRUE",
       "showDescriptionsInSubmenus=1" })
   public void refusesAValueOutsideTheOptionsList(String preference) {
     String name = preference.substring(0, preference.indexOf('='));

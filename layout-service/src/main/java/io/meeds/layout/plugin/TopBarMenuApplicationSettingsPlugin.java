@@ -52,7 +52,6 @@ public class TopBarMenuApplicationSettingsPlugin implements ApplicationSettingsP
       Map.entry(TopBarMenuPreferences.SELECTED_ITEM_COLOR, "The color of that mark and of a hovered submenu entry, a CSS hex color of 3, 4, 6 or 8 digits; an empty text restores the site's primary color"),
       Map.entry(TopBarMenuPreferences.SUBMENUS, "How submenus are shown: a list"),
       Map.entry(TopBarMenuPreferences.OPEN_SUBMENUS_ON, "Whether a submenu opens when the pointer is over its entry or on a click"),
-      Map.entry(TopBarMenuPreferences.ALIGNMENT, "Where the entries sit in the top bar"),
       Map.entry(TopBarMenuPreferences.SHOW_ICONS_IN_TOP_BAR, "Whether the page icons show before the entries of the top bar"),
       Map.entry(TopBarMenuPreferences.SHOW_ICONS_IN_SUBMENUS, "Whether the page icons show before the entries of the submenus"),
       Map.entry(TopBarMenuPreferences.SHOW_DESCRIPTIONS_IN_SUBMENUS, "Whether the page descriptions show under the entries of the submenus, for the pages that have one"),

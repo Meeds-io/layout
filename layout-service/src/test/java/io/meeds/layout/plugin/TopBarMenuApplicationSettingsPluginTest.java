@@ -72,7 +72,7 @@ public class TopBarMenuApplicationSettingsPluginTest {
   @BeforeEach
   public void setUp() {
     Map<String, String> preferences = new HashMap<>();
-    preferences.put("alignment", "LEFT");
+    preferences.put("mobile", "MENU_BUTTON");
     preferences.put("showIconsInTopBar", "true");
     preferences.put(ApplicationSettingsService.OWNER_PREFERENCE, "5");
     context = new ApplicationSettingsContext(5l,
@@ -97,13 +97,13 @@ public class TopBarMenuApplicationSettingsPluginTest {
     Map<String, Object> properties = (Map<String, Object>) plugin.getSettingsSchema().get("properties");
     assertEquals(List.of("LINE", "BACKGROUND", "TEXT"), ((Map<?, ?>) properties.get("selectedItemStyle")).get("enum"));
     assertEquals("boolean", ((Map<?, ?>) properties.get("showIconsInSubmenus")).get("type"));
-    assertEquals(11, properties.size());
+    assertEquals(10, properties.size());
   }
 
   @Test
   public void readsTheStoredDisplayOptionsOnly() {
     Map<String, Object> settings = plugin.read(context);
-    assertEquals(Map.of("alignment", "LEFT", "showIconsInTopBar", true), settings);
+    assertEquals(Map.of("mobile", "MENU_BUTTON", "showIconsInTopBar", true), settings);
     context.setPreferences(Map.of(ApplicationSettingsService.OWNER_PREFERENCE, "5"));
     assertNull(plugin.read(context));
   }
@@ -129,7 +129,7 @@ public class TopBarMenuApplicationSettingsPluginTest {
   public void refusesAValueTheDrawerWouldNotSend() {
     assertRefused("selectedItemColor", "javascript:alert(1)");
     assertRefused("selectedItemColor", "#abcde");
-    assertRefused("alignment", "JUSTIFY");
+    assertRefused("alignment", "LEFT");
     assertRefused("submenus", "COLUMNS");
     assertRefused("showIconsInTopBar", "true");
     assertRefused("mobile", true);
@@ -141,7 +141,7 @@ public class TopBarMenuApplicationSettingsPluginTest {
   @SneakyThrows
   public void refusesAUserWhoMayNotEditTheSite() {
     when(aclService.canEditSite(SITE_KEY, USER)).thenReturn(false);
-    Map<String, Object> settings = Map.of("alignment", "LEFT");
+    Map<String, Object> settings = Map.of("mobile", "MENU_BUTTON");
     assertThrows(IllegalAccessException.class, () -> plugin.validate(context, settings));
     assertThrows(IllegalAccessException.class, () -> plugin.apply(context, settings));
     verify(applicationSettingsService, never()).updatePreferences(any(), any());
