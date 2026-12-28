@@ -115,7 +115,7 @@ public class SiteApplicationPreferencesServiceTest {
   @SneakyThrows
   public void setsTheGivenPreferencesKeepingTheOthers() {
     Map<String, String> preferences = new HashMap<>();
-    preferences.put("alignment", "LEFT");
+    preferences.put("mobile", "MENU_BUTTON");
     preferences.put("onScroll", null);
     service.updatePreferences(SITE_KEY, APPLICATION_ID, preferences, USER);
 
@@ -133,7 +133,7 @@ public class SiteApplicationPreferencesServiceTest {
   public void refusesAMissingSite() {
     when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(null);
     assertThrows(ObjectNotFoundException.class,
-                 () -> service.updatePreferences(SITE_KEY, APPLICATION_ID, Map.of("alignment", "LEFT"), USER));
+                 () -> service.updatePreferences(SITE_KEY, APPLICATION_ID, Map.of("mobile", "MENU_BUTTON"), USER));
     verifyNoWrite();
   }
 
@@ -142,7 +142,7 @@ public class SiteApplicationPreferencesServiceTest {
   public void refusesAUserWhoMayNotEditTheSiteBeforeCheckingTheValues() {
     when(aclService.canEditSite(portalConfig, USER)).thenReturn(false);
     assertThrows(IllegalAccessException.class,
-                 () -> service.updatePreferences(SITE_KEY, APPLICATION_ID, Map.of("alignment", "JUSTIFY"), USER));
+                 () -> service.updatePreferences(SITE_KEY, APPLICATION_ID, Map.of("mobile", "DRAWER"), USER));
     verifyNoWrite();
   }
 
@@ -150,7 +150,7 @@ public class SiteApplicationPreferencesServiceTest {
   @SneakyThrows
   public void refusesAWindowTheSiteLayoutDoesNotHold() {
     assertThrows(ObjectNotFoundException.class,
-                 () -> service.updatePreferences(SITE_KEY, 6l, Map.of("alignment", "LEFT"), USER));
+                 () -> service.updatePreferences(SITE_KEY, 6l, Map.of("mobile", "MENU_BUTTON"), USER));
     verifyNoWrite();
   }
 
@@ -172,7 +172,7 @@ public class SiteApplicationPreferencesServiceTest {
     IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
                                                     () -> service.updatePreferences(SITE_KEY,
                                                                                     APPLICATION_ID,
-                                                                                    Map.of("alignment", "LEFT",
+                                                                                    Map.of("mobile", "MENU_BUTTON",
                                                                                            "selectedItemColor", "red"),
                                                                                     USER));
     assertEquals(TopBarMenuPreferencesValidator.INVALID_VALUE, refusal.getMessage());

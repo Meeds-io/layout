@@ -554,7 +554,7 @@ public class SiteLayoutRestTest {
   private static final String PREFERENCES_REST_PATH = REST_PATH + "/application/preferences?siteType=DRAFT&siteName=" + SITE_NAME
       + "&applicationId=5";
 
-  private static final String PREFERENCES_BODY      = "{\"preferences\":[{\"name\":\"alignment\",\"value\":\"LEFT\"},"
+  private static final String PREFERENCES_BODY      = "{\"preferences\":[{\"name\":\"mobile\",\"value\":\"MENU_BUTTON\"},"
       + "{\"name\":\"onScroll\",\"value\":null}]}";
 
   @Test
@@ -564,7 +564,7 @@ public class SiteLayoutRestTest {
                                                                           .with(testSimpleUser()));
     response.andExpect(status().isOk());
     java.util.Map<String, String> expected = new java.util.HashMap<>();
-    expected.put("alignment", "LEFT");
+    expected.put("mobile", "MENU_BUTTON");
     expected.put("onScroll", null);
     verify(siteApplicationPreferencesService).updatePreferences(SITE_KEY, 5l, expected, SIMPLE_USER);
   }

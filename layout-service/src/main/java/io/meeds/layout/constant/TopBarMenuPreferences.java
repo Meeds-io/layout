@@ -41,8 +41,6 @@ public final class TopBarMenuPreferences {
 
   public static final String              OPEN_SUBMENUS_ON              = "openSubmenusOn";
 
-  public static final String              ALIGNMENT                     = "alignment";
-
   public static final String              SHOW_ICONS_IN_TOP_BAR         = "showIconsInTopBar";
 
   public static final String              SHOW_ICONS_IN_SUBMENUS        = "showIconsInSubmenus";
@@ -67,8 +65,6 @@ public final class TopBarMenuPreferences {
                                                                            List.of("LIST"),
                                                                            OPEN_SUBMENUS_ON,
                                                                            List.of("HOVER", "CLICK"),
-                                                                           ALIGNMENT,
-                                                                           List.of("LEFT", "CENTER", "RIGHT"),
                                                                            ON_SCROLL,
                                                                            List.of("SCROLLS_AWAY", "STAYS_AT_TOP", "FLOATS"),
                                                                            AT_TOP,
@@ -87,7 +83,6 @@ public final class TopBarMenuPreferences {
                                                                                         SELECTED_ITEM_COLOR,
                                                                                         SUBMENUS,
                                                                                         OPEN_SUBMENUS_ON,
-                                                                                        ALIGNMENT,
                                                                                         SHOW_ICONS_IN_TOP_BAR,
                                                                                         SHOW_ICONS_IN_SUBMENUS,
                                                                                         SHOW_DESCRIPTIONS_IN_SUBMENUS,
