@@ -63,4 +63,41 @@ public class NavigationItemUpdate {
 
   private String              editPermission;
 
+  /** The icon's color, a CSS hex color; blank removes it, null keeps the stored one */
+  private String              iconColor;
+
+  /**
+   * The page's description per language tag, merged over the stored ones, a
+   * blank text removing that language's; null keeps the stored ones
+   */
+  private Map<String, String> descriptions;
+
+  public NavigationItemUpdate(String label, // NOSONAR
+                              Map<String, String> labels,
+                              String icon,
+                              Boolean visible,
+                              NodeSchedule schedule,
+                              String pageRef,
+                              boolean detachPage,
+                              PageCreateModel newPage,
+                              String link,
+                              String target,
+                              List<String> accessPermissions,
+                              String editPermission) {
+    this(label,
+         labels,
+         icon,
+         visible,
+         schedule,
+         pageRef,
+         detachPage,
+         newPage,
+         link,
+         target,
+         accessPermissions,
+         editPermission,
+         null,
+         null);
+  }
+
 }
