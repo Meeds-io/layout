@@ -23,8 +23,17 @@ import static io.meeds.layout.constant.TopBarMenuPreferences.COLOR_PATTERN;
 import static io.meeds.layout.constant.TopBarMenuPreferences.COLOR_PREFERENCES;
 import static io.meeds.layout.constant.TopBarMenuPreferences.ENUMERATED_VALUES;
 import static io.meeds.layout.constant.TopBarMenuPreferences.NAMES;
+import static io.meeds.layout.constant.TopBarMenuPreferences.SUBMENU_COLUMNS;
 
 import java.util.Map;
+import java.util.function.Predicate;
+import java.util.stream.StreamSupport;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Checks the display options of the top bar navigation application before
@@ -36,6 +45,16 @@ public final class TopBarMenuPreferencesValidator {
   public static final String UNKNOWN_PREFERENCE = "layout.topBarMenu.unknownPreference";
 
   public static final String INVALID_VALUE      = "layout.topBarMenu.invalidValue";
+
+  /** The longest JSON text accepted for a structured preference */
+  public static final int    MAX_JSON_LENGTH    = 10000;
+
+  private static final int   MAX_COLUMNS        = 2;
+
+  /** Refuses what follows the JSON value, and a name given twice */
+  private static final ObjectReader STRICT_JSON = JsonMapper.shared().readerFor(JsonNode.class)
+                                                                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS,
+                                                                          DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
 
   private TopBarMenuPreferencesValidator() {
     // Utility class
@@ -86,12 +105,35 @@ public final class TopBarMenuPreferencesValidator {
       accepted = "true".equals(value) || "false".equals(value);
     } else if (COLOR_PREFERENCES.contains(name)) {
       accepted = COLOR_PATTERN.matcher(value).matches();
+    } else if (SUBMENU_COLUMNS.equals(name)) {
+      accepted = isSubmenuColumns(value);
     } else {
       accepted = false;
     }
     if (!accepted) {
       throw new IllegalArgumentException(INVALID_VALUE);
     }
+  }
+
+  private static boolean isSubmenuColumns(String value) {
+    if (value.length() > MAX_JSON_LENGTH) {
+      return false;
+    }
+    try {
+      JsonNode pages = STRICT_JSON.readTree(value);
+      return pages != null && pages.isObject() && all(pages, groups -> groups.isObject()
+                                                                       && all(groups, TopBarMenuPreferencesValidator::isColumnsCount));
+    } catch (JacksonException e) {
+      return false;
+    }
+  }
+
+  private static boolean isColumnsCount(JsonNode columns) {
+    return columns.isInt() && columns.intValue() >= 1 && columns.intValue() <= MAX_COLUMNS;
+  }
+
+  private static boolean all(JsonNode object, Predicate<JsonNode> predicate) {
+    return StreamSupport.stream(object.spliterator(), false).allMatch(predicate);
   }
 
 }
