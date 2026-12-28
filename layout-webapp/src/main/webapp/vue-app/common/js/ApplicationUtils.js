@@ -1016,6 +1016,8 @@ function getPageImageLayers(container) {
 // top bar its style, and the links to an anchor find their section
 export function getSectionAttributes(container) {
   return {
+    // The blocks with anchors of their own (Accordion, Tabs) give way to the section carrying the same one as its id
+    id: container?.anchor || null,
     'data-mobile-order': container?.mobileOrder || null,
     'data-anchor': container?.anchor || null,
     'data-topbar-style': container?.topbarStyle || null,

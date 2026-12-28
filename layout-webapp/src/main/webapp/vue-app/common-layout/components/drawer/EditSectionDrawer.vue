@@ -185,6 +185,7 @@
           v-model="section"
           :used-anchors="usedAnchors"
           :columns-kept="columnsKept"
+          :several-rows="!isDynamicSection && rows > 1"
           @valid="validOptions = $event" />
       </v-card>
     </template>
@@ -255,7 +256,10 @@ export default {
       return this.sectionType === this.$layoutUtils.flexTemplate;
     },
     columnsKept() {
-      return this.viewOption === 'hideMobile' || !!this.mobileInColumns;
+      return this.viewOption === 'hideMobile'
+        || !!this.mobileInColumns
+        // A Footer section has its own arrangement on mobile
+        || !!this.section?.cssClass?.includes?.('layout-footer-section');
     },
   },
   watch: {

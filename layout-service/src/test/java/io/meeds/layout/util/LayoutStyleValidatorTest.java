@@ -54,11 +54,13 @@ public class LayoutStyleValidatorTest {
     assertRefused(style -> style.setDecoration("SQUARES"));
     assertRefused(style -> style.setDecorationPosition("CENTER"));
     assertRefused(style -> style.setDecorationColor("red;}"));
+    assertRefused(style -> style.setDecorationColor("#12345"));
+    assertRefused(style -> style.setDecorationColor("#1234567"));
   }
 
   @Test
   public void shouldRefuseInvalidAnchor() {
-    for (String anchor : List.of("my anchor", "#anchor", "a\"b", "été", "cookie-settings", "Cookie-Settings", "a".repeat(101))) {
+    for (String anchor : List.of("my anchor", "#anchor", "a\"b", "été", "cookie-settings", "Cookie-Settings", "a".repeat(65))) {
       assertEquals(LayoutStyleValidator.INVALID_ANCHOR, assertRefused(style -> style.setAnchor(anchor)));
     }
   }

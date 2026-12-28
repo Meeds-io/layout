@@ -50,7 +50,10 @@ public final class LayoutStyleValidator {
   /** Links to it open the cookie settings. */
   private static final String  RESERVED_ANCHOR         = "cookie-settings";
 
-  private static final Pattern ANCHOR_VALIDATOR        = Pattern.compile("[A-Za-z0-9-]{1,100}");
+  private static final Pattern ANCHOR_VALIDATOR        = Pattern.compile("[A-Za-z0-9-]{1,64}");
+
+  /** The hex colours CSS paints: 3, 4, 6 or 8 digits. */
+  private static final Pattern DECORATION_COLOR_VALIDATOR = Pattern.compile("#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})");
 
   private static final Set<String> MOBILE_ORDERS       = Set.of("NATURAL", "REVERSED");
 
@@ -185,7 +188,7 @@ public final class LayoutStyleValidator {
     validateOption(cssStyle.getDecoration(), DECORATIONS);
     validateOption(cssStyle.getDecorationPosition(), DECORATION_POSITIONS);
     if (StringUtils.isNotBlank(cssStyle.getDecorationColor())
-        && !ICON_COLOR_VALIDATOR.matcher(cssStyle.getDecorationColor()).matches()) {
+        && !DECORATION_COLOR_VALIDATOR.matcher(cssStyle.getDecorationColor()).matches()) {
       throw new IllegalArgumentException("Invalid section decoration color");
     }
     String anchor = cssStyle.getAnchor();

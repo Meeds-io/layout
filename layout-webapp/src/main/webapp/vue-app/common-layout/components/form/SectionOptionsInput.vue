@@ -28,7 +28,7 @@
         id="sectionMobileOrder"
         :value="value.mobileOrder || ''"
         :aria-label="$t('layout.section.mobileOrder')"
-        :hint="$t('layout.section.mobileOrder.hint')"
+        :hint="$t(severalRows ? 'layout.section.mobileOrder.rowsHint' : 'layout.section.mobileOrder.hint')"
         class="mt-2"
         persistent-hint
         row
@@ -50,7 +50,7 @@
       :error-messages="anchorError"
       :hint="$t('layout.section.anchor.hint', {0: value.anchor || 'my-section'})"
       class="pt-0 mt-2"
-      maxlength="100"
+      maxlength="64"
       persistent-hint
       outlined
       dense
@@ -130,7 +130,12 @@ export default {
       type: Array,
       default: () => [],
     },
-    // Whether the section's columns stay side by side on mobile, or the section is hidden there: no order to choose
+    // Whether the section has several rows: Reversed starts from the last cell of the last row
+    severalRows: {
+      type: Boolean,
+      default: false,
+    },
+    // Whether the section keeps its own arrangement on mobile, or is hidden there: no order to choose
     columnsKept: {
       type: Boolean,
       default: false,
@@ -162,7 +167,9 @@ export default {
   },
   methods: {
     update(options) {
-      this.$emit('input', Object.assign({}, this.value, options));
+      // In place: the margin and background inputs of the drawer keep the section they were created with, and give it back
+      Object.keys(options).forEach(option => this.$set(this.value, option, options[option]));
+      this.$emit('input', this.value);
     },
     updateDecoration(decoration) {
       this.update(decoration && {

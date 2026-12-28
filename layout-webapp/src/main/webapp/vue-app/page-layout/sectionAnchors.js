@@ -37,7 +37,7 @@ export function installSectionAnchors() {
   }
   installed = true;
   document.addEventListener('click', handleClick);
-  window.addEventListener('popstate', () => scrollToHash('auto'));
+  window.addEventListener('popstate', handlePopState);
   scrollOnLoad();
 }
 
@@ -46,7 +46,8 @@ function handleClick(event) {
     return;
   }
   const link = event.target?.closest?.('a[href*="#"]');
-  if (!link || link.target === '_blank' || !isCurrentPage(link)) {
+  // A link set to open in a new tab scrolls too: its section is on this page
+  if (!link || !isCurrentPage(link)) {
     return;
   }
   const section = findSection(link.hash);
@@ -54,10 +55,27 @@ function handleClick(event) {
     event.preventDefault();
     stopLoadScroll();
     if (window.location.hash !== link.hash) {
-      window.history.pushState(window.history.state, '', link.hash);
+      // The position left is kept with its address, for the browser's Back button: the page scrolls inside an element
+      const state = {...window.history.state};
+      delete state.sectionScrollTop;
+      window.history.replaceState({...state, sectionScrollTop: getScrollParent(section)?.scrollTop || 0}, '');
+      window.history.pushState(state, '', link.hash);
     }
     scrollToSection(section, 'smooth');
   }
+}
+
+function handlePopState(event) {
+  const top = event.state?.sectionScrollTop;
+  if (Number.isFinite(top)) {
+    getScrollParent()?.scrollTo?.({top, behavior: 'auto'});
+  } else {
+    scrollToHash('auto');
+  }
+}
+
+function getScrollParent(section) {
+  return section?.closest?.('.site-scroll-parent') || document.querySelector('.site-scroll-parent');
 }
 
 function isCurrentPage(link) {
@@ -80,7 +98,7 @@ function findSection(hash) {
 }
 
 function scrollToSection(section, behavior) {
-  const parent = section.closest('.site-scroll-parent') || document.querySelector('.site-scroll-parent');
+  const parent = getScrollParent(section);
   if (!parent) {
     section.scrollIntoView({behavior: getBehavior(behavior)});
     return;
@@ -96,14 +114,20 @@ function getBehavior(behavior) {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'auto' : behavior;
 }
 
-// The height of the top bar that stays over the page when it scrolls, none when it scrolls away with it
+// The height the top bar covers once the page is scrolled: a bar laid over the page, for which the skin sets a scroll
+// padding, or one that stays over the sections, none when it scrolls away with them
 function getTopBarHeight(parent) {
-  return [...parent.querySelectorAll('.layout-banner-top-section')].reduce((height, bar) => {
+  // The skin moves a floating bar down once the page is scrolled: it is measured in that state
+  const scrolled = document.body.classList.contains('scroll-top');
+  document.body.classList.add('scroll-top');
+  const height = [...parent.querySelectorAll('.layout-banner-top-section')].reduce((max, bar) => {
     const style = window.getComputedStyle(bar);
     return style.position === 'sticky' || style.position === 'fixed' ?
-      Math.max(height, bar.offsetHeight + (Number.parseFloat(style.top) || 0))
-      : height;
-  }, 0);
+      Math.max(max, bar.offsetHeight + (Number.parseFloat(style.top) || 0))
+      : max;
+  }, Number.parseFloat(window.getComputedStyle(parent).scrollPaddingTop) || 0);
+  document.body.classList.toggle('scroll-top', scrolled);
+  return height;
 }
 
 function scrollOnLoad() {
