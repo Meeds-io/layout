@@ -448,7 +448,6 @@ public class LayoutPlacementAssemblerTest {
     PlacedLayout placed = descriptionService.toPlacedSite(new ApplicationToPlace(10L, null),
                                                           bannerColumn(bottomId, 1),
                                                           site,
-                                                          false,
                                                           USER,
                                                           Locale.ENGLISH);
 
@@ -472,13 +471,11 @@ public class LayoutPlacementAssemblerTest {
                  notFound(() -> descriptionService.toMovedSite("a",
                                                                new ApplicationPosition("99", null, 1, null, null, null, null),
                                                                site,
-                                                               false,
                                                                USER)));
     assertEquals(LayoutPlacementAssembler.POSITION_NOT_ACCEPTED,
                  refused(() -> descriptionService.toMovedSite("a",
                                                               new ApplicationPosition(null, outerLeftCell.getStorageId(), 1, null, null, null, null),
                                                               site,
-                                                              false,
                                                               USER)));
     assertEquals(LayoutPlacementAssembler.POSITION_NOT_ACCEPTED,
                  refused(() -> descriptionService.toMovedSite("a", container(topId, 4, null, null), site, USER)));
