@@ -37,7 +37,8 @@ public class TopBarMenuPreferencesValidatorTest {
     Map<String, String> preferences = new HashMap<>();
     preferences.put("selectedItemStyle", "BACKGROUND");
     preferences.put("selectedItemColor", "#1A2b3C");
-    preferences.put("submenus", "LIST");
+    preferences.put("submenus", "COLUMNS");
+    preferences.put("submenuColumns", "{\"product\":{\"overview\":2,\"technology\":1},\"community\":{}}");
     preferences.put("openSubmenusOn", "CLICK");
     preferences.put("showIconsInTopBar", "true");
     preferences.put("showIconsInSubmenus", "false");
@@ -74,7 +75,7 @@ public class TopBarMenuPreferencesValidatorTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = { "selectedItemStyle=UNDERLINE", "selectedItemStyle=line", "submenus=COLUMNS", "openSubmenusOn=FOCUS",
+  @ValueSource(strings = { "selectedItemStyle=UNDERLINE", "selectedItemStyle=line", "submenus=GRID", "openSubmenusOn=FOCUS",
       "onScroll=STICKY", "atTop=", "mobile=DRAWER", "showIconsInTopBar=yes", "showIconsInSubmenus=TRUE",
       "showDescriptionsInSubmenus=1" })
   public void refusesAValueOutsideTheOptionsList(String preference) {
@@ -84,6 +85,25 @@ public class TopBarMenuPreferencesValidatorTest {
                                                     () -> TopBarMenuPreferencesValidator.validate(Map.of(name, value)));
     assertEquals(TopBarMenuPreferencesValidator.INVALID_VALUE, refusal.getMessage());
     assertEquals(name, TopBarMenuPreferencesValidator.findRefused(Map.of(name, value)));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "", "product", "2", "null", "[]", "[{\"product\":{\"overview\":2}}]", "{\"product\":2}",
+      "{\"product\":[2]}", "{\"product\":null}", "{\"product\":{\"overview\":3}}", "{\"product\":{\"overview\":0}}",
+      "{\"product\":{\"overview\":\"2\"}}", "{\"product\":{\"overview\":1.5}}", "{\"product\":{\"overview\":null}}",
+      "{\"product\":{\"overview\":2}", "{\"product\":{}} {}", "{\"product\":{\"overview\":1,\"overview\":2}}" })
+  public void refusesAnyOtherSubmenuColumns(String columns) {
+    assertEquals("submenuColumns", TopBarMenuPreferencesValidator.findRefused(Map.of("submenuColumns", columns)));
+  }
+
+  @Test
+  public void refusesSubmenuColumnsLongerThanTheLimit() {
+    String prefix = "{\"";
+    String suffix = "\":{\"overview\":2}}";
+    String longest = "p".repeat(TopBarMenuPreferencesValidator.MAX_JSON_LENGTH - prefix.length() - suffix.length());
+    assertNull(TopBarMenuPreferencesValidator.findRefused(Map.of("submenuColumns", prefix + longest + suffix)));
+    assertEquals("submenuColumns",
+                 TopBarMenuPreferencesValidator.findRefused(Map.of("submenuColumns", prefix + longest + "p" + suffix)));
   }
 
   @ParameterizedTest

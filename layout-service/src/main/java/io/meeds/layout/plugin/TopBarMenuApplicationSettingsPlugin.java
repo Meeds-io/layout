@@ -50,7 +50,8 @@ public class TopBarMenuApplicationSettingsPlugin implements ApplicationSettingsP
   private static final Map<String, String> DESCRIPTIONS = Map.ofEntries(
       Map.entry(TopBarMenuPreferences.SELECTED_ITEM_STYLE, "How the entry of the current page is marked: a line under it, a background, or its text color"),
       Map.entry(TopBarMenuPreferences.SELECTED_ITEM_COLOR, "The color of that mark and of a hovered submenu entry, a CSS hex color of 3, 4, 6 or 8 digits; an empty text restores the site's primary color"),
-      Map.entry(TopBarMenuPreferences.SUBMENUS, "How submenus are shown: a list"),
+      Map.entry(TopBarMenuPreferences.SUBMENUS, "How submenus are shown: a list, or columns, one per group of the submenu"),
+      Map.entry(TopBarMenuPreferences.SUBMENU_COLUMNS, "The groups shown on 2 columns when submenus are shown in columns, a JSON text: {\"<name of the page in the top bar>\": {\"<name of the group in its submenu>\": 2}}, by the names the pages have in the site navigation, not their labels; a group it does not name has 1 column, and an empty text restores 1 column everywhere"),
       Map.entry(TopBarMenuPreferences.OPEN_SUBMENUS_ON, "Whether a submenu opens when the pointer is over its entry or on a click"),
       Map.entry(TopBarMenuPreferences.SHOW_ICONS_IN_TOP_BAR, "Whether the page icons show before the entries of the top bar"),
       Map.entry(TopBarMenuPreferences.SHOW_ICONS_IN_SUBMENUS, "Whether the page icons show before the entries of the submenus"),
