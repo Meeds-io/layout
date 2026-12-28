@@ -1,6 +1,7 @@
 <%
   import java.util.List;
   import java.util.ArrayList;
+  import org.json.JSONObject;
   import org.exoplatform.portal.application.PortalRequestContext;
   import org.exoplatform.portal.webui.application.UIPortlet;
 
@@ -26,7 +27,7 @@
 <div class="VuetifyApp">
   <div id="PageLayout"<%=cssClass%>>
     <script type="text/javascript">
-      require(['PORTLET/layout/PageLayout'], app => app.init('<%=pageRef%>', <%=siteId%>));
+      require(['PORTLET/layout/PageLayout'], app => app.init(<%=JSONObject.quote(pageRef).replace("<", "\\u003c")%>, <%=siteId%>));
     </script>
   </div>
 </div>
