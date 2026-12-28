@@ -187,7 +187,7 @@
           },
           "edit_permission": {
             "type": "string",
-            "description": "Who can edit the site, one permission; omit for administrators only. A permission as the sites administration writes it, <membership>:<group> with an existing membership type (* for any) and an existing group, for example *:/platform/users, *:/platform/administrators, member:/spaces/marketing"
+            "description": "Who can edit the site, one permission; omit for administrators only. A permission as the sites administration writes it, <membership>:<group> with an existing membership type (* for any) and an existing group, the guests group excepted, for example *:/platform/users, *:/platform/administrators, member:/spaces/marketing"
           },
           "displayed": {
             "type": "boolean",
@@ -235,7 +235,7 @@
           },
           "edit_permission": {
             "type": "string",
-            "description": "Who can edit the site, one permission; omit to keep it. A permission as the sites administration writes it, <membership>:<group> with an existing membership type (* for any) and an existing group, for example *:/platform/users, *:/platform/administrators, member:/spaces/marketing"
+            "description": "Who can edit the site, one permission; omit to keep it. A permission as the sites administration writes it, <membership>:<group> with an existing membership type (* for any) and an existing group, the guests group excepted for a new value, for example *:/platform/users, *:/platform/administrators, member:/spaces/marketing"
           },
           "displayed": {
             "type": "boolean",
@@ -1378,7 +1378,7 @@
           },
           "edit_permission": {
             "type": "string",
-            "description": "Who can edit the page, one permission as the sites administration writes it, <membership>:<group>, for example *:/platform/administrators; omit for the site's. Refused for an existing page and a group"
+            "description": "Who can edit the page, one permission as the sites administration writes it, <membership>:<group>, the guests group excepted, for example *:/platform/administrators; omit for the site's. Refused for an existing page and a group"
           }
         },
         "required": [
@@ -1479,7 +1479,7 @@
           },
           "edit_permission": {
             "type": "string",
-            "description": "Who can edit the page, one permission as the sites administration writes it, <membership>:<group>, for example *:/platform/administrators; omit to keep it. Refused for a group and together with page_ref"
+            "description": "Who can edit the page, one permission as the sites administration writes it, <membership>:<group>, the guests group excepted for a new value, for example *:/platform/administrators; omit to keep it. Refused for a group and together with page_ref"
           }
         },
         "required": [
