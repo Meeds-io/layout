@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -113,6 +114,8 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
   private static final Log        LOG             = ExoLogger.getLogger(SiteTemplateDatabindPlugin.class);
 
   private static final Random     RANDOM          = new Random();
+
+  private static final String     ENGLISH_TAG     = "en";
 
   public static final String      OBJECT_TYPE     = "SiteTemplate";
 
@@ -407,8 +410,14 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
   @SneakyThrows
   private void processSiteTemplate(SiteTemplateDatabind siteTemplateDatabind, String username) {
     SiteTemplate siteTemplate = new SiteTemplate();
-    siteTemplate.setName(siteTemplateDatabind.getNames().get("en"));
-    siteTemplate.setDescription(siteTemplateDatabind.getDescriptions().get("en"));
+    Map<String, String> names = getFilledLabels(siteTemplateDatabind.getNames());
+    if (names.isEmpty()) {
+      names.put(ENGLISH_TAG, siteTemplateDatabind.getSiteDefinition().getName());
+    }
+    siteTemplateDatabind.setNames(names);
+    siteTemplateDatabind.setDescriptions(getFilledLabels(siteTemplateDatabind.getDescriptions()));
+    siteTemplate.setName(getDefaultLabel(siteTemplateDatabind.getNames()));
+    siteTemplate.setDescription(getDefaultLabel(siteTemplateDatabind.getDescriptions()));
     siteTemplate.setLayout(generateLayoutName(siteTemplate.getName()));
     siteTemplate.setIcon(siteTemplateDatabind.getIcon());
     siteTemplate.setSystem(false);
@@ -474,7 +483,10 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
     SiteTemplate createdSiteTemplate = siteTemplateService.createSiteTemplate(siteTemplate, portalConfig.getSiteKey(), username, true);
 
     saveNames(siteTemplateDatabind, createdSiteTemplate);
-    saveDescriptions(siteTemplateDatabind, createdSiteTemplate);
+    // The translation service refuses an empty set of labels
+    if (!siteTemplateDatabind.getDescriptions().isEmpty()) {
+      saveDescriptions(siteTemplateDatabind, createdSiteTemplate);
+    }
     if (siteTemplateDatabind.getIllustration() != null) {
       saveIllustration(createdSiteTemplate.getId(), Base64.decodeBase64(siteTemplateDatabind.getIllustration()));
     }
@@ -485,6 +497,27 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
       superUserIdentityId = Long.parseLong(identityManager.getOrCreateUserIdentity(userAcl.getSuperUser()).getId());
     }
     return superUserIdentityId;
+  }
+
+  private static Map<String, String> getFilledLabels(Map<String, String> labels) {
+    Map<String, String> filledLabels = new LinkedHashMap<>();
+    if (labels != null) {
+      labels.forEach((language, label) -> {
+        if (StringUtils.isNotBlank(label)) {
+          filledLabels.put(language, label);
+        }
+      });
+    }
+    return filledLabels;
+  }
+
+  /**
+   * @param labels labels by language tag, none of them blank
+   * @return the English label, else the first one of the archive, else null
+   */
+  private static String getDefaultLabel(Map<String, String> labels) {
+    String label = labels.get(ENGLISH_TAG);
+    return label == null ? labels.values().stream().findFirst().orElse(null) : label;
   }
 
   private static String generateLayoutName(String name) {
