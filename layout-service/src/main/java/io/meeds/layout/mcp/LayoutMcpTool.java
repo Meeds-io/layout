@@ -633,8 +633,9 @@ public class LayoutMcpTool implements McpToolPlugin {
    * get_site returned: the
    * user's draft when they have one, the published layout otherwise, in
    * which case the draft is created by this call and every kept application
-   * becomes a copy carrying its preferences. Every value is checked before
-   * anything is written. Returns the draft as get_site does, with its ids.
+   * is the draft's copy of it, carrying its preferences. Every value is
+   * checked before anything is written. Returns the draft as get_site does,
+   * with its ids.
    */
   public SiteDescription setSiteLayout(Long siteId,
                                        SiteContainerDescription leftSidebar,
@@ -652,7 +653,6 @@ public class LayoutMcpTool implements McpToolPlugin {
     try {
       LayoutModel layout = layoutDescriptionService.toSiteLayout(new SiteLayoutUpdate(leftSidebar, rightSidebar, topbars, bottomBars),
                                                                  createDraft ? site : draftSite,
-                                                                 createDraft,
                                                                  username,
                                                                  getCurrentUserLocale(),
                                                                  images);
@@ -672,7 +672,9 @@ public class LayoutMcpTool implements McpToolPlugin {
 
   /**
    * Saves a site layout over the user's draft site, created from the live
-   * site first when the user has none
+   * site first when the user has none. When this call creates the draft,
+   * every element the layout kept is pointed at the draft's own copy of it,
+   * so each window keeps the preferences the editor's draft gives it.
    */
   private SiteKey writeSiteDraft(PortalConfig site,
                                  PortalConfig draftSite,
@@ -680,6 +682,12 @@ public class LayoutMcpTool implements McpToolPlugin {
                                  String username) throws ObjectNotFoundException, IllegalAccessException {
     try {
       SiteKey draftSiteKey = draftSite == null ? layoutDraftService.createDraftSite(site, username) : draftSite.getSiteKey();
+      if (draftSite == null
+          && !layout.rebaseStorage(site.getPortalLayout(),
+                                   layoutService.getPortalConfig(site.getSiteKey()).getPortalLayout(),
+                                   layoutService.getPortalConfig(draftSiteKey).getPortalLayout())) {
+        throw new IllegalStateException(SiteLayoutService.SITE_OUTDATED_MESSAGE);
+      }
       siteLayoutService.updateSiteLayout(draftSiteKey, layout.toSite(), false, username);
       return draftSiteKey;
     } catch (ObjectNotFoundException e) {
@@ -816,7 +824,7 @@ public class LayoutMcpTool implements McpToolPlugin {
     boolean createDraft = draftSite == null;
     ImageConsumption images = layoutImageService.consumption(SITE_KEY_PREFIX + site.getId(), username);
     try {
-      LayoutModel layout = layoutDescriptionService.toStyledSite(elements, createDraft ? site : draftSite, createDraft, username, images);
+      LayoutModel layout = layoutDescriptionService.toStyledSite(elements, createDraft ? site : draftSite, username, images);
       try {
         attachImages(images, username, SITE_NOT_ALLOWED, SITE_NOT_FOUND);
         layoutImageService.substitute(layout, images);
@@ -855,7 +863,7 @@ public class LayoutMcpTool implements McpToolPlugin {
     PortalConfig site = applicationDraftService.readEditableSite(siteId, username);
     PortalConfig draftSite = applicationDraftService.readDraftSite(siteId, username);
     boolean createDraft = draftSite == null;
-    LayoutModel layout = layoutDescriptionService.toDisplayedSite(elements, createDraft ? site : draftSite, createDraft, username);
+    LayoutModel layout = layoutDescriptionService.toDisplayedSite(elements, createDraft ? site : draftSite, username);
     writeSiteDraft(site, draftSite, layout, username);
     return describeStoredSite(site.getSiteKey(), username);
   }
@@ -928,11 +936,10 @@ public class LayoutMcpTool implements McpToolPlugin {
     PortalConfig draftSite = applicationDraftService.readDraftSite(siteId, username);
     boolean createDraft = draftSite == null;
     PortalConfig stored = createDraft ? site : draftSite;
-    PlacedLayout placed = application == null ? layoutDescriptionService.toMovedSite(applicationId, position, stored, createDraft, username)
+    PlacedLayout placed = application == null ? layoutDescriptionService.toMovedSite(applicationId, position, stored, username)
                                               : layoutDescriptionService.toPlacedSite(application,
                                                                                       position,
                                                                                       stored,
-                                                                                      createDraft,
                                                                                       username,
                                                                                       getCurrentUserLocale());
     SiteKey draftSiteKey = writeSiteDraft(site, draftSite, placed.layout(), username);
@@ -959,7 +966,7 @@ public class LayoutMcpTool implements McpToolPlugin {
     PortalConfig site = applicationDraftService.readEditableSite(siteId, username);
     PortalConfig draftSite = applicationDraftService.readDraftSite(siteId, username);
     boolean createDraft = draftSite == null;
-    LayoutModel layout = layoutDescriptionService.toRemovedSite(applicationId, createDraft ? site : draftSite, createDraft, username);
+    LayoutModel layout = layoutDescriptionService.toRemovedSite(applicationId, createDraft ? site : draftSite, username);
     writeSiteDraft(site, draftSite, layout, username);
     return describeStoredSite(site.getSiteKey(), username);
   }

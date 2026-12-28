@@ -435,7 +435,6 @@ public class LayoutStylesAssemblerTest {
                                                                  element("2",
                                                                          styling(null, new BorderBlock(true, "#666666", 1, false), null, null, null))),
                                                          site,
-                                                         false,
                                                          USER);
 
     LayoutModel middle = result.getChildren().get(1);
@@ -483,23 +482,6 @@ public class LayoutStylesAssemblerTest {
 
     assertEquals(SiteLayoutAssembler.STYLING_NOT_ACCEPTED,
                  refused(() -> styleSite(site, element(topbarId, styling(null, null, solid("#121212"), null, null)))));
-  }
-
-  @Test
-  public void aSiteDraftBuiltFromTheLiveSiteResetsItsIds() throws Exception {
-    PortalConfig site = storedSite();
-    Container topbar = findContainer(site.getPortalLayout(), LayoutDescriptionService.BANNER_TEMPLATE, 0);
-    copyWindowsWithPreferences();
-
-    LayoutModel result = descriptionService.toStyledSite(List.of(element(topbar.getStorageId(), styling(null, null, solid("#121212"), null, null))),
-                                                         site,
-                                                         true,
-                                                         USER);
-
-    LayoutModel copiedTopbar = result.getChildren().get(1).getChildren().get(0);
-    assertNull(copiedTopbar.getStorageId());
-    assertEquals("#121212@#121212", copiedTopbar.getBackgroundColor());
-    assertNull(copiedTopbar.getChildren().get(0).getChildren().get(0).getStorageId());
   }
 
   @Test
@@ -664,30 +646,17 @@ public class LayoutStylesAssemblerTest {
   }
 
   @Test
-  public void aVisibilityPageWriteKeepsItsWindowsIdsAndASiteDraftResetsItsIds() throws Exception {
+  public void aVisibilityWriteKeepsTheIdsOfTheElementsItShowsOrHides() throws Exception {
     Page stored = storedPage();
-    copyWindowsWithPreferences();
 
     assertEquals("1", sections(displayPage(stored, visible("1", DisplayMode.BOTH))).get(0).getChildren().get(0).getChildren().get(0).getStorageId());
 
     PortalConfig site = storedSite();
     String topbarId = findContainer(site.getPortalLayout(), LayoutDescriptionService.BANNER_TEMPLATE, 0).getStorageId();
-    LayoutModel siteCopy = descriptionService.toDisplayedSite(List.of(visible(topbarId, DisplayMode.HIDE_MOBILE)), site, true, USER);
-    assertNull(siteCopy.getChildren().get(1).getChildren().get(0).getStorageId());
+    LayoutModel written = descriptionService.toDisplayedSite(List.of(visible(topbarId, DisplayMode.HIDE_MOBILE)), site, USER);
+    assertEquals(topbarId, written.getChildren().get(1).getChildren().get(0).getStorageId());
     assertEquals("layout-banner-top-section layout-sticky-section hidden-sm-and-down",
-                 siteCopy.getChildren().get(1).getChildren().get(0).getCssClass());
-  }
-
-  private void copyWindowsWithPreferences() {
-    doAnswer(invocation -> {
-      Application application = invocation.getArgument(0);
-      TransientApplicationState state = new TransientApplicationState("social/Menu");
-      Portlet portlet = new Portlet();
-      portlet.setValue("key", "value");
-      state.setContentState(portlet);
-      application.setState(state);
-      return null;
-    }).when(portletInstanceService).expandPortletPreferences(any(), any());
+                 written.getChildren().get(1).getChildren().get(0).getCssClass());
   }
 
   private LayoutModel stylePage(Page stored, ElementStyling... elements) throws Exception {
@@ -695,7 +664,7 @@ public class LayoutStylesAssemblerTest {
   }
 
   private LayoutModel styleSite(PortalConfig site, ElementStyling... elements) throws Exception {
-    return descriptionService.toStyledSite(List.of(elements), site, false, USER);
+    return descriptionService.toStyledSite(List.of(elements), site, USER);
   }
 
   private LayoutModel displayPage(Page stored, ElementDisplay... elements) throws Exception {
@@ -703,7 +672,7 @@ public class LayoutStylesAssemblerTest {
   }
 
   private LayoutModel displaySite(PortalConfig site, ElementDisplay... elements) throws Exception {
-    return descriptionService.toDisplayedSite(List.of(elements), site, false, USER);
+    return descriptionService.toDisplayedSite(List.of(elements), site, USER);
   }
 
   private ElementDisplay visible(String elementId, DisplayMode display) {

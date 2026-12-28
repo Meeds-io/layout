@@ -313,12 +313,12 @@ public class LayoutPlacementAssemblerTest {
   public void aSidebarTakesAnIndexOrANeighbour() throws Exception {
     PortalConfig site = storedSite();
 
-    LayoutModel after = descriptionService.toMovedSite("a", container(outerLeftCell.getStorageId(), null, null, "c"), site, false, USER)
+    LayoutModel after = descriptionService.toMovedSite("a", container(outerLeftCell.getStorageId(), null, null, "c"), site, USER)
                                           .layout();
     assertEquals(List.of("c", "a"), ids(after.getChildren().get(0).getChildren().get(0)));
     assertEquals(List.of(), ids(topCellOf(after, 0)));
 
-    LayoutModel first = descriptionService.toMovedSite("b", container(outerLeftCell.getStorageId(), 1, null, null), site, false, USER)
+    LayoutModel first = descriptionService.toMovedSite("b", container(outerLeftCell.getStorageId(), 1, null, null), site, USER)
                                           .layout();
     assertEquals(List.of("b", "c"), ids(first.getChildren().get(0).getChildren().get(0)));
   }
@@ -329,31 +329,31 @@ public class LayoutPlacementAssemblerTest {
     String topId = findContainer(site.getPortalLayout(), LayoutDescriptionService.BANNER_TEMPLATE, 0).getStorageId();
     String bottomId = findContainer(site.getPortalLayout(), LayoutDescriptionService.BANNER_TEMPLATE, 1).getStorageId();
 
-    PlacedLayout placed = descriptionService.toMovedSite("c", bannerColumn(bottomId, 1), site, false, USER);
+    PlacedLayout placed = descriptionService.toMovedSite("c", bannerColumn(bottomId, 1), site, USER);
     assertEquals(List.of("c"), ids(placed.layout().getChildren().get(1).getChildren().get(2).getChildren().get(0)));
     assertEquals(List.of(), ids(placed.layout().getChildren().get(0).getChildren().get(0)));
     assertEquals(List.of(1, 2, 0, 0), placed.path());
 
-    LayoutModel unchanged = descriptionService.toMovedSite("a", bannerColumn(topId, 1), site, false, USER).layout();
+    LayoutModel unchanged = descriptionService.toMovedSite("a", bannerColumn(topId, 1), site, USER).layout();
     assertEquals(List.of("a"), ids(topCellOf(unchanged, 0)));
     assertEquals(List.of("b"), ids(topCellOf(unchanged, 1)));
 
-    assertEquals(LayoutPlacementAssembler.CELL_TAKEN, refused(() -> descriptionService.toMovedSite("a", bannerColumn(topId, 2), site, false, USER)));
-    assertEquals(LayoutPlacementAssembler.CELL_TAKEN, refused(() -> descriptionService.toMovedSite("c", bannerColumn(topId, 1), site, false, USER)));
+    assertEquals(LayoutPlacementAssembler.CELL_TAKEN, refused(() -> descriptionService.toMovedSite("a", bannerColumn(topId, 2), site, USER)));
+    assertEquals(LayoutPlacementAssembler.CELL_TAKEN, refused(() -> descriptionService.toMovedSite("c", bannerColumn(topId, 1), site, USER)));
     assertEquals(LayoutPlacementAssembler.POSITION_NOT_ACCEPTED,
-                 refused(() -> descriptionService.toMovedSite("c", bannerColumn(topId, 3), site, false, USER)));
+                 refused(() -> descriptionService.toMovedSite("c", bannerColumn(topId, 3), site, USER)));
     assertEquals(LayoutPlacementAssembler.POSITION_NOT_ACCEPTED,
-                 refused(() -> descriptionService.toMovedSite("c", bannerColumn(topId, 0), site, false, USER)));
+                 refused(() -> descriptionService.toMovedSite("c", bannerColumn(topId, 0), site, USER)));
     assertEquals(LayoutPlacementAssembler.POSITION_NOT_ACCEPTED,
-                 refused(() -> descriptionService.toMovedSite("c", container(topId, null, null, null), site, false, USER)));
+                 refused(() -> descriptionService.toMovedSite("c", container(topId, null, null, null), site, USER)));
     assertEquals(LayoutPlacementAssembler.POSITION_NOT_ACCEPTED,
-                 refused(() -> descriptionService.toMovedSite("c", new ApplicationPosition(null, bottomId, 1, null, 1, null, null), site, false, USER)));
+                 refused(() -> descriptionService.toMovedSite("c", new ApplicationPosition(null, bottomId, 1, null, 1, null, null), site, USER)));
     assertEquals(LayoutPlacementAssembler.POSITION_NOT_ACCEPTED,
-                 refused(() -> descriptionService.toMovedSite("c", new ApplicationPosition(null, bottomId, 1, null, null, "a", null), site, false, USER)));
+                 refused(() -> descriptionService.toMovedSite("c", new ApplicationPosition(null, bottomId, 1, null, null, "a", null), site, USER)));
     assertEquals(LayoutPlacementAssembler.POSITION_NOT_ACCEPTED,
-                 refused(() -> descriptionService.toMovedSite("c", new ApplicationPosition(null, bottomId, 1, null, null, null, "a"), site, false, USER)));
+                 refused(() -> descriptionService.toMovedSite("c", new ApplicationPosition(null, bottomId, 1, null, null, null, "a"), site, USER)));
     assertEquals(LayoutPlacementAssembler.POSITION_NOT_ACCEPTED,
-                 refused(() -> descriptionService.toMovedSite("c", new ApplicationPosition(null, bottomId, 1, 1, null, null, null), site, false, USER)));
+                 refused(() -> descriptionService.toMovedSite("c", new ApplicationPosition(null, bottomId, 1, 1, null, null, null), site, USER)));
   }
 
   @Test
@@ -369,7 +369,7 @@ public class LayoutPlacementAssemblerTest {
     firstTop.setWidth("fit-content");
     Container bottomColumn = (Container) bottom.getChildren().get(0);
 
-    PlacedLayout inSection = descriptionService.toMovedSite("a", bannerColumn(top.getStorageId(), 3), site, false, USER);
+    PlacedLayout inSection = descriptionService.toMovedSite("a", bannerColumn(top.getStorageId(), 3), site, USER);
     List<LayoutModel> columns = inSection.layout().getChildren().get(1).getChildren().get(0).getChildren();
     assertEquals(List.of(thirdTop.getStorageId(), secondTop.getStorageId(), firstTop.getStorageId()),
                  columns.stream().map(LayoutModel::getStorageId).toList());
@@ -378,7 +378,7 @@ public class LayoutPlacementAssemblerTest {
     assertEquals(List.of("a"), ids(columns.get(2)));
     assertEquals(List.of(1, 0, 2, 0), inSection.path());
 
-    PlacedLayout across = descriptionService.toMovedSite("a", bannerColumn(bottom.getStorageId(), 1), site, false, USER);
+    PlacedLayout across = descriptionService.toMovedSite("a", bannerColumn(bottom.getStorageId(), 1), site, USER);
     LayoutModel middle = across.layout().getChildren().get(1);
     assertEquals(List.of(bottomColumn.getStorageId(), secondTop.getStorageId(), thirdTop.getStorageId()),
                  middle.getChildren().get(0).getChildren().stream().map(LayoutModel::getStorageId).toList());
@@ -396,7 +396,7 @@ public class LayoutPlacementAssemblerTest {
     Container firstTop = (Container) top.getChildren().get(0);
     firstTop.getChildren().add(application("s"));
 
-    PlacedLayout moved = descriptionService.toMovedSite("a", bannerColumn(bottom.getStorageId(), 1), site, false, USER);
+    PlacedLayout moved = descriptionService.toMovedSite("a", bannerColumn(bottom.getStorageId(), 1), site, USER);
 
     LayoutModel middle = moved.layout().getChildren().get(1);
     assertEquals(firstTop.getStorageId(), middle.getChildren().get(0).getChildren().get(0).getStorageId());
@@ -414,7 +414,7 @@ public class LayoutPlacementAssemblerTest {
     hide(hidden);
 
     assertEquals(LayoutPlacementAssembler.CELL_TAKEN,
-                 refused(() -> descriptionService.toMovedSite("c", bannerColumn(bottom.getStorageId(), 1), site, false, USER)));
+                 refused(() -> descriptionService.toMovedSite("c", bannerColumn(bottom.getStorageId(), 1), site, USER)));
   }
 
   @Test
@@ -426,13 +426,13 @@ public class LayoutPlacementAssemblerTest {
     children(bottom, hiddenColumn, visibleColumn);
     hide(hiddenColumn);
 
-    PlacedLayout placed = descriptionService.toMovedSite("c", bannerColumn(bottom.getStorageId(), 1), site, false, USER);
+    PlacedLayout placed = descriptionService.toMovedSite("c", bannerColumn(bottom.getStorageId(), 1), site, USER);
 
     List<LayoutModel> columns = placed.layout().getChildren().get(1).getChildren().get(2).getChildren();
     assertEquals(List.of(), ids(columns.get(0)));
     assertEquals(List.of("c"), ids(columns.get(1)));
     assertEquals(LayoutPlacementAssembler.POSITION_NOT_ACCEPTED,
-                 refused(() -> descriptionService.toMovedSite("c", bannerColumn(bottom.getStorageId(), 2), site, false, USER)));
+                 refused(() -> descriptionService.toMovedSite("c", bannerColumn(bottom.getStorageId(), 2), site, USER)));
   }
 
   @Test
@@ -458,7 +458,7 @@ public class LayoutPlacementAssemblerTest {
     assertEquals(List.of(1, 2, 0, 0), placed.path());
     String topId = findContainer(site.getPortalLayout(), LayoutDescriptionService.BANNER_TEMPLATE, 0).getStorageId();
     assertEquals(LayoutPlacementAssembler.CELL_TAKEN,
-                 refused(() -> descriptionService.toPlacedSite(new ApplicationToPlace(10L, null), bannerColumn(topId, 1), site, false, USER, Locale.ENGLISH)));
+                 refused(() -> descriptionService.toPlacedSite(new ApplicationToPlace(10L, null), bannerColumn(topId, 1), site, USER, Locale.ENGLISH)));
   }
 
   @Test
@@ -467,7 +467,7 @@ public class LayoutPlacementAssemblerTest {
     String topId = findContainer(site.getPortalLayout(), LayoutDescriptionService.BANNER_TEMPLATE, 0).getStorageId();
 
     assertEquals(LayoutPlacementAssembler.CONTAINER_NOT_FOUND,
-                 notFound(() -> descriptionService.toMovedSite("a", container("99", null, null, null), site, false, USER)));
+                 notFound(() -> descriptionService.toMovedSite("a", container("99", null, null, null), site, USER)));
     assertEquals(LayoutPlacementAssembler.SECTION_NOT_FOUND,
                  notFound(() -> descriptionService.toMovedSite("a",
                                                                new ApplicationPosition("99", null, 1, null, null, null, null),
@@ -481,7 +481,7 @@ public class LayoutPlacementAssemblerTest {
                                                               false,
                                                               USER)));
     assertEquals(LayoutPlacementAssembler.POSITION_NOT_ACCEPTED,
-                 refused(() -> descriptionService.toMovedSite("a", container(topId, 4, null, null), site, false, USER)));
+                 refused(() -> descriptionService.toMovedSite("a", container(topId, 4, null, null), site, USER)));
   }
 
   @Test
@@ -491,11 +491,11 @@ public class LayoutPlacementAssemblerTest {
     innerCell.getChildren().add(application("i"));
 
     assertEquals(LayoutPlacementAssembler.APPLICATION_NOT_FOUND,
-                 notFound(() -> descriptionService.toRemovedSite("i", site, false, USER)));
+                 notFound(() -> descriptionService.toRemovedSite("i", site, USER)));
     assertEquals(LayoutPlacementAssembler.CONTAINER_NOT_FOUND,
-                 notFound(() -> descriptionService.toMovedSite("a", container(innerCell.getStorageId(), null, null, null), site, false, USER)));
+                 notFound(() -> descriptionService.toMovedSite("a", container(innerCell.getStorageId(), null, null, null), site, USER)));
 
-    LayoutModel result = descriptionService.toRemovedSite("c", site, false, USER);
+    LayoutModel result = descriptionService.toRemovedSite("c", site, USER);
     LayoutModel inner = result.getChildren().get(1).getChildren().get(1).getChildren().get(0).getChildren().get(0);
     assertEquals(List.of("i"), ids(inner));
   }

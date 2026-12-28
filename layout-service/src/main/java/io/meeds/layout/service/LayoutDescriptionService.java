@@ -106,7 +106,6 @@ import io.meeds.layout.model.PlacedLayout;
 import io.meeds.layout.model.NodeLabel;
 import io.meeds.layout.model.PortletInstance;
 import io.meeds.layout.model.PortletInstanceCategory;
-import io.meeds.layout.model.PortletInstanceContext;
 import io.meeds.layout.util.EntityMapper;
 import io.meeds.layout.util.LayoutStyleValidator;
 
@@ -378,11 +377,6 @@ public class LayoutDescriptionService {
    * @param  update                  the four arguments of the call
    * @param  stored                  the site whose stored layout is rebuilt,
    *                                   the user's draft or the live site
-   * @param  copyWindows             true when the layout is the live one and
-   *                                   the result becomes a new draft: every
-   *                                   kept window is then a copy carrying
-   *                                   the live window's preferences, as
-   *                                   createDraftSite makes them
    * @param  username                the caller
    * @param  locale                  the caller's locale, for the title of an
    *                                   application added from the catalog
@@ -397,10 +391,9 @@ public class LayoutDescriptionService {
    */
   public LayoutModel toSiteLayout(SiteLayoutUpdate update,
                                   PortalConfig stored,
-                                  boolean copyWindows,
                                   String username,
                                   Locale locale) throws ObjectNotFoundException, IllegalAccessException {
-    return toSiteLayout(update, stored, copyWindows, username, locale, ImageConsumption.none());
+    return toSiteLayout(update, stored, username, locale, ImageConsumption.none());
   }
 
   /**
@@ -409,7 +402,6 @@ public class LayoutDescriptionService {
    */
   public LayoutModel toSiteLayout(SiteLayoutUpdate update,
                                   PortalConfig stored,
-                                  boolean copyWindows,
                                   String username,
                                   Locale locale,
                                   ImageConsumption images) throws ObjectNotFoundException, IllegalAccessException {
@@ -419,16 +411,13 @@ public class LayoutDescriptionService {
     }
     Map<String, Integer> hiddenWindows = new LinkedHashMap<>();
     collectHidden(layout, username, hiddenWindows, SiteLayoutAssembler.SITE_LAYOUT_HIDDEN);
-    LayoutModel root = layoutModel(layout, copyWindows);
+    LayoutModel root = new LayoutModel(layout);
     LayoutModel result = new SiteLayoutAssembler(root,
                                                  hiddenWindows,
                                                  stylingService,
                                                  this::toStyling,
                                                  description -> newApplication(description, username, locale),
                                                  images).assemble(update);
-    if (copyWindows) {
-      result.resetStorage();
-    }
     try {
       LayoutStyleValidator.validate(EntityMapper.toModelObject(result));
     } catch (IllegalArgumentException e) {
@@ -521,17 +510,13 @@ public class LayoutDescriptionService {
    * @param  elements    the elements of a set_layout_styles call
    * @param  stored      the site whose stored layout the ids address, the
    *                       user's draft or the live site
-   * @param  copyWindows whether the result becomes a new draft built from the
-   *                       live layout, in which case every window becomes a
-   *                       copy carrying its preferences
    * @param  username    the editing user
    * @return             the site layout to write, its structure as stored
    */
   public LayoutModel toStyledSite(List<ElementStyling> elements,
                                   PortalConfig stored,
-                                  boolean copyWindows,
                                   String username) throws ObjectNotFoundException {
-    return toStyledSite(elements, stored, copyWindows, username, ImageConsumption.none());
+    return toStyledSite(elements, stored, username, ImageConsumption.none());
   }
 
   /**
@@ -540,27 +525,22 @@ public class LayoutDescriptionService {
    */
   public LayoutModel toStyledSite(List<ElementStyling> elements,
                                   PortalConfig stored,
-                                  boolean copyWindows,
                                   String username,
                                   ImageConsumption images) throws ObjectNotFoundException {
-    return checkedSite(siteAssembler(stored, copyWindows, username, images).styleSite(elements), copyWindows);
+    return checkedSite(siteAssembler(stored, username, images).styleSite(elements));
   }
 
   /**
    * @param  elements    the elements of a set_layout_visibility call
    * @param  stored      the site whose stored layout the ids address, the
    *                       user's draft or the live site
-   * @param  copyWindows whether the result becomes a new draft built from the
-   *                       live layout, in which case every window becomes a
-   *                       copy carrying its preferences
    * @param  username    the editing user
    * @return             the site layout to write, its structure as stored
    */
   public LayoutModel toDisplayedSite(List<ElementDisplay> elements,
                                      PortalConfig stored,
-                                     boolean copyWindows,
                                      String username) throws ObjectNotFoundException {
-    return checkedSite(siteAssembler(stored, copyWindows, username, ImageConsumption.none()).displaySite(elements), copyWindows);
+    return checkedSite(siteAssembler(stored, username, ImageConsumption.none()).displaySite(elements));
   }
 
   /**
@@ -575,7 +555,7 @@ public class LayoutDescriptionService {
                                   ApplicationPosition position,
                                   Page stored,
                                   String username) throws ObjectNotFoundException {
-    PlacedLayout placed = placementAssembler(stored, false, false, username).move(applicationId, position);
+    PlacedLayout placed = placementAssembler(stored, false, username).move(applicationId, position);
     return new PlacedLayout(checkedPage(placed.layout()), placed.path());
   }
 
@@ -591,10 +571,10 @@ public class LayoutDescriptionService {
                                    String username,
                                    Locale locale) throws ObjectNotFoundException {
     ApplicationDescription description = toPlacedDescription(application);
-    PlacedLayout placed = placementAssembler(stored, false, false, username).place(() -> newApplication(description,
-                                                                                                             username,
-                                                                                                             locale),
-                                                                                         position);
+    PlacedLayout placed = placementAssembler(stored, false, username).place(() -> newApplication(description,
+                                                                                                 username,
+                                                                                                 locale),
+                                                                            position);
     return new PlacedLayout(checkedPage(placed.layout()), placed.path());
   }
 
@@ -604,7 +584,7 @@ public class LayoutDescriptionService {
   public LayoutModel toRemovedPage(String applicationId,
                                    Page stored,
                                    String username) throws ObjectNotFoundException {
-    return checkedPage(placementAssembler(stored, false, false, username).remove(applicationId));
+    return checkedPage(placementAssembler(stored, false, username).remove(applicationId));
   }
 
   /**
@@ -615,31 +595,28 @@ public class LayoutDescriptionService {
   public PlacedLayout toMovedSite(String applicationId,
                                   ApplicationPosition position,
                                   PortalConfig stored,
-                                  boolean copyWindows,
                                   String username) throws ObjectNotFoundException {
-    PlacedLayout placed = placementAssembler(siteLayout(stored), true, copyWindows, username).move(applicationId, position);
-    return new PlacedLayout(checkedSite(placed.layout(), copyWindows), placed.path());
+    PlacedLayout placed = placementAssembler(siteLayout(stored), true, username).move(applicationId, position);
+    return new PlacedLayout(checkedSite(placed.layout()), placed.path());
   }
 
   public PlacedLayout toPlacedSite(ApplicationToPlace application,
                                    ApplicationPosition position,
                                    PortalConfig stored,
-                                   boolean copyWindows,
                                    String username,
                                    Locale locale) throws ObjectNotFoundException {
     ApplicationDescription description = toPlacedDescription(application);
-    PlacedLayout placed = placementAssembler(siteLayout(stored), true, copyWindows, username).place(() -> newApplication(description,
-                                                                                                                         username,
-                                                                                                                         locale),
-                                                                                                     position);
-    return new PlacedLayout(checkedSite(placed.layout(), copyWindows), placed.path());
+    PlacedLayout placed = placementAssembler(siteLayout(stored), true, username).place(() -> newApplication(description,
+                                                                                                            username,
+                                                                                                            locale),
+                                                                                       position);
+    return new PlacedLayout(checkedSite(placed.layout()), placed.path());
   }
 
   public LayoutModel toRemovedSite(String applicationId,
                                    PortalConfig stored,
-                                   boolean copyWindows,
                                    String username) throws ObjectNotFoundException {
-    return checkedSite(placementAssembler(siteLayout(stored), true, copyWindows, username).remove(applicationId), copyWindows);
+    return checkedSite(placementAssembler(siteLayout(stored), true, username).remove(applicationId));
   }
 
   /**
@@ -876,40 +853,22 @@ public class LayoutDescriptionService {
     return new LayoutStylesAssembler(root, hiddenIds, stylingService, this::toStyling, images);
   }
 
-  private LayoutStylesAssembler siteAssembler(PortalConfig stored, boolean copyWindows, String username, ImageConsumption images) {
+  private LayoutStylesAssembler siteAssembler(PortalConfig stored, String username, ImageConsumption images) {
     Container layout = stored.getPortalLayout();
     if (layout == null) {
       throw new IllegalArgumentException(SiteLayoutAssembler.SITE_LAYOUT_NOT_EDITABLE);
     }
     Set<String> hiddenIds = new HashSet<>();
     collectHiddenIds(layout, username, false, hiddenIds);
-    LayoutModel root = layoutModel(layout, copyWindows);
+    LayoutModel root = new LayoutModel(layout);
     return new LayoutStylesAssembler(root, hiddenIds, stylingService, this::toStyling, images);
   }
 
-  private LayoutPlacementAssembler placementAssembler(ModelObject layout, boolean site, boolean copyWindows, String username) {
+  private LayoutPlacementAssembler placementAssembler(ModelObject layout, boolean site, String username) {
     Set<String> hiddenIds = new HashSet<>();
     collectHiddenIds(layout, username, false, hiddenIds);
-    LayoutModel root = layoutModel(layout, copyWindows);
+    LayoutModel root = new LayoutModel(layout);
     return new LayoutPlacementAssembler(root, site, hiddenIds, stylingService, this);
-  }
-
-  /**
-   * @param  layout      a stored page or site layout
-   * @param  copyWindows whether the result is written over a new draft of
-   *                       that layout: each window is then a copy whose
-   *                       preferences are generated for a draft of the same
-   *                       window, as createDraftSite generates them, so a
-   *                       preference plugin that reads the draft property
-   *                       keeps the window's own setting
-   * @return             the layout model to assemble from
-   */
-  private LayoutModel layoutModel(ModelObject layout, boolean copyWindows) {
-    return copyWindows ? new LayoutModel(layout,
-                                         portletInstanceService,
-                                         new PortletInstanceContext(false,
-                                                                    Map.of(PortletInstanceContext.DRAFT_PROPERTY, "true"))) :
-                       new LayoutModel(layout);
   }
 
   private Container siteLayout(PortalConfig stored) {
@@ -936,10 +895,7 @@ public class LayoutDescriptionService {
     return result;
   }
 
-  private LayoutModel checkedSite(LayoutModel result, boolean copyWindows) {
-    if (copyWindows) {
-      result.resetStorage();
-    }
+  private LayoutModel checkedSite(LayoutModel result) {
     try {
       LayoutStyleValidator.validate(EntityMapper.toModelObject(result));
     } catch (IllegalArgumentException e) {
