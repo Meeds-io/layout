@@ -126,6 +126,10 @@ public class ContainerLayoutService {
     exportPortletPreferences(container, copy);
     LayoutModel sectionLayoutModel = new LayoutModel(container);
     sectionLayoutModel.resetStorage();
+    if (copy) {
+      // The anchor stays the one of the section copied: a page has it once
+      sectionLayoutModel.setAnchor(null);
+    }
     return (Container) EntityMapper.toModelObject(sectionLayoutModel);
   }
 

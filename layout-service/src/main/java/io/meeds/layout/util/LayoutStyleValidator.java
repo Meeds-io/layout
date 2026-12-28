@@ -19,6 +19,9 @@
 package io.meeds.layout.util;
 
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.apache.commons.collections4.CollectionUtils;
@@ -37,6 +40,25 @@ public final class LayoutStyleValidator {
 
   /** The refusal of a colour read to calculate its dark value. */
   public static final String INVALID_COLOR = "layout.colors.invalidColor";
+
+  /** The refusal of an anchor another section of the page already has. */
+  public static final String INVALID_ANCHOR_USED = "layout.section.anchorAlreadyUsed";
+
+  /** The refusal of an anchor that isn't made of letters, digits and hyphens, or that the platform keeps for itself. */
+  public static final String INVALID_ANCHOR = "layout.section.invalidAnchor";
+
+  /** Links to it open the cookie settings. */
+  private static final String  RESERVED_ANCHOR         = "cookie-settings";
+
+  private static final Pattern ANCHOR_VALIDATOR        = Pattern.compile("[A-Za-z0-9-]{1,100}");
+
+  private static final Set<String> MOBILE_ORDERS       = Set.of("NATURAL", "REVERSED");
+
+  private static final Set<String> TOPBAR_STYLES       = Set.of("LIGHT", "DARK", "BRAND");
+
+  private static final Set<String> DECORATIONS         = Set.of("CIRCLES", "STAINS");
+
+  private static final Set<String> DECORATION_POSITIONS = Set.of("TOP_RIGHT", "BOTTOM_LEFT", "BOTH");
 
   private static final Pattern GENERIC_STYLE_VALIDATOR = Pattern.compile("[#0-9a-zA-Z\\(\\),\\./\"'\\-%_ ]+");
 
@@ -66,7 +88,11 @@ public final class LayoutStyleValidator {
    *          accepted (nothing to validate)
    * @throws IllegalArgumentException when a style value is refused
    */
-  public static void validate(ModelObject modelObject) { // NOSONAR
+  public static void validate(ModelObject modelObject) {
+    validate(modelObject, new HashSet<>());
+  }
+
+  private static void validate(ModelObject modelObject, Set<String> anchors) { // NOSONAR
     if (modelObject == null) {
       return;
     }
@@ -101,9 +127,10 @@ public final class LayoutStyleValidator {
     if (cssStyle != null) {
       validateBackgroundColor(cssStyle.getBackgroundColor());
       validateIconColor(cssStyle.getIconColor());
+      validateSectionOptions(cssStyle, anchors);
     }
     if (modelObject instanceof Container container && !CollectionUtils.isEmpty(container.getChildren())) {
-      container.getChildren().forEach(LayoutStyleValidator::validate);
+      container.getChildren().forEach(child -> validate(child, anchors));
     }
   }
 
@@ -149,6 +176,31 @@ public final class LayoutStyleValidator {
       for (String color : colors) {
         validateStyleValue(color);
       }
+    }
+  }
+
+  private static void validateSectionOptions(ModelStyle cssStyle, Set<String> anchors) {
+    validateOption(cssStyle.getMobileOrder(), MOBILE_ORDERS);
+    validateOption(cssStyle.getTopbarStyle(), TOPBAR_STYLES);
+    validateOption(cssStyle.getDecoration(), DECORATIONS);
+    validateOption(cssStyle.getDecorationPosition(), DECORATION_POSITIONS);
+    if (StringUtils.isNotBlank(cssStyle.getDecorationColor())
+        && !ICON_COLOR_VALIDATOR.matcher(cssStyle.getDecorationColor()).matches()) {
+      throw new IllegalArgumentException("Invalid section decoration color");
+    }
+    String anchor = cssStyle.getAnchor();
+    if (StringUtils.isNotBlank(anchor)) {
+      if (!ANCHOR_VALIDATOR.matcher(anchor).matches() || RESERVED_ANCHOR.equalsIgnoreCase(anchor)) {
+        throw new IllegalArgumentException(INVALID_ANCHOR);
+      } else if (!anchors.add(anchor.toLowerCase(Locale.ROOT))) {
+        throw new IllegalArgumentException(INVALID_ANCHOR_USED);
+      }
+    }
+  }
+
+  private static void validateOption(String value, Set<String> values) {
+    if (StringUtils.isNotBlank(value) && !values.contains(value)) {
+      throw new IllegalArgumentException("Invalid section option value");
     }
   }
 
