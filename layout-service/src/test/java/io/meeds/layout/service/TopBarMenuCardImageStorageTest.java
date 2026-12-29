@@ -38,6 +38,7 @@ import java.util.UUID;
 import org.apache.commons.lang3.ArrayUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -90,6 +91,7 @@ import io.meeds.spring.AvailableIntegration;
   @ConfigurationUnit(scope = ContainerScope.PORTAL, path = "conf/portal/configuration.xml"),
   @ConfigurationUnit(scope = ContainerScope.PORTAL, path = "conf/exo.social.component.core-local-configuration.xml"),
 })
+@Tag("container")
 public class TopBarMenuCardImageStorageTest extends AbstractSpringTest { // NOSONAR
 
   private static final String         USER = "root";

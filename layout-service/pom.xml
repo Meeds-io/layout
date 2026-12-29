@@ -102,6 +102,34 @@
           </compilerArgs>
         </configuration>
       </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <!-- a test named on the command line is in one of the two executions only -->
+          <failIfNoSpecifiedTests>false</failIfNoSpecifiedTests>
+        </configuration>
+        <executions>
+          <execution>
+            <id>default-test</id>
+            <configuration>
+              <excludedGroups>container</excludedGroups>
+            </configuration>
+          </execution>
+          <execution>
+            <!-- The tests that start a Kernel container with its database, each in its own process: the container stays
+              the process' one once their Spring context is closed, and fails the tests that come after -->
+            <id>container-test</id>
+            <goals>
+              <goal>test</goal>
+            </goals>
+            <configuration>
+              <groups>container</groups>
+              <reuseForks>false</reuseForks>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
     </plugins>
   </build>
 </project>

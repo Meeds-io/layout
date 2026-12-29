@@ -49,6 +49,8 @@ import org.exoplatform.social.metadata.MetadataService;
 import org.exoplatform.social.metadata.model.MetadataItem;
 
 import io.meeds.layout.model.LayoutWrite;
+import io.meeds.layout.model.TopBarMenuCardImage;
+import io.meeds.layout.model.TopBarMenuCardImagesWrite;
 
 /**
  * The images of the cards shown in the submenus of a site's top bar
@@ -213,7 +215,7 @@ public class TopBarMenuCardImageService {
 
   private void copyImages(List<MetadataItem> images, long sourceSiteId, long targetSiteId) {
     try {
-      replaceImages(getSiteImages(targetSiteId).stream().map(CardImage::new).toList(), created -> {
+      replaceImages(getSiteImages(targetSiteId).stream().map(TopBarMenuCardImage::new).toList(), created -> {
         // a card may hold two images, a replaced one that could not be deleted: a copy takes them all at once
         Collection<MetadataItem> cards = images.stream()
                                                .collect(Collectors.toMap(MetadataItem::getObjectId,
@@ -236,8 +238,8 @@ public class TopBarMenuCardImageService {
    * @param write    adds to the list each image it creates, for them to be
    *                   deleted when it fails
    */
-  private void replaceImages(List<CardImage> replaced, ImagesWrite write) throws ObjectNotFoundException, IllegalAccessException {
-    List<CardImage> created = new ArrayList<>();
+  private void replaceImages(List<TopBarMenuCardImage> replaced, TopBarMenuCardImagesWrite write) throws ObjectNotFoundException, IllegalAccessException {
+    List<TopBarMenuCardImage> created = new ArrayList<>();
     boolean written = false;
     try {
       write.run(created);
@@ -247,7 +249,7 @@ public class TopBarMenuCardImageService {
     }
   }
 
-  private CardImage saveImage(String objectId, String uploadId, String username) throws ObjectNotFoundException,
+  private TopBarMenuCardImage saveImage(String objectId, String uploadId, String username) throws ObjectNotFoundException,
                                                                                   IllegalAccessException {
     List<String> before = attachmentService.getAttachmentFileIds(OBJECT_TYPE, objectId);
     Identity identity = userAcl.getUserIdentity(username);
@@ -263,25 +265,25 @@ public class TopBarMenuCardImageService {
       LOG.warn("The image of card {} could not be saved by {}", objectId, username, e);
       throw new IllegalStateException(IMAGE_NOT_SAVED);
     }
-    return new CardImage(objectId, createdFiles(objectId, before).get(0));
+    return new TopBarMenuCardImage(objectId, createdFiles(objectId, before).get(0));
   }
 
-  private CardImage copyImage(MetadataItem image, String targetObjectId) {
+  private TopBarMenuCardImage copyImage(MetadataItem image, String targetObjectId) {
     List<String> before = attachmentService.getAttachmentFileIds(OBJECT_TYPE, targetObjectId);
     attachmentService.copyAttachments(OBJECT_TYPE, image.getObjectId(), OBJECT_TYPE, targetObjectId, null, image.getCreatorId());
     List<String> created = createdFiles(targetObjectId, before);
     if (attachmentService.getAttachmentFileIds(OBJECT_TYPE, image.getObjectId()).size() == 1) {
-      return new CardImage(targetObjectId, created.get(0));
+      return new TopBarMenuCardImage(targetObjectId, created.get(0));
     }
     // the files are copied in no defined order, and one may be missing: only its content tells the copy of the image
     byte[] content = getContent(image.getMetadata().getName());
     String copy = created.stream().filter(fileId -> content != null && Arrays.equals(content, getContent(fileId))).findFirst().orElse(null);
-    created.stream().filter(fileId -> !fileId.equals(copy)).forEach(fileId -> deleteImage(new CardImage(targetObjectId, fileId)));
+    created.stream().filter(fileId -> !fileId.equals(copy)).forEach(fileId -> deleteImage(new TopBarMenuCardImage(targetObjectId, fileId)));
     if (copy == null) {
       LOG.warn("The image of card {} could not be copied to {}", image.getObjectId(), targetObjectId);
       throw new IllegalStateException(IMAGE_NOT_SAVED);
     }
-    return new CardImage(targetObjectId, copy);
+    return new TopBarMenuCardImage(targetObjectId, copy);
   }
 
   private byte[] getContent(String fileId) {
@@ -306,17 +308,17 @@ public class TopBarMenuCardImageService {
   }
 
   private void deleteImage(MetadataItem image) {
-    deleteImage(new CardImage(image));
+    deleteImage(new TopBarMenuCardImage(image));
   }
 
-  private void deleteImage(CardImage image) {
+  private void deleteImage(TopBarMenuCardImage image) {
     attachmentService.deleteAttachment(OBJECT_TYPE, image.objectId(), image.fileId());
   }
 
-  private Stream<CardImage> getImages(String objectId) {
+  private Stream<TopBarMenuCardImage> getImages(String objectId) {
     return attachmentService.getAttachmentFileIds(OBJECT_TYPE, objectId)
                             .stream()
-                            .map(fileId -> new CardImage(objectId, fileId));
+                            .map(fileId -> new TopBarMenuCardImage(objectId, fileId));
   }
 
   private List<MetadataItem> getSiteImages(long siteId) {
@@ -327,17 +329,6 @@ public class TopBarMenuCardImageService {
 
   private long getUserIdentityId(String username) {
     return Long.parseLong(identityManager.getOrCreateUserIdentity(username).getId());
-  }
-
-  private record CardImage(String objectId, String fileId) {
-    CardImage(MetadataItem image) {
-      this(image.getObjectId(), image.getMetadata().getName());
-    }
-  }
-
-  @FunctionalInterface
-  private interface ImagesWrite {
-    void run(List<CardImage> created) throws ObjectNotFoundException, IllegalAccessException;
   }
 
 }
