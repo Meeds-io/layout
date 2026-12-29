@@ -20,6 +20,7 @@ package io.meeds.layout.rest;
 
 import java.util.List;
 
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.annotation.Secured;
@@ -35,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.portal.mop.page.PageKey;
 
 import io.meeds.layout.model.PageTemplate;
 import io.meeds.layout.service.PageTemplateService;
@@ -97,10 +99,18 @@ public class PageTemplateRest {
   })
   public PageTemplate createPageTemplate(
                                          HttpServletRequest request,
+                                         @Parameter(description = "Reference of the page the template is made from, whose files are kept", required = false)
+                                         @RequestParam(name = "sourcePageRef", required = false)
+                                         String sourcePageRef,
                                          @RequestBody
                                          PageTemplate pageTemplate) {
     try {
-      return pageTemplateService.createPageTemplate(pageTemplate, request.getRemoteUser());
+      return StringUtils.isBlank(sourcePageRef) ? pageTemplateService.createPageTemplate(pageTemplate, request.getRemoteUser()) :
+                                                pageTemplateService.createPageTemplate(pageTemplate,
+                                                                                       PageKey.parse(sourcePageRef),
+                                                                                       request.getRemoteUser());
+    } catch (IllegalArgumentException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "pageTemplate.sourcePageNotAccepted");
     } catch (IllegalAccessException e) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage());
     }

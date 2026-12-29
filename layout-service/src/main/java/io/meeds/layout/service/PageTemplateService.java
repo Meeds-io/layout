@@ -26,6 +26,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.springframework.stereotype.Service;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
 import org.exoplatform.services.resources.LocaleConfigService;
@@ -53,16 +54,20 @@ public class PageTemplateService {
 
   private PageTemplateStorage pageTemplateStorage;
 
+  private PageExtensionDataService pageExtensionDataService;
+
   public PageTemplateService(LayoutAclService layoutAclService,
                              TranslationService translationService,
                              AttachmentService attachmentService,
                              LocaleConfigService localeConfigService,
-                             PageTemplateStorage pageTemplateStorage) {
+                             PageTemplateStorage pageTemplateStorage,
+                             PageExtensionDataService pageExtensionDataService) {
     this.layoutAclService = layoutAclService;
     this.translationService = translationService;
     this.attachmentService = attachmentService;
     this.localeConfigService = localeConfigService;
     this.pageTemplateStorage = pageTemplateStorage;
+    this.pageExtensionDataService = pageExtensionDataService;
   }
 
   public List<PageTemplate> getPageTemplates() {
@@ -123,6 +128,25 @@ public class PageTemplateService {
     return createPageTemplate(pageTemplate);
   }
 
+  /**
+   * Creates a page template from a page, with the data add-ons hold about that
+   * page
+   *
+   * @param  pageTemplate           the template, whose content is the page's
+   *                                  layout
+   * @param  sourcePageKey          the page the template is made from
+   * @param  username               the user creating it
+   * @return                        the created template
+   * @throws IllegalAccessException when the user may not create page templates
+   */
+  public PageTemplate createPageTemplate(PageTemplate pageTemplate, PageKey sourcePageKey, String username) throws IllegalAccessException {
+    if (!layoutAclService.isAdministrator(username)) {
+      throw new IllegalAccessException("User isn't authorized to create a page template");
+    }
+    pageTemplate.setContent(pageExtensionDataService.addPageData(pageTemplate.getContent(), sourcePageKey));
+    return createPageTemplate(pageTemplate);
+  }
+
   public PageTemplate createPageTemplate(PageTemplate pageTemplate) {
     return pageTemplateStorage.createPageTemplate(pageTemplate);
   }
@@ -164,10 +188,13 @@ public class PageTemplateService {
   }
 
   public PageTemplate updatePageTemplate(PageTemplate pageTemplate) throws ObjectNotFoundException {
+    PageTemplate storedPageTemplate = pageTemplateStorage.getPageTemplate(pageTemplate.getId());
+    if (storedPageTemplate != null) {
+      pageTemplate.setContent(pageExtensionDataService.keepData(pageTemplate.getContent(), storedPageTemplate.getContent()));
+    }
     if (pageTemplate.getNewsletter() == null) {
       // Not stated: keep the stored value, a caller building the template
       // from scratch does not reset it
-      PageTemplate storedPageTemplate = pageTemplateStorage.getPageTemplate(pageTemplate.getId());
       pageTemplate.setNewsletter(storedPageTemplate != null && Boolean.TRUE.equals(storedPageTemplate.getNewsletter()));
     }
     return pageTemplateStorage.updatePageTemplate(pageTemplate);

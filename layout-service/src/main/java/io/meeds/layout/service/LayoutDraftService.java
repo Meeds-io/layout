@@ -399,6 +399,26 @@ public class LayoutDraftService {
   }
 
   /**
+   * The marker alone is no proof of a draft, a page's name may carry it: the
+   * name has to be the one {@link #draftPageKey(PageKey, String)} gives to the
+   * user's own draft
+   *
+   * @param  pageKey  a page
+   * @param  username the user whose drafts are looked for, null when anonymous
+   * @return          the key of the page drafted, or the given key when it isn't
+   *                  the one of a draft of the user
+   */
+  public static PageKey livePageKey(PageKey pageKey, String username) {
+    String liveName = StringUtils.isBlank(username) ? null :
+                                                    StringUtils.substringBeforeLast(pageKey.getName(), DRAFT_NAME_MARKER + username);
+    return StringUtils.isNotBlank(liveName)
+           && draftPageKey(new PageKey(pageKey.getSite(), liveName), username).equals(pageKey) ?
+                                                                                             new PageKey(pageKey.getSite(),
+                                                                                                         liveName) :
+                                                                                             pageKey;
+  }
+
+  /**
    * @param  liveSite the live site
    * @param  username the editing user
    * @return the name SiteLayoutService.createDraftSite gives that user's draft

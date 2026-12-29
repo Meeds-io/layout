@@ -80,6 +80,9 @@ class ClaimedPageWriteAccessTest {
   private static final String     CONTRIBUTORS = "*:/platform/web-contributors";
 
   @MockitoBean
+  private PageExtensionDataService pageExtensionDataService;
+
+  @MockitoBean
   private LayoutService           layoutService;
 
   @MockitoBean

@@ -317,6 +317,12 @@ public class LayoutModel {
 
   private String                          link;
 
+  /**
+   * What add-ons hold about the page this layout is the template or the export
+   * of, by plugin name; never read from nor written on a stored page
+   */
+  private Map<String, String>             extensionData;
+
   public LayoutModel(ModelObject model) {
     this(model, null, null);
   }

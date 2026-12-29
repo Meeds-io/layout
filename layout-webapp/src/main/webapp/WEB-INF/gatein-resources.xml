@@ -156,6 +156,7 @@
   <portlet>
     <name>SiteNavigation</name>
     <module>
+      <load-group>SiteNavigationGRP</load-group>
       <script>
         <minify>false</minify>
         <path>/js/siteNavigation.bundle.js</path>

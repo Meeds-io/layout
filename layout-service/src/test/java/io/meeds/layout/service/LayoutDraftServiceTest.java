@@ -36,6 +36,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -233,6 +235,14 @@ public class LayoutDraftServiceTest {
   public void draftNamesFollowTheEditors() {
     assertEquals("home_draft_john", layoutDraftService.draftNodeName("home", USER));
     assertEquals(PageKey.parse("portal::test::home_draft_john"), LayoutDraftService.draftPageKey(LIVE_PAGE, USER));
+    assertEquals(LIVE_PAGE, LayoutDraftService.livePageKey(PageKey.parse("portal::test::home_draft_john"), "john"));
+    assertEquals(LIVE_PAGE, LayoutDraftService.livePageKey(LIVE_PAGE, "john"));
+    for (String notADraftOfTheUser : List.of("home_draft_mary", "home_draft_john_5f1c", "home_draft_2027", "_draft_john")) {
+      PageKey pageKey = PageKey.parse("portal::test::" + notADraftOfTheUser);
+      assertEquals(pageKey, LayoutDraftService.livePageKey(pageKey, "john"));
+    }
+    PageKey draftPageKey = PageKey.parse("portal::test::home_draft_john");
+    assertEquals(draftPageKey, LayoutDraftService.livePageKey(draftPageKey, null));
     assertEquals("group_/spaces/x_draft_john", LayoutDraftService.draftSiteName(new PortalConfig("group", "/spaces/x"), USER));
   }
 
