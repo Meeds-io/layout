@@ -113,6 +113,10 @@ public class LayoutImageServiceTest {
     for (String refused : List.of("marys", "pdf", "untyped", "missing")) {
       assertTrue(!service.isConsumable(refused, "john"), refused);
     }
+    long size = (long) uploadService.getUploadResource("mine").getUploadedSize();
+    assertTrue(service.isConsumable("mine", "john", size));
+    assertTrue(!service.isConsumable("mine", "john", size - 1));
+    assertTrue(!service.isConsumable("marys", "john", size));
   }
 
   @Test

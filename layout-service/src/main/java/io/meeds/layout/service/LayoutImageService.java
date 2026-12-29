@@ -103,6 +103,16 @@ public class LayoutImageService {
     return isConsumable(uploadService.getUploadResource(uploadId), username);
   }
 
+  /**
+   * @param  maxSize the largest image accepted, in bytes
+   * @return         whether the upload is an image the user staged, of that
+   *                 size at most
+   */
+  public boolean isConsumable(String uploadId, String username, long maxSize) {
+    UploadResource resource = uploadService.getUploadResource(uploadId);
+    return isConsumable(resource, username) && resource.getUploadedSize() <= maxSize;
+  }
+
   private static boolean isConsumable(UploadResource resource, String username) {
     return resource != null
            && (resource.getOwner() == null || resource.getOwner().equals(username))

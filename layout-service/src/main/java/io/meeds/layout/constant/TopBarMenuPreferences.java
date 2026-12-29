@@ -45,6 +45,45 @@ public final class TopBarMenuPreferences {
    * submenu, then 1 or 2. A group it does not name has one column.
    */
   public static final String              SUBMENU_COLUMNS               = "submenuColumns";
+
+  /**
+   * The card shown at the end of a submenu shown in columns, a JSON object:
+   * page name in the top bar, then the card's fields, {@link #CARD_FIELDS}
+   */
+  public static final String              SUBMENU_CARDS                 = "submenuCards";
+
+  /**
+   * The name that tells the menus of one site apart, under which the images
+   * of its cards are stored. The settings' save generates it, and it is not
+   * one of {@link #NAMES}; a site's layout may still carry one of any form.
+   */
+  public static final String              MENU_NAME                     = "menuName";
+
+  /** Whether the card is shown, true or false */
+  public static final String              CARD_SHOW                     = "show";
+
+  /** Whether the card's link opens in the same tab, true or false */
+  public static final String              CARD_SAME_TAB                 = "sameTab";
+
+  /** The address the card's link opens */
+  public static final String              CARD_URL                      = "url";
+
+  /** The card's background, a CSS hex color */
+  public static final String              CARD_COLOR                    = "color";
+
+  /** The card's texts, each one an object: language, then text */
+  public static final List<String>        CARD_TEXTS                    = List.of("label", "title", "text", "linkLabel");
+
+  /** Every field of a card, in the drawer's order */
+  public static final List<String>        CARD_FIELDS                   = List.of(CARD_SHOW,
+                                                                                  "label",
+                                                                                  "title",
+                                                                                  "text",
+                                                                                  "linkLabel",
+                                                                                  CARD_URL,
+                                                                                  CARD_SAME_TAB,
+                                                                                  CARD_COLOR);
+
   public static final String              OPEN_SUBMENUS_ON              = "openSubmenusOn";
 
   public static final String              SHOW_ICONS_IN_TOP_BAR         = "showIconsInTopBar";
@@ -89,6 +128,7 @@ public final class TopBarMenuPreferences {
                                                                                         SELECTED_ITEM_COLOR,
                                                                                         SUBMENUS,
                                                                                         SUBMENU_COLUMNS,
+                                                                                        SUBMENU_CARDS,
                                                                                         OPEN_SUBMENUS_ON,
                                                                                         SHOW_ICONS_IN_TOP_BAR,
                                                                                         SHOW_ICONS_IN_SUBMENUS,

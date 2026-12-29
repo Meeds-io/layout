@@ -59,7 +59,10 @@ public class SiteApplicationPreferencesService {
   private LayoutAclService                                        aclService;
 
   @Autowired
-  private SiteLayoutService                                       siteLayoutService;
+  private TopBarMenuPreferencesWriter topBarMenuPreferencesWriter;
+
+  @Autowired
+  private TopBarMenuCardImageService topBarMenuCardImageService;
 
   @Autowired
   private ApplicationSettingsService                              applicationSettingsService;
@@ -72,6 +75,9 @@ public class SiteApplicationPreferencesService {
    *                                    in the site layout editor
    * @param  applicationId            the window's storage id
    * @param  preferences              the preferences to set
+   * @param  images                   the images of the top bar navigation's
+   *                                    cards: upload id by page name, blank
+   *                                    to remove the card's image
    * @param  username                 the acting user
    * @throws ObjectNotFoundException  when the site or the window in its
    *                                    layout does not exist
@@ -84,6 +90,7 @@ public class SiteApplicationPreferencesService {
   public void updatePreferences(SiteKey siteKey,
                                 long applicationId,
                                 Map<String, String> preferences,
+                                Map<String, String> images,
                                 String username) throws ObjectNotFoundException, IllegalAccessException {
     PortalConfig portalConfig = layoutService.getPortalConfig(siteKey);
     if (portalConfig == null) {
@@ -101,10 +108,11 @@ public class SiteApplicationPreferencesService {
       throw new IllegalArgumentException(NOT_CONFIGURABLE);
     }
     validator.accept(preferences);
+    topBarMenuCardImageService.checkUploads(images, username);
     List<PortletInstancePreference> values = new ArrayList<>();
     preferences.forEach((name, value) -> values.add(new PortletInstancePreference(name, value)));
     applicationSettingsService.runLocked(String.valueOf(siteKey), applicationId, () -> {
-      siteLayoutService.updateSiteApplicationPreferences(siteKey, applicationId, values, username, true);
+      topBarMenuPreferencesWriter.write(portalConfig, window, values, images, username);
       return null;
     });
   }
