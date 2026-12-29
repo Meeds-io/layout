@@ -1070,11 +1070,35 @@ export function getApplicationContent(navUri, applicationStorageId, applicationM
   })
     .then(resp => {
       if (resp?.status === 200) {
+        startAnnouncedRequests(resp);
         return resp.text();
       } else {
         throw new Error('The retrieved page is not a portal page');
       }
     });
+}
+
+// Starts the requests that the answer of an application announces in its Link header, so that their
+// answers arrive while the application's script is loading. Two forms are started, each asked the way
+// the application asks it: `<address>; rel=preload; as=fetch; crossorigin=use-credentials` for a fetch
+// with the credentials, and `<address>; rel=preload; as=image` for an image of an <img> with no crossorigin.
+function startAnnouncedRequests(resp) {
+  const announcements = resp.headers.get('Link') || '';
+  // Several announcements are separated by commas, that an address may contain too
+  for (const [, address, params] of announcements.matchAll(/<([^>]+)>([^<]*)/g)) {
+    const data = /as="?fetch\b/.test(params) && /crossorigin="?use-credentials\b/.test(params);
+    const image = /as="?image\b/.test(params) && !/\bcrossorigin\b/.test(params);
+    if (/rel="?preload\b/.test(params) && (data || image)) {
+      const link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = data ? 'fetch' : 'image';
+      if (data) {
+        link.crossOrigin = 'use-credentials';
+      }
+      link.href = address;
+      document.head.append(link);
+    }
+  }
 }
 
 // The root element of the Portlet Editor portlet (portletEditor.html)

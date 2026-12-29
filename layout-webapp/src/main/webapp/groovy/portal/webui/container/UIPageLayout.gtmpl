@@ -1,4 +1,5 @@
 <%
+  import java.net.URLEncoder;
   import java.util.List;
   import java.util.ArrayList;
   import org.json.JSONObject;
@@ -13,6 +14,9 @@
   jsManager.require("PORTLET/layout/PageLayout");
 
   if (!rcontext.isMaximizePortlet()) {
+    // The address that getPageLayout of PageLayoutService.js asks: both have to stay the same
+    %>
+    <link rel="preload" as="fetch" href="/layout/rest/pages/layout?pageRef=<%=URLEncoder.encode(String.valueOf(pageRef), "UTF-8")%>" crossorigin="use-credentials"><%
     List<UIPortlet> portlets = new ArrayList<>();
     rcontext.getUiPage().findComponentOfType(portlets, UIPortlet.class);
     for (int i =0; i < portlets.size(); i++) {
