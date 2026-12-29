@@ -26,18 +26,18 @@
       </div>
       <v-radio-group
         id="sectionMobileOrder"
-        :value="value.mobileOrder || ''"
+        :value="value.mobileOrder || 'SITE_DEFAULT'"
         :aria-label="$t('layout.section.mobileOrder')"
         :hint="$t(severalRows ? 'layout.section.mobileOrder.rowsHint' : 'layout.section.mobileOrder.hint')"
         class="mt-2"
         persistent-hint
         row
-        @change="update({mobileOrder: $event || null})">
+        @change="update({mobileOrder: $event === 'SITE_DEFAULT' ? null : $event})">
         <v-radio
-          v-for="order in ['', 'NATURAL', 'REVERSED']"
+          v-for="order in ['SITE_DEFAULT', 'NATURAL', 'REVERSED']"
           :key="order"
           :value="order"
-          :label="$t(`layout.section.mobileOrder.${order || 'SITE_DEFAULT'}`)" />
+          :label="$t(`layout.section.mobileOrder.${order}`)" />
       </v-radio-group>
     </template>
     <div class="mt-4">
@@ -78,7 +78,7 @@
     </div>
     <v-radio-group
       id="sectionDecoration"
-      :value="value.decoration || ''"
+      :value="value.decoration || 'NONE'"
       :aria-label="$t('layout.section.decoration')"
       :hint="$t('layout.section.decoration.hint')"
       class="mt-2"
@@ -86,10 +86,10 @@
       row
       @change="updateDecoration">
       <v-radio
-        v-for="decoration in ['', 'CIRCLES', 'STAINS']"
+        v-for="decoration in ['NONE', 'CIRCLES', 'STAINS']"
         :key="decoration"
         :value="decoration"
-        :label="$t(`layout.section.decoration.${decoration || 'NONE'}`)" />
+        :label="$t(`layout.section.decoration.${decoration}`)" />
     </v-radio-group>
     <template v-if="value.decoration">
       <div id="sectionDecorationColor" class="mt-4">
@@ -172,7 +172,7 @@ export default {
       this.$emit('input', this.value);
     },
     updateDecoration(decoration) {
-      this.update(decoration && {
+      this.update(decoration !== 'NONE' && {
         decoration,
         decorationColor: this.value.decorationColor || this.defaultDecorationColor,
         decorationPosition: this.value.decorationPosition || 'TOP_RIGHT',
