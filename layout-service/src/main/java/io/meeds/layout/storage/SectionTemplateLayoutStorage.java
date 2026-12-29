@@ -19,6 +19,7 @@
 package io.meeds.layout.storage;
 
 import java.util.ArrayList;
+import java.util.Collections;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -44,6 +45,7 @@ import io.meeds.layout.model.SectionTemplate;
 import io.meeds.layout.service.ContainerLayoutService;
 import io.meeds.layout.service.NavigationLayoutService;
 import io.meeds.layout.service.PageLayoutService;
+import io.meeds.layout.util.ContainerTemplateUtils;
 import io.meeds.layout.util.EntityMapper;
 import io.meeds.social.util.JsonUtils;
 
@@ -137,6 +139,7 @@ public class SectionTemplateLayoutStorage {
     LayoutModel layoutModel = JsonUtils.fromJsonString(sectionTemplateContent, LayoutModel.class);
     layoutModel.resetStorage();
     parentContainer.getChildren().add(EntityMapper.toModelObject(layoutModel));
+    ContainerTemplateUtils.setSavedTemplates(Collections.emptyList(), parentContainer.getChildren());
 
     Page sectionDraftPage = new Page();
     sectionDraftPage.setAccessPermissions(EVERYONE_PERMISSIONS);
