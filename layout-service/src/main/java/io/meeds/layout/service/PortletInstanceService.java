@@ -588,7 +588,7 @@ public class PortletInstanceService {
     } else {
       preferences = null;
     }
-    PortletInstancePreferencePlugin plugin = preferencePlugins.get(portletName);
+    PortletInstancePreferencePlugin plugin = portletName == null ? null : preferencePlugins.get(portletName);
     List<PortletInstancePreference> applicationPreferences;
     if (plugin == null && preferences == null) {
       return Collections.emptyList();

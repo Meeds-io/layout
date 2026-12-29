@@ -28,7 +28,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -36,7 +35,6 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -67,7 +65,6 @@ import org.exoplatform.portal.config.model.Page;
 import org.exoplatform.portal.config.model.PageBody;
 import org.exoplatform.portal.config.model.PersistentApplicationState;
 import org.exoplatform.portal.config.model.PortalConfig;
-import org.exoplatform.portal.config.model.TransientApplicationState;
 import org.exoplatform.portal.mop.SiteFilter;
 import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.portal.mop.SiteType;
@@ -79,7 +76,6 @@ import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.page.PageState;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.portal.mop.service.NavigationService;
-import org.exoplatform.portal.pom.spi.portlet.Portlet;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -119,7 +115,6 @@ import io.meeds.layout.model.ApplicationSettingsContext;
 import io.meeds.layout.model.ImageConsumption;
 import io.meeds.layout.model.ImageTarget;
 import io.meeds.layout.model.LayoutModel;
-import io.meeds.layout.model.PortletInstanceContext;
 import io.meeds.layout.model.NodeLabel;
 import io.meeds.layout.model.PortletInstance;
 import io.meeds.layout.model.PortletInstanceCategory;
@@ -1531,7 +1526,7 @@ public class LayoutDescriptionServiceTest {
                                           column(null, null));
     SiteContainerDescription bottom = banner(null, null, null, column(null, null));
 
-    LayoutModel result = descriptionService.toSiteLayout(new SiteLayoutUpdate(left, null, List.of(top), List.of(bottom)), site, false, USER, Locale.ENGLISH);
+    LayoutModel result = descriptionService.toSiteLayout(new SiteLayoutUpdate(left, null, List.of(top), List.of(bottom)), site, USER, Locale.ENGLISH);
 
     List<LayoutModel> rootChildren = result.getChildren();
     assertEquals(3, rootChildren.size());
@@ -1601,7 +1596,7 @@ public class LayoutDescriptionServiceTest {
                                                                  null,
                                                                  List.of(new ApplicationDescription("1", null, null, null, null, null, null, false, null)));
 
-    LayoutModel result = descriptionService.toSiteLayout(new SiteLayoutUpdate(left, null, null, null), site, false, USER, Locale.ENGLISH);
+    LayoutModel result = descriptionService.toSiteLayout(new SiteLayoutUpdate(left, null, null, null), site, USER, Locale.ENGLISH);
 
     assertEquals("300px", result.getChildren().get(0).getChildren().get(0).getChildren().get(0).getHeight());
   }
@@ -1611,7 +1606,7 @@ public class LayoutDescriptionServiceTest {
     PortalConfig site = storedSite();
     SiteContainerDescription right = new SiteContainerDescription(null, new SiteContainerOptions(null, null, false, null, false), null, null);
 
-    LayoutModel result = descriptionService.toSiteLayout(new SiteLayoutUpdate(null, right, null, null), site, false, USER, Locale.ENGLISH);
+    LayoutModel result = descriptionService.toSiteLayout(new SiteLayoutUpdate(null, right, null, null), site, USER, Locale.ENGLISH);
 
     assertTrue(result.getChildren().get(0).getChildren().isEmpty());
     assertTrue(result.getChildren().get(2).getChildren().isEmpty());
@@ -1621,39 +1616,6 @@ public class LayoutDescriptionServiceTest {
     assertEquals(1, innerRight.getChildren().size());
     assertEquals("310", innerRight.getChildren().get(0).getWidth());
     assertNull(innerRight.getChildren().get(0).getStorageId());
-  }
-
-  @Test
-  public void keptWindowsBecomeCopiesWithTheirPreferencesWhenTheDraftIsBuiltFromTheLiveLayout() throws Exception {
-    PortalConfig site = storedSite();
-    Container outerLeftCell = findContainer(site.getPortalLayout(), LayoutDescriptionService.SIDEBAR_CELL_TEMPLATE, 0);
-    doAnswer(invocation -> {
-      Application application = invocation.getArgument(0);
-      TransientApplicationState state = new TransientApplicationState("social/Menu");
-      Portlet portlet = new Portlet();
-      portlet.setValue("key", "value");
-      state.setContentState(portlet);
-      application.setState(state);
-      return null;
-    }).when(portletInstanceService).expandPortletPreferences(any(), any());
-    SiteContainerDescription left = new SiteContainerDescription(outerLeftCell.getStorageId(),
-                                                                 null,
-                                                                 null,
-                                                                 List.of(new ApplicationDescription("1", null, null, null, null, null, null, false, null)));
-
-    LayoutModel result = descriptionService.toSiteLayout(new SiteLayoutUpdate(left, null, null, null), site, true, USER, Locale.ENGLISH);
-
-    assertCopiedForADraft();
-    LayoutModel cell = result.getChildren().get(0).getChildren().get(0);
-    assertNull(cell.getStorageId());
-    LayoutModel window = cell.getChildren().get(0);
-    assertNull(window.getStorageId());
-    assertEquals("social/Menu", window.getContentId());
-    assertEquals("value", window.getPreferences().get(0).getValue());
-    Container saved = result.toSite().getPortalLayout();
-    Application copy = (Application) ((Container) ((Container) saved.getChildren().get(0)).getChildren().get(0)).getChildren().get(0);
-    assertTrue(copy.getState() instanceof TransientApplicationState);
-    assertEquals("social/Menu", ((TransientApplicationState) copy.getState()).getContentId());
   }
 
   @Test
@@ -1671,7 +1633,7 @@ public class LayoutDescriptionServiceTest {
                                               column(firstColumnId, null),
                                               column(secondColumnId, null, new ApplicationDescription(null, null, 10L, null, null, null, null, false, null)));
 
-    LayoutModel result = descriptionService.toSiteLayout(new SiteLayoutUpdate(null, null, List.of(keptTop), null), site, false, USER, Locale.ENGLISH);
+    LayoutModel result = descriptionService.toSiteLayout(new SiteLayoutUpdate(null, null, List.of(keptTop), null), site, USER, Locale.ENGLISH);
     List<LayoutModel> writtenColumns = result.getChildren().get(1).getChildren().get(0).getChildren();
     assertEquals(List.of("2"), writtenColumns.get(0).getChildren().stream().map(LayoutModel::getStorageId).toList());
     assertEquals("content/NewsListView", writtenColumns.get(1).getChildren().get(0).getContentId());
@@ -1679,15 +1641,15 @@ public class LayoutDescriptionServiceTest {
     SiteContainerDescription hiddenColumnLeftOut = banner(topBanner.getStorageId(), null, null, column(secondColumnId, null));
     assertEquals(SiteLayoutAssembler.SITE_LAYOUT_HIDDEN,
                  assertThrows(IllegalAccessException.class,
-                              () -> descriptionService.toSiteLayout(new SiteLayoutUpdate(null, null, List.of(hiddenColumnLeftOut), null), site, false, USER, Locale.ENGLISH)).getMessage());
+                              () -> descriptionService.toSiteLayout(new SiteLayoutUpdate(null, null, List.of(hiddenColumnLeftOut), null), site, USER, Locale.ENGLISH)).getMessage());
 
     assertEquals(SiteLayoutAssembler.SITE_LAYOUT_HIDDEN,
                  assertThrows(IllegalAccessException.class,
-                              () -> descriptionService.toSiteLayout(new SiteLayoutUpdate(null, null, null, null), site, false, USER, Locale.ENGLISH)).getMessage());
+                              () -> descriptionService.toSiteLayout(new SiteLayoutUpdate(null, null, null, null), site, USER, Locale.ENGLISH)).getMessage());
     SiteContainerDescription newTop = banner(null, null, null, column(null, null));
     assertEquals(SiteLayoutAssembler.SITE_LAYOUT_HIDDEN,
                  assertThrows(IllegalAccessException.class,
-                              () -> descriptionService.toSiteLayout(new SiteLayoutUpdate(null, null, List.of(newTop), null), site, false, USER, Locale.ENGLISH)).getMessage());
+                              () -> descriptionService.toSiteLayout(new SiteLayoutUpdate(null, null, List.of(newTop), null), site, USER, Locale.ENGLISH)).getMessage());
 
     SiteContainerDescription movedHidden = banner(topBanner.getStorageId(),
                                                   null,
@@ -1696,14 +1658,14 @@ public class LayoutDescriptionServiceTest {
                                                   column(secondColumnId, null, new ApplicationDescription("2", null, null, null, null, null, null, null, null)));
     assertEquals(SiteLayoutAssembler.APPLICATION_NOT_FOUND,
                  assertThrows(ObjectNotFoundException.class,
-                              () -> descriptionService.toSiteLayout(new SiteLayoutUpdate(null, null, List.of(movedHidden), null), site, false, USER, Locale.ENGLISH)).getMessage());
+                              () -> descriptionService.toSiteLayout(new SiteLayoutUpdate(null, null, List.of(movedHidden), null), site, USER, Locale.ENGLISH)).getMessage());
 
     PortalConfig siteWithHiddenContainer = storedSite();
     Container hiddenCell = findContainer(siteWithHiddenContainer.getPortalLayout(), LayoutDescriptionService.BANNER_CELL_TEMPLATE, 1);
     when(aclService.hasAccessPermission(hiddenCell, USER)).thenReturn(false);
     assertEquals(SiteLayoutAssembler.SITE_LAYOUT_HIDDEN,
                  assertThrows(IllegalAccessException.class,
-                              () -> descriptionService.toSiteLayout(new SiteLayoutUpdate(null, null, List.of(keptTop), null), siteWithHiddenContainer, false, USER, Locale.ENGLISH)).getMessage());
+                              () -> descriptionService.toSiteLayout(new SiteLayoutUpdate(null, null, List.of(keptTop), null), siteWithHiddenContainer, USER, Locale.ENGLISH)).getMessage());
   }
 
   @Test
@@ -2260,31 +2222,31 @@ public class LayoutDescriptionServiceTest {
     SiteContainerDescription unknownCell = new SiteContainerDescription("nope", null, null, null);
     assertEquals(SiteLayoutAssembler.CONTAINER_NOT_FOUND,
                  assertThrows(ObjectNotFoundException.class,
-                              () -> descriptionService.toSiteLayout(new SiteLayoutUpdate(unknownCell, null, null, null), site, false, USER, Locale.ENGLISH)).getMessage());
+                              () -> descriptionService.toSiteLayout(new SiteLayoutUpdate(unknownCell, null, null, null), site, USER, Locale.ENGLISH)).getMessage());
     SiteContainerDescription bannerAsSidebar = new SiteContainerDescription(topBanner.getStorageId(), null, null, null);
     assertEquals(SiteLayoutAssembler.CONTAINER_ID_NOT_ACCEPTED,
-                 refused(() -> descriptionService.toSiteLayout(new SiteLayoutUpdate(bannerAsSidebar, null, null, null), site, false, USER, Locale.ENGLISH)));
+                 refused(() -> descriptionService.toSiteLayout(new SiteLayoutUpdate(bannerAsSidebar, null, null, null), site, USER, Locale.ENGLISH)));
     SiteContainerDescription cell = new SiteContainerDescription(outerLeftCell.getStorageId(), null, null, null);
     assertEquals(SiteLayoutAssembler.CONTAINER_ID_NOT_ACCEPTED,
-                 refused(() -> descriptionService.toSiteLayout(new SiteLayoutUpdate(cell, cell, null, null), site, false, USER, Locale.ENGLISH)));
+                 refused(() -> descriptionService.toSiteLayout(new SiteLayoutUpdate(cell, cell, null, null), site, USER, Locale.ENGLISH)));
     SiteContainerDescription unknownApplication = new SiteContainerDescription(null, null, null,
                                                                                List.of(new ApplicationDescription("nope", null, null, null, null, null, null, false, null)));
     assertEquals(SiteLayoutAssembler.APPLICATION_NOT_FOUND,
                  assertThrows(ObjectNotFoundException.class,
-                              () -> descriptionService.toSiteLayout(new SiteLayoutUpdate(unknownApplication, null, null, null), site, false, USER, Locale.ENGLISH)).getMessage());
+                              () -> descriptionService.toSiteLayout(new SiteLayoutUpdate(unknownApplication, null, null, null), site, USER, Locale.ENGLISH)).getMessage());
     SiteContainerDescription cellAsApplication = new SiteContainerDescription(null, null, null,
                                                                               List.of(new ApplicationDescription(outerLeftCell.getStorageId(), null, null, null, null, null, null, false, null)));
     assertEquals(SiteLayoutAssembler.APPLICATION_NOT_FOUND,
                  assertThrows(ObjectNotFoundException.class,
-                              () -> descriptionService.toSiteLayout(new SiteLayoutUpdate(cellAsApplication, null, null, null), site, false, USER, Locale.ENGLISH)).getMessage());
+                              () -> descriptionService.toSiteLayout(new SiteLayoutUpdate(cellAsApplication, null, null, null), site, USER, Locale.ENGLISH)).getMessage());
     ApplicationDescription kept = new ApplicationDescription("1", null, null, null, null, null, null, false, null);
     SiteContainerDescription twice = new SiteContainerDescription(null, null, null, List.of(kept, kept));
     assertEquals(SiteLayoutAssembler.APPLICATION_ID_NOT_ACCEPTED,
-                 refused(() -> descriptionService.toSiteLayout(new SiteLayoutUpdate(twice, null, null, null), site, false, USER, Locale.ENGLISH)));
+                 refused(() -> descriptionService.toSiteLayout(new SiteLayoutUpdate(twice, null, null, null), site, USER, Locale.ENGLISH)));
     SiteContainerDescription nothing = new SiteContainerDescription(null, null, null,
                                                                     List.of(new ApplicationDescription(null, null, null, null, null, null, null, false, null)));
     assertEquals(SiteLayoutAssembler.APPLICATIONS_NOT_ACCEPTED,
-                 refused(() -> descriptionService.toSiteLayout(new SiteLayoutUpdate(nothing, null, null, null), site, false, USER, Locale.ENGLISH)));
+                 refused(() -> descriptionService.toSiteLayout(new SiteLayoutUpdate(nothing, null, null, null), site, USER, Locale.ENGLISH)));
     verify(portletInstanceService, never()).getPortletInstance(anyLong(), any(), any(), anyBoolean());
   }
 
@@ -2421,7 +2383,7 @@ public class LayoutDescriptionServiceTest {
                             List<SiteContainerDescription> topbars,
                             List<SiteContainerDescription> bottomBars,
                             SiteContainerDescription right) throws Exception {
-    return descriptionService.toSiteLayout(new SiteLayoutUpdate(left, right, topbars, bottomBars), site, false, USER, Locale.ENGLISH);
+    return descriptionService.toSiteLayout(new SiteLayoutUpdate(left, right, topbars, bottomBars), site, USER, Locale.ENGLISH);
   }
 
   private String refused(Executable call) {
@@ -2804,19 +2766,6 @@ public class LayoutDescriptionServiceTest {
     for (int i = 0; i < children.length; i++) {
       when(parent.get(i)).thenReturn(children[i]);
     }
-  }
-
-  /**
-   * Every window copied for a new draft has its preferences generated for a
-   * draft of the same window, as createDraftSite generates them
-   */
-  private void assertCopiedForADraft() {
-    ArgumentCaptor<PortletInstanceContext> contexts = ArgumentCaptor.forClass(PortletInstanceContext.class);
-    verify(portletInstanceService, atLeastOnce()).expandPortletPreferences(any(), contexts.capture());
-    assertTrue(contexts.getAllValues()
-                       .stream()
-                       .allMatch(c -> !c.isExport() && c.getProperties() != null
-                                      && "true".equals(c.getProperties().get(PortletInstanceContext.DRAFT_PROPERTY))));
   }
 
 }
