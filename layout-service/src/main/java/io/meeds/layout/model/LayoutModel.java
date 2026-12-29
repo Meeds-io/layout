@@ -180,6 +180,18 @@ public class LayoutModel {
 
   private String                          iconColor;
 
+  private String                          mobileOrder;
+
+  private String                          anchor;
+
+  private String                          topbarStyle;
+
+  private String                          decoration;
+
+  private String                          decorationColor;
+
+  private String                          decorationPosition;
+
   private String                          textTitleBackgroundColor;
 
   private String                          textTitleBackgroundImage;
@@ -390,6 +402,12 @@ public class LayoutModel {
       this.textSubtitleFontWeight = cssStyle.getTextSubtitleFontWeight();
       this.textSubtitleFontStyle = cssStyle.getTextSubtitleFontStyle();
       this.iconColor = cssStyle.getIconColor();
+      this.mobileOrder = cssStyle.getMobileOrder();
+      this.anchor = cssStyle.getAnchor();
+      this.topbarStyle = cssStyle.getTopbarStyle();
+      this.decoration = cssStyle.getDecoration();
+      this.decorationColor = cssStyle.getDecorationColor();
+      this.decorationPosition = cssStyle.getDecorationPosition();
       this.textTitleBackgroundColor = cssStyle.getTextTitleBackgroundColor();
       this.textTitleBackgroundImage = cssStyle.getTextTitleBackgroundImage();
       this.textTitleBackgroundEffect = cssStyle.getTextTitleBackgroundEffect();

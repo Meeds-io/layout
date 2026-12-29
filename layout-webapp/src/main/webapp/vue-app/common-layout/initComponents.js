@@ -19,6 +19,7 @@
  */
 
 import SectionTemplate from './components/form/SectionTemplate.vue';
+import SectionOptionsInput from './components/form/SectionOptionsInput.vue';
 
 import ContainerExtension from './components/content/base/ContainerExtension.vue';
 import ContainerBase from './components/content/base/ContainerBase.vue';
@@ -86,6 +87,7 @@ const components = {
   'layout-editor-application-edit-drawer': EditApplicationDrawer,
   'layout-editor-page-edit-drawer': EditPageDrawer,
   'layout-editor-section-edit-drawer': EditSectionDrawer,
+  'layout-editor-section-options-input': SectionOptionsInput,
   'layout-editor-portlet-edit-dialog': EditPortletDialog,
   'layout-editor-background-image-attachment': sharedStylingInput('styling-background-image-attachment'),
   'layout-editor-background-input': sharedStylingInput('styling-background-input'),

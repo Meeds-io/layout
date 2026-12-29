@@ -20,6 +20,7 @@
 import '../common-page-layout/main.js';
 import './initComponents.js';
 import './extensions.js';
+import { installSectionAnchors } from './sectionAnchors.js';
 
 // get overridden components if exists
 if (extensionRegistry) {
@@ -73,6 +74,7 @@ export function init(pageRef, siteId) {
     },
     mounted() {
       this.$el?.closest?.('.PORTLET-FRAGMENT')?.classList?.remove?.('PORTLET-FRAGMENT');
+      installSectionAnchors();
     },
     methods: {
       refreshContainerTypes() {

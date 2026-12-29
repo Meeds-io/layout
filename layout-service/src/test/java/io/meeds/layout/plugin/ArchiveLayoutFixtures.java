@@ -78,10 +78,11 @@ final class ArchiveLayoutFixtures {
   }
 
   /**
-   * @return a site layout with a storage id, holding a section
+   * @return a site layout with a storage id and a default mobile order, holding
+   *         a section
    */
   static String siteLayout() {
-    return "{\"template\":\"" + CONTAINER_TEMPLATE + "\",\"storageId\":\"800\",\"children\":[" + section() + "]}";
+    return "{\"template\":\"" + CONTAINER_TEMPLATE + "\",\"storageId\":\"800\",\"mobileOrder\":\"REVERSED\",\"children\":[" + section() + "]}";
   }
 
   /**

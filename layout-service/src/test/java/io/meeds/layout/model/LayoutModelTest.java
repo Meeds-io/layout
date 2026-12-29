@@ -110,6 +110,36 @@ public class LayoutModelTest {
     assertEquals("#AABBCC", mapped.getCssStyle().getIconColor());
   }
 
+  @Test
+  public void shouldKeepEachSectionOptionWhenItIsTheOnlyStyledValue() {
+    ModelStyle style0 = new ModelStyle();
+    style0.setMobileOrder("REVERSED");
+    assertEquals("REVERSED", roundTrip(style0).getMobileOrder());
+    ModelStyle style1 = new ModelStyle();
+    style1.setAnchor("controlled-ai");
+    assertEquals("controlled-ai", roundTrip(style1).getAnchor());
+    ModelStyle style2 = new ModelStyle();
+    style2.setTopbarStyle("DARK");
+    assertEquals("DARK", roundTrip(style2).getTopbarStyle());
+    ModelStyle style3 = new ModelStyle();
+    style3.setDecoration("CIRCLES");
+    assertEquals("CIRCLES", roundTrip(style3).getDecoration());
+    ModelStyle style4 = new ModelStyle();
+    style4.setDecorationColor("#E4EDF8");
+    assertEquals("#E4EDF8", roundTrip(style4).getDecorationColor());
+    ModelStyle style5 = new ModelStyle();
+    style5.setDecorationPosition("BOTH");
+    assertEquals("BOTH", roundTrip(style5).getDecorationPosition());
+  }
+
+  private ModelStyle roundTrip(ModelStyle style) {
+    Application application = application(null, null, null, null, null);
+    application.setCssStyle(style);
+    ModelObject mapped = EntityMapper.toModelObject(new LayoutModel(application));
+    assertNotNull(mapped.getCssStyle());
+    return mapped.getCssStyle();
+  }
+
   private Application application(Integer top, Integer bottom, Integer right, Integer left, String cssClass) {
     Application application = new Application("storageId");
     application.setState(new TransientApplicationState("layout/Test"));
