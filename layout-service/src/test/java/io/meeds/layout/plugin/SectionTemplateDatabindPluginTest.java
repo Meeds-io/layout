@@ -18,6 +18,9 @@
  */
 package io.meeds.layout.plugin;
 
+import static io.meeds.layout.util.ContainerTemplateFixtures.CONTAINER;
+import static io.meeds.layout.util.ContainerTemplateFixtures.PAGE_LAYOUT;
+import static io.meeds.layout.util.ContainerTemplateFixtures.templates;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
@@ -42,6 +45,7 @@ import org.exoplatform.commons.exception.ObjectNotFoundException;
 import org.exoplatform.portal.config.model.Application;
 import org.exoplatform.portal.config.model.ApplicationState;
 import org.exoplatform.portal.config.model.Page;
+import org.exoplatform.portal.mop.page.PageContext;
 import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.social.core.identity.model.Identity;
@@ -207,6 +211,37 @@ class SectionTemplateDatabindPluginTest {
     ArchiveLayoutFixtures.assertNoStoredElement(publishedPage.getValue());
     ArchiveLayoutFixtures.assertAcceptedByPublication(publishedPage.getValue());
     verify(layoutService, never()).load(any(ApplicationState.class));
+  }
+
+  @Test
+  void deserializeSavesTheSystemPageWithAcceptedTemplates() throws Exception {
+    File tempFile = File.createTempFile("test", ".zip");
+    try (FileOutputStream fos = new FileOutputStream(tempFile); ZipOutputStream zos = new ZipOutputStream(fos)) {
+      SectionTemplateDatabind config = new SectionTemplateDatabind();
+      config.setContent("{\"template\":\"war:/groovy/other/Other.gtmpl\"}");
+      config.setNames(Map.of("en", "Test Section"));
+      config.setDescriptions(Map.of("en", "Desc"));
+      addJsonToZip(zos, "SectionTemplate_1/config.json", JsonUtils.toJsonString(config));
+      addJsonToZip(zos, "SectionTemplate_1/layout.json", """
+          {"children":[{"template":"CellContainer","children":[
+            {"template":"war:/groovy/other/Other.gtmpl","children":[]}]}]}
+          """);
+    }
+    Identity identity = mock(Identity.class);
+    Page systemPage = new Page("portal", "global", "_sectionTemplateEditor");
+    systemPage.setAccessPermissions(new String[] { "Everyone" });
+    when(userAcl.getSuperUser()).thenReturn("root");
+    when(identityManager.getOrCreateUserIdentity("root")).thenReturn(identity);
+    lenient().when(identity.getId()).thenReturn("29");
+    when(sectionTemplateService.createSectionTemplate(any())).thenReturn(new SectionTemplate());
+    when(layoutService.getPage(any(PageKey.class))).thenReturn(systemPage);
+
+    DatabindReport report = sectionTemplateDatabindPlugin.deserialize(tempFile, null, "admin").thenApply(Pair::getLeft).join();
+
+    assertTrue(report.isSuccess());
+    ArgumentCaptor<Page> savedPage = ArgumentCaptor.forClass(Page.class);
+    verify(layoutService).save(any(PageContext.class), savedPage.capture());
+    assertEquals(List.of(PAGE_LAYOUT, CONTAINER, "CellContainer", CONTAINER), templates(savedPage.getValue().getChildren()));
   }
 
   private File createZipFileWithStorageIds() throws IOException {
