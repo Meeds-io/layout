@@ -187,6 +187,19 @@ public class PageLayoutRestTest {
            .andExpect(result -> assertEquals(reason, resolvedReason(result.getResolvedException())));
   }
 
+  @Test
+  void refusedEditPermissionOfAPageIsABadRequestCarryingItsReason() throws Exception {
+    String reason = "layout.permissions.invalidEditPermission";
+    doThrow(new IllegalArgumentException(reason)).when(pageLayoutService)
+                                                 .updatePagePermissions(any(), any(), eq(SIMPLE_USER));
+    mockMvc.perform(patch(REST_PATH + "/permissions").param("pageRef", PAGE_REF)
+                                                     .content("{}")
+                                                     .contentType(MediaType.APPLICATION_JSON)
+                                                     .with(testSimpleUser()))
+           .andExpect(status().isBadRequest())
+           .andExpect(result -> assertEquals(reason, resolvedReason(result.getResolvedException())));
+  }
+
   private static String resolvedReason(Exception exception) {
     return assertInstanceOf(ResponseStatusException.class, exception).getReason();
   }

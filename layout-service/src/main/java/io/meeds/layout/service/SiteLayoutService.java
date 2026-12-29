@@ -62,6 +62,7 @@ import org.exoplatform.services.resources.LocaleContextInfo;
 import org.exoplatform.social.core.plugin.SiteTranslationPlugin;
 
 import io.meeds.common.ContainerTransactional;
+import io.meeds.layout.util.LayoutPermissionValidator;
 import io.meeds.layout.util.LayoutStorageValidator;
 import io.meeds.layout.util.LayoutStyleValidator;
 import io.meeds.social.translation.service.TranslationService;
@@ -171,6 +172,9 @@ public class SiteLayoutService {
                                                       createModel.getSiteId()));
     }
     SiteLayoutUnresolvedException.checkResolved(templatePortalConfig);
+    LayoutPermissionValidator.validateEditPermission(portalConfig.getEditPermission(),
+                                                     templatePortalConfig.getEditPermission(),
+                                                     aclService.getGuestsGroup());
 
     String[] accessPermissions = portalConfig.getAccessPermissions() == null ?
                                                                              new String[] {
@@ -393,6 +397,9 @@ public class SiteLayoutService {
                                                      siteKey,
                                                      username));
     }
+    LayoutPermissionValidator.validateEditPermission(permissionUpdateModel.getEditPermission(),
+                                                     portalConfig.getEditPermission(),
+                                                     aclService.getGuestsGroup());
     if (!StringUtils.isBlank(permissionUpdateModel.getEditPermission())) {
       portalConfig.setEditPermission(permissionUpdateModel.getEditPermission());
     }

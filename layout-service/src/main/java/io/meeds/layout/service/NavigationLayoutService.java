@@ -1081,12 +1081,20 @@ public class NavigationLayoutService {
     }
   }
 
+  /**
+   * Written to the page directly, as the site's permissions are: the previous
+   * ones are put back as they were, without the checks of a new save
+   */
   private void restorePagePermissions(PageKey pageKey, PageState previousPageState, String username) {
     try {
-      pageLayoutService.updatePagePermissions(pageKey,
-                                              new PermissionUpdateModel(previousPageState.getAccessPermissions(),
-                                                                        previousPageState.getEditPermission()),
-                                              username);
+      PageContext pageContext = layoutService.getPageContext(pageKey);
+      if (pageContext != null) {
+        PageState pageState = pageContext.getState();
+        pageState.setAccessPermissions(previousPageState.getAccessPermissions());
+        pageState.setEditPermission(previousPageState.getEditPermission());
+        layoutService.save(pageContext);
+        listenerService.broadcast(PageLayoutService.PAGE_PERMISSIONS_UPDATED_EVENT, username, pageKey.format());
+      }
     } catch (Exception e) {
       LOG.warn("Permissions of page {} could not be put back after a failed navigation write", pageKey, e);
     }

@@ -92,6 +92,7 @@ import io.meeds.layout.model.PageCreateModel;
 import io.meeds.layout.model.PermissionUpdateModel;
 import io.meeds.layout.model.NavigationUpdateModel;
 import io.meeds.layout.model.NodeLabel;
+import io.meeds.layout.util.LayoutPermissionValidator;
 
 @SpringBootTest(classes = { NavigationLayoutService.class })
 @ExtendWith(MockitoExtension.class)
@@ -1352,17 +1353,66 @@ public class NavigationLayoutServiceTest {
     assertEquals(List.of("*:/platform/administrators"), permissions.getValue().getAccessPermissions());
     assertEquals("*:/platform/users", permissions.getValue().getEditPermission());
 
+    // Each read gives the page as the storage holds it, the new permissions in it
+    PageContext written = new PageContext(PAGE_KEY,
+                                          new PageState("Site",
+                                                        null,
+                                                        false,
+                                                        false,
+                                                        false,
+                                                        null,
+                                                        null,
+                                                        List.of("*:/platform/administrators"),
+                                                        "*:/platform/users",
+                                                        "LINK",
+                                                        "https://meeds.io"));
+    when(layoutService.getPageContext(PAGE_KEY)).thenReturn(new PageContext(PAGE_KEY, previous), written);
     doThrow(new IllegalStateException("storage")).when(navigationService).updateNode(eq(2L), any());
     assertThrows(IllegalStateException.class, () -> navigationLayoutService.updateNodeAndPagePermissions(2L, update, TEST_USER));
     verify(pageLayoutService, times(2)).updatePageLink(PAGE_KEY, "https://meeds.io", TEST_USER);
     verify(pageLayoutService).updatePageLink(PAGE_KEY, "https://old.example", TEST_USER);
-    verify(pageLayoutService, times(3)).updatePagePermissions(eq(PAGE_KEY), permissions.capture(), eq(TEST_USER));
-    assertEquals(List.of("Everyone"), permissions.getValue().getAccessPermissions());
-    assertEquals("*:/platform/users", permissions.getValue().getEditPermission());
+    verify(pageLayoutService, times(2)).updatePagePermissions(eq(PAGE_KEY), any(), eq(TEST_USER));
+    verify(layoutService).save(written);
+    assertEquals(List.of("Everyone"), written.getState().getAccessPermissions());
+    assertEquals("*:/platform/users", written.getState().getEditPermission());
+    verify(listenerService).broadcast(PageLayoutService.PAGE_PERMISSIONS_UPDATED_EVENT, TEST_USER, PAGE_KEY.format());
     verify(layoutService, never()).remove(any(PageKey.class));
     InOrder labels = inOrder(descriptionService);
     labels.verify(descriptionService).setDescriptions(eq("2"), argThat(m -> m.containsKey(Locale.FRENCH)));
     labels.verify(descriptionService).setDescriptions("2", storedLabels);
+  }
+
+  @Test
+  public void updateNodeAndPagePermissionsPutsBackTheStoredPermissionsAsTheyWere() throws Exception {
+    NodeState stored = new NodeState.Builder().label("Site").pageRef(PAGE_KEY).visibility(Visibility.DISPLAYED).build();
+    storedNode(2L, stored);
+    PageState previous = new PageState("Site", null, false, false, false, null, List.of("*:/platform/users"), "Everyone");
+    PageContext written = new PageContext(PAGE_KEY,
+                                          new PageState("Site",
+                                                        null,
+                                                        false,
+                                                        false,
+                                                        false,
+                                                        null,
+                                                        List.of("*:/platform/administrators"),
+                                                        "*:/platform/users"));
+    when(layoutService.getPageContext(PAGE_KEY)).thenReturn(new PageContext(PAGE_KEY, previous), written);
+    // The put-back writes the page directly, not through a new save
+    lenient().doThrow(new IllegalArgumentException(LayoutPermissionValidator.INVALID_EDIT_PERMISSION))
+             .when(pageLayoutService)
+             .updatePagePermissions(eq(PAGE_KEY),
+                                    argThat(m -> m != null && "Everyone".equals(m.getEditPermission())),
+                                    eq(TEST_USER));
+    doThrow(new IllegalStateException("storage")).when(navigationService).updateNode(eq(2L), any());
+
+    NavigationItemUpdate update = new NavigationItemUpdate();
+    update.setAccessPermissions(List.of("*:/platform/administrators"));
+    update.setEditPermission("*:/platform/users");
+    assertThrows(IllegalStateException.class, () -> navigationLayoutService.updateNodeAndPagePermissions(2L, update, TEST_USER));
+
+    verify(layoutService).save(written);
+    assertEquals(List.of("*:/platform/users"), written.getState().getAccessPermissions());
+    assertEquals("Everyone", written.getState().getEditPermission());
   }
 
   @Test
