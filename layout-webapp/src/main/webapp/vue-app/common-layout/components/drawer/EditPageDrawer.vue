@@ -67,6 +67,26 @@
             </div>
           </template>
         </layout-editor-background-input>
+        <template v-if="$root.isSiteLayout && parentContainer">
+          <div class="text-header mt-4 mb-2">
+            {{ $t('layout.site.mobileOrder') }}
+          </div>
+          <v-radio-group
+            id="siteMobileOrder"
+            :value="parentContainer.mobileOrder || 'NATURAL'"
+            :aria-label="$t('layout.site.mobileOrder')"
+            :hint="$t('layout.site.mobileOrder.hint')"
+            class="ms-0 mt-0"
+            persistent-hint
+            row
+            @change="$set(parentContainer, 'mobileOrder', $event === 'NATURAL' ? null : $event)">
+            <v-radio
+              v-for="order in ['NATURAL', 'REVERSED']"
+              :key="order"
+              :value="order"
+              :label="$t(`layout.section.mobileOrder.${order}`)" />
+          </v-radio-group>
+        </template>
 
         <div class="d-flex align-center mt-4">
           <div class="text-title me-auto mb-2">

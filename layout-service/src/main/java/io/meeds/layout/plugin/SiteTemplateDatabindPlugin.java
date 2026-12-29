@@ -96,6 +96,7 @@ import io.meeds.layout.plugin.translation.SiteTemplateTranslationPlugin;
 import io.meeds.layout.service.NavigationLayoutService;
 import io.meeds.layout.service.PageLayoutService;
 import io.meeds.layout.service.PortletInstanceService;
+import io.meeds.layout.service.SiteLayoutService;
 import io.meeds.layout.service.SiteTemplateService;
 import io.meeds.layout.util.JsonUtils;
 import io.meeds.social.databind.model.DatabindReport;
@@ -432,6 +433,11 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
     portalConfig.setType(siteTemplateDatabind.getSiteDefinition().getType());
     PortalConfig existSite = layoutService.getPortalConfig(portalConfig.getType(), portalConfig.getName());
     if (existSite == null) {
+      // Pages read the default mobile order from the site property, which goes with the layout
+      String mobileOrder = SiteLayoutService.getMobileOrder(portalConfig.getPortalLayout());
+      if (mobileOrder != null) {
+        portalConfig.setProperty(SiteLayoutService.MOBILE_ORDER_PROPERTY, mobileOrder);
+      }
       layoutService.create(portalConfig);
       portalConfig = layoutService.getPortalConfig(portalConfig.getType(), portalConfig.getName());
     } else {
