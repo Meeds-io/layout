@@ -78,6 +78,7 @@
               @input="descriptionChanged = true">
               <template #append>
                 <v-btn
+                  id="siteNavigationNodeDescriptionTranslate"
                   class="mt-n2 pt-2px"
                   :aria-label="$t('siteNavigation.label.description.translate')"
                   icon
@@ -258,6 +259,8 @@
       v-model="descriptionsPerLanguage"
       :default-language="defaultLanguage"
       :supported-languages="supportedLanguages"
+      :rules="[descriptionRules.length]"
+      drawer-title="siteNavigation.label.description.translate"
       @input="updateDescriptions" />
   </div>
 </template>
