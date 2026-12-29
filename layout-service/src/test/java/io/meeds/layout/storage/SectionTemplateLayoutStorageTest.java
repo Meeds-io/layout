@@ -19,6 +19,10 @@
 package io.meeds.layout.storage;
 
 import static io.meeds.layout.storage.SectionTemplateLayoutStorage.GLOBAL_SITE_KEY;
+import static io.meeds.layout.util.ContainerTemplateFixtures.CONTAINER;
+import static io.meeds.layout.util.ContainerTemplateFixtures.PAGE_LAYOUT;
+import static io.meeds.layout.util.ContainerTemplateFixtures.templates;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -27,9 +31,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +47,7 @@ import org.exoplatform.portal.config.model.ModelObject;
 import org.exoplatform.portal.config.model.Page;
 import org.exoplatform.portal.mop.navigation.NodeContext;
 import org.exoplatform.portal.mop.navigation.NodeState;
+import org.exoplatform.portal.mop.page.PageContext;
 import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.portal.mop.service.NavigationService;
@@ -151,6 +158,27 @@ public class SectionTemplateLayoutStorageTest {
     sectionTemplateLayoutStorage.generateSectionTemplateContent(sectionTemplate, section, username);
     verify(containerLayoutService).exportPortletPreferences(section);
     verify(pageLayoutService).impersonatePage(any());
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  @SneakyThrows
+  public void sectionTemplatePageIsSavedWithAcceptedTemplates() {
+    NodeContext<NodeContext<Object>> parentNode = (NodeContext<NodeContext<Object>>) mock(NodeContext.class); // NOSONAR
+    when(parentNode.getId()).thenReturn("85");
+    when(navigationService.loadNode(GLOBAL_SITE_KEY)).thenReturn(parentNode);
+    when(sectionTemplate.getContent()).thenReturn("""
+        {"template":"FlexContainer","children":[
+          {"template":"war:/groovy/other/Other.gtmpl","children":[
+            {"template":"CellContainer","children":[]}]}]}
+        """);
+
+    sectionTemplateLayoutStorage.generateSectionTemplateNodeId(sectionTemplate, username);
+
+    ArgumentCaptor<Page> savedPage = ArgumentCaptor.forClass(Page.class);
+    verify(layoutService).save(any(PageContext.class), savedPage.capture());
+    assertEquals(List.of(PAGE_LAYOUT, "FlexContainer", CONTAINER, "CellContainer"),
+                 templates(savedPage.getValue().getChildren()));
   }
 
   private Container mockSectionPage(PageKey pageKey) {

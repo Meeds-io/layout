@@ -287,7 +287,7 @@ public class SpaceNavigationDatabindPlugin implements DatabindPlugin {
 
         if (page.getPageKey() != null) {
           layoutService.save(new PageContext(new PageKey(siteKey, page.getName()), Utils.toPageState(page)));
-          pageLayoutService.updatePageLayout(page.getPageKey().format(), page, true, username);
+          pageLayoutService.importPageLayout(page.getPageKey().format(), page, username);
         }
       }
     }
