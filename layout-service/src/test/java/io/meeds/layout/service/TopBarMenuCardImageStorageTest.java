@@ -59,6 +59,7 @@ import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.attachment.AttachmentPlugin;
 import org.exoplatform.social.attachment.AttachmentService;
 import org.exoplatform.social.attachment.model.FileAttachmentResourceList;
+import org.exoplatform.social.attachment.model.ObjectAttachmentDetail;
 import org.exoplatform.social.attachment.model.FileAttachmentObject;
 import org.exoplatform.social.core.mock.MockUploadService;
 import org.exoplatform.upload.UploadResource;
@@ -203,24 +204,30 @@ public class TopBarMenuCardImageStorageTest extends AbstractSpringTest { // NOSO
   }
 
   @Test
-  public void aCardHoldingTwoImagesIsCopiedAndPublishedWithOne() throws Exception {
+  public void aCardHoldingTwoImagesIsCopiedAndPublishedWithTheNewestOne() throws Exception {
     PortalConfig draft = createSite();
     cardImageService.saveImages(site.getId(), "menu", Map.of("solutions", upload(true)), USER, () -> null);
-    addImage(site, "solutions");
+    String newest = addImage(site, "solutions");
     assertEquals(2, files(site, "solutions").size());
 
     cardImageService.copySiteImages(site.getId(), draft.getId());
     restartTransaction();
-    assertEquals(1, files(draft, "solutions").size());
+    assertEquals(List.of(newest), names(draft, "solutions"));
 
-    addImage(draft, "solutions");
+    newest = addImage(draft, "solutions");
     cardImageService.publishImages(draft.getId(), site.getId(), Set.of("menu"));
     restartTransaction();
-    assertEquals(1, files(site, "solutions").size());
+    assertEquals(List.of(newest), names(site, "solutions"));
   }
 
-  /** Leaves a card with one image more, as a replaced image that could not be deleted does */
-  private void addImage(PortalConfig portalConfig, String pageName) throws Exception {
+  /**
+   * Leaves a card with one image more, as a replaced image that could not be
+   * deleted does
+   *
+   * @return the name of the added image, which its copies keep
+   */
+  private String addImage(PortalConfig portalConfig, String pageName) throws Exception {
+    List<String> before = names(portalConfig, pageName);
     FileAttachmentResourceList list = new FileAttachmentResourceList();
     list.setObjectType(TopBarMenuCardImageService.OBJECT_TYPE);
     list.setObjectId(TopBarMenuCardImageService.objectId(portalConfig.getId(), "menu", pageName));
@@ -231,6 +238,19 @@ public class TopBarMenuCardImageStorageTest extends AbstractSpringTest { // NOSO
     list.setUserIdentityId(1l);
     attachmentService.saveAttachments(list, new Identity(USER));
     restartTransaction();
+    List<String> added = new ArrayList<>(names(portalConfig, pageName));
+    added.removeAll(before);
+    assertEquals(1, added.size());
+    return added.get(0);
+  }
+
+  private List<String> names(PortalConfig portalConfig, String pageName) {
+    return attachmentService.getAttachments(TopBarMenuCardImageService.OBJECT_TYPE,
+                                            TopBarMenuCardImageService.objectId(portalConfig.getId(), "menu", pageName))
+                            .getAttachments()
+                            .stream()
+                            .map(ObjectAttachmentDetail::getName)
+                            .toList();
   }
 
   private void save(Map<String, String> images) throws Exception {

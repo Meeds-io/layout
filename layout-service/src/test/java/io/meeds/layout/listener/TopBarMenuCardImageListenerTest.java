@@ -19,9 +19,10 @@
 package io.meeds.layout.listener;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -83,10 +84,14 @@ class TopBarMenuCardImageListenerTest {
   @InjectMocks
   private TopBarMenuCardImageListener listener;
 
+  private PortalConfig                live;
+
+  private PortalConfig                draft;
+
   @BeforeEach
   void setUp() {
-    PortalConfig live = site(5l);
-    PortalConfig draft = site(8l);
+    live = site(5l);
+    draft = site(8l);
     Container banner = new Container();
     banner.setChildren(new ArrayList<>(List.of(window("1", "social/TopBarMenu", "menu"), window("2", "social/TopBarLogo", "other"), window("3", "social/TopBarMenu", "a:b"))));
     SiteLayout layout = new SiteLayout();
@@ -108,15 +113,22 @@ class TopBarMenuCardImageListenerTest {
 
   @Test
   void putsOnlineTheImagesOfThePublishersDraftForTheMenusWithAUsableName() {
-    when(aclService.canEditSite(any(PortalConfig.class), eq(USER))).thenReturn(true);
+    when(aclService.canEditSite(same(draft), eq(USER))).thenReturn(true);
     fire(SiteLayoutService.SITE_PUBLISHED_EVENT, USER, LIVE_KEY);
     verify(cardImageService).publishImages(8l, 5l, Set.of("menu"));
   }
 
   @Test
-  void leavesTheImagesOnlineWhenThePublisherHasNoDraftOrMayNotEditIt() {
-    fire(SiteLayoutService.SITE_PUBLISHED_EVENT, USER, LIVE_KEY);
+  void leavesTheImagesOnlineWhenThePublisherHasNoDraft() {
     when(layoutService.getPortalConfig(DRAFT_KEY)).thenReturn(null);
+    lenient().when(aclService.canEditSite(nullable(PortalConfig.class), eq(USER))).thenReturn(true);
+    fire(SiteLayoutService.SITE_PUBLISHED_EVENT, USER, LIVE_KEY);
+    verifyNoInteractions(cardImageService);
+  }
+
+  @Test
+  void leavesTheImagesOnlineWhenThePublisherMayNotEditTheDraft() {
+    lenient().when(aclService.canEditSite(same(live), eq(USER))).thenReturn(true);
     fire(SiteLayoutService.SITE_PUBLISHED_EVENT, USER, LIVE_KEY);
     verifyNoInteractions(cardImageService);
   }
