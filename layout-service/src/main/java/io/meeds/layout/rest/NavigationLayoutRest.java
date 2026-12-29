@@ -182,6 +182,7 @@ public class NavigationLayoutRest {
   @Secured("users")
   @Operation(summary = "Move a navigation node", method = "PATCH", description = "This moves the given navigation node")
   @ApiResponses(value = { @ApiResponse(responseCode = "200", description = "Request fulfilled"),
+                          @ApiResponse(responseCode = "400", description = "Move not accepted"),
                           @ApiResponse(responseCode = "403", description = "User not authorized to move the navigation node"),
                           @ApiResponse(responseCode = "404", description = "Node not found") })
   public void moveNode(
@@ -197,6 +198,8 @@ public class NavigationLayoutRest {
                        Long previousNodeId) {
     try {
       navigationLayoutService.moveNode(nodeId, destinationParentId, previousNodeId, request.getRemoteUser());
+    } catch (IllegalArgumentException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
     } catch (ObjectNotFoundException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
     } catch (IllegalAccessException e) {
