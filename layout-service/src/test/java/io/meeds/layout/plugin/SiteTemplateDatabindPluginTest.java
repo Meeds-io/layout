@@ -59,11 +59,13 @@ import org.exoplatform.portal.mop.SiteKey;
 import org.exoplatform.portal.mop.SiteType;
 import org.exoplatform.portal.mop.navigation.NodeContext;
 import org.exoplatform.portal.mop.page.PageContext;
+import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.portal.mop.service.DescriptionService;
 import org.exoplatform.portal.mop.service.LayoutService;
 import org.exoplatform.portal.mop.service.NavigationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -305,6 +307,16 @@ class SiteTemplateDatabindPluginTest {
     ArchiveLayoutFixtures.assertNoStoredElement(publishedPage.getValue());
     ArchiveLayoutFixtures.assertAcceptedByPublication(publishedPage.getValue());
     verify(pageExtensionDataService).importData(publishedPage.getValue().getPageKey(), Map.of("files", "data"), "admin");
+    // Then on the page of the template made from that site, with the name of the
+    // user who imports, once the add-ons have copied what anyone may copy
+    ArgumentCaptor<SiteTemplate> createdTemplate = ArgumentCaptor.forClass(SiteTemplate.class);
+    InOrder inOrder = inOrder(siteTemplateService, pageExtensionDataService);
+    inOrder.verify(siteTemplateService)
+           .createSiteTemplate(createdTemplate.capture(), any(SiteKey.class), anyString(), anyBoolean());
+    inOrder.verify(pageExtensionDataService)
+           .importData(new PageKey(SiteKey.portalTemplate(createdTemplate.getValue().getLayout()), "home"),
+                       Map.of("files", "data"),
+                       "admin");
     verify(layoutService, never()).load(any(ApplicationState.class));
   }
 

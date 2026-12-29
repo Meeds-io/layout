@@ -44,7 +44,8 @@ public interface PageExtensionDataPlugin {
    * page holds. The plugin checks what the user may write.
    *
    * @param pageKey  the page made from the template or the archive
-   * @param data     what {@link #exportData(PageKey)} returned
+   * @param data     what {@link #exportData(PageKey)} returned, null when there
+   *                 was none: the page is left without data
    * @param username the user who makes the page
    */
   void importData(PageKey pageKey, String data, String username);

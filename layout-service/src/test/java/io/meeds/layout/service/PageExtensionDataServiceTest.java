@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -89,7 +89,11 @@ class PageExtensionDataServiceTest {
     service.importData(PAGE_KEY, null, USER);
     service.importData(PAGE_KEY, Map.of("files", "data", "unknown", "x"), USER);
     verify(filesPlugin).importData(PAGE_KEY, "data", USER);
-    verify(otherPlugin, never()).importData(any(), any(), any());
+    // Without data, a plugin leaves the page without any
+    verify(filesPlugin).importData(PAGE_KEY, null, USER);
+    verify(otherPlugin, times(2)).importData(PAGE_KEY, null, USER);
+    service.importData(PAGE_KEY, Map.of("files", " "), USER);
+    verify(filesPlugin, times(2)).importData(PAGE_KEY, null, USER);
   }
 
   @Test

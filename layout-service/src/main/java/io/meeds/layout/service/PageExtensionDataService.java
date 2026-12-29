@@ -38,7 +38,7 @@ import io.meeds.layout.util.JsonUtils;
 /**
  * Carries the data add-ons hold about a page, through their
  * {@link PageExtensionDataPlugin}, in the content of a page template and in the
- * archive of a site template
+ * archives of site and space templates
  */
 @Service
 public class PageExtensionDataService implements ApplicationContextAware {
@@ -72,26 +72,20 @@ public class PageExtensionDataService implements ApplicationContextAware {
   }
 
   /**
-   * Writes the exported data on a page made from it. The page is stored
-   * already: the failure of a plugin is logged and leaves the page without that
-   * plugin's data.
+   * Writes the exported data on a page made from it, in place of what the page
+   * holds: a plugin without data in it is called with null. The page is stored
+   * already: the failure of a plugin is logged and doesn't stop the others.
    *
    * @param pageKey  the page made
    * @param data     the data by plugin name, null when there is none
    * @param username the user who makes the page
    */
   public void importData(PageKey pageKey, Map<String, String> data, String username) {
-    if (MapUtils.isEmpty(data)) {
-      return;
-    }
     getPlugins().forEach(plugin -> {
-      String pluginData = data.get(plugin.getName());
-      if (StringUtils.isNotBlank(pluginData)) {
-        try {
-          plugin.importData(pageKey, pluginData, username);
-        } catch (Exception e) {
-          LOG.warn("Data '{}' could not be written on page {}", plugin.getName(), pageKey.format(), e);
-        }
+      try {
+        plugin.importData(pageKey, StringUtils.trimToNull(MapUtils.getString(data, plugin.getName())), username);
+      } catch (Exception e) {
+        LOG.warn("Data '{}' could not be written on page {}", plugin.getName(), pageKey.format(), e);
       }
     });
   }
