@@ -299,6 +299,7 @@ public class SiteLayoutRest {
   @Operation(summary = "Update a page access and edit permission", method = "PATCH", description = "This updates the given page access and edit permission")
   @ApiResponses(value = {
     @ApiResponse(responseCode = "200", description = "Request fulfilled"),
+    @ApiResponse(responseCode = "400", description = "Invalid request input"),
     @ApiResponse(responseCode = "403", description = "Forbidden"),
     @ApiResponse(responseCode = "404", description = "Not found"),
   })
@@ -309,6 +310,8 @@ public class SiteLayoutRest {
     try {
       siteLayoutService.updateSitePermissions(permissionUpdateModel,
                                               request.getRemoteUser());
+    } catch (IllegalArgumentException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
     } catch (ObjectNotFoundException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
     } catch (IllegalAccessException e) {
@@ -321,6 +324,7 @@ public class SiteLayoutRest {
   @Operation(summary = "create a site", method = "POST", description = "This create a new site")
   @ApiResponses(value = {
     @ApiResponse(responseCode = "200", description = "Request fulfilled"),
+    @ApiResponse(responseCode = "400", description = "Invalid request input"),
     @ApiResponse(responseCode = "403", description = "Forbidden"),
     @ApiResponse(responseCode = "409", description = "Conflict"),
   })
@@ -338,6 +342,8 @@ public class SiteLayoutRest {
                                                              portalConfigService);
       return ResponseEntity.ok()
                            .body(siteEntity);
+    } catch (IllegalArgumentException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
     } catch (ObjectAlreadyExistsException | SiteLayoutUnresolvedException e) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
     } catch (IllegalAccessException e) {

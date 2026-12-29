@@ -59,6 +59,7 @@ import io.meeds.layout.model.PortletInstanceContext;
 import io.meeds.layout.model.PortletInstancePreference;
 import io.meeds.layout.util.EntityMapper;
 import io.meeds.layout.util.JsonUtils;
+import io.meeds.layout.util.LayoutPermissionValidator;
 import io.meeds.layout.util.LayoutStorageValidator;
 import io.meeds.layout.util.LayoutStyleValidator;
 import io.meeds.layout.util.PortletUtils;
@@ -273,6 +274,7 @@ public class PageLayoutService {
     } else if (!aclService.canEditNavigation(siteKey, username)) {
       throw new IllegalAccessException();
     }
+    LayoutPermissionValidator.validateEditPermission(pageModel.getEditPermission(), null, aclService.getGuestsGroup());
 
     String pageName = pageModel.getPageName() == null ? UUID.randomUUID().toString() :
                                                       pageModel.getPageName() + "_" + UUID.randomUUID();
@@ -536,6 +538,9 @@ public class PageLayoutService {
       throw new IllegalAccessException();
     }
     PageState pageState = pageContext.getState();
+    LayoutPermissionValidator.validateEditPermission(permissionUpdateModel.getEditPermission(),
+                                                     pageState.getEditPermission(),
+                                                     aclService.getGuestsGroup());
     pageState.setAccessPermissions(permissionUpdateModel.getAccessPermissions());
     pageState.setEditPermission(permissionUpdateModel.getEditPermission());
     layoutService.save(pageContext);

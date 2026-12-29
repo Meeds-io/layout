@@ -175,6 +175,7 @@ export default {
     isAdministrationPermissions() {
       if (this.isAdministrationPermissions) {
         this.specificGroupEntry = null;
+        this.$emit('input', this.permission);
       }
     },
   },
