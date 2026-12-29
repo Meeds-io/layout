@@ -566,13 +566,26 @@ public class SiteLayoutRestTest {
     java.util.Map<String, String> expected = new java.util.HashMap<>();
     expected.put("mobile", "MENU_BUTTON");
     expected.put("onScroll", null);
-    verify(siteApplicationPreferencesService).updatePreferences(SITE_KEY, 5l, expected, SIMPLE_USER);
+    verify(siteApplicationPreferencesService).updatePreferences(SITE_KEY, 5l, expected, java.util.Map.of(), SIMPLE_USER);
+  }
+
+  @Test
+  void updateSiteApplicationPreferencesWithImages() throws Exception {
+    mockMvc.perform(patch(PREFERENCES_REST_PATH).content("{\"preferences\":[],\"images\":{\"solutions\":\"upload1\",\"offers\":\"\"}}")
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .with(testSimpleUser()))
+           .andExpect(status().isOk());
+    verify(siteApplicationPreferencesService).updatePreferences(SITE_KEY,
+                                                                5l,
+                                                                java.util.Map.of(),
+                                                                java.util.Map.of("solutions", "upload1", "offers", ""),
+                                                                SIMPLE_USER);
   }
 
   @Test
   void updateSiteApplicationPreferencesWhenRefused() throws Exception {
     doThrow(new IllegalArgumentException("layout.topBarMenu.invalidValue")).when(siteApplicationPreferencesService)
-                                                                          .updatePreferences(any(), anyLong(), any(), any());
+                                                                          .updatePreferences(any(), anyLong(), any(), any(), any());
     mockMvc.perform(patch(PREFERENCES_REST_PATH).content(PREFERENCES_BODY)
                                                 .contentType(MediaType.APPLICATION_JSON)
                                                 .with(testSimpleUser()))
@@ -582,7 +595,7 @@ public class SiteLayoutRestTest {
   @Test
   void updateSiteApplicationPreferencesWhenTheWindowIsBusy() throws Exception {
     doThrow(new IllegalStateException("layout busy, retry")).when(siteApplicationPreferencesService)
-                                                            .updatePreferences(any(), anyLong(), any(), any());
+                                                            .updatePreferences(any(), anyLong(), any(), any(), any());
     mockMvc.perform(patch(PREFERENCES_REST_PATH).content(PREFERENCES_BODY)
                                                 .contentType(MediaType.APPLICATION_JSON)
                                                 .with(testSimpleUser()))
@@ -591,7 +604,7 @@ public class SiteLayoutRestTest {
 
   @Test
   void updateSiteApplicationPreferencesWhenIllegalAccess() throws Exception {
-    doThrow(IllegalAccessException.class).when(siteApplicationPreferencesService).updatePreferences(any(), anyLong(), any(), any());
+    doThrow(IllegalAccessException.class).when(siteApplicationPreferencesService).updatePreferences(any(), anyLong(), any(), any(), any());
     mockMvc.perform(patch(PREFERENCES_REST_PATH).content(PREFERENCES_BODY)
                                                 .contentType(MediaType.APPLICATION_JSON)
                                                 .with(testSimpleUser()))
@@ -600,7 +613,7 @@ public class SiteLayoutRestTest {
 
   @Test
   void updateSiteApplicationPreferencesWhenNotFound() throws Exception {
-    doThrow(ObjectNotFoundException.class).when(siteApplicationPreferencesService).updatePreferences(any(), anyLong(), any(), any());
+    doThrow(ObjectNotFoundException.class).when(siteApplicationPreferencesService).updatePreferences(any(), anyLong(), any(), any(), any());
     mockMvc.perform(patch(PREFERENCES_REST_PATH).content(PREFERENCES_BODY)
                                                 .contentType(MediaType.APPLICATION_JSON)
                                                 .with(testSimpleUser()))

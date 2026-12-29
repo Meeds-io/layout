@@ -21,10 +21,10 @@ package io.meeds.layout.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -77,7 +77,10 @@ public class SiteApplicationPreferencesServiceTest {
   private LayoutAclService      aclService;
 
   @MockitoBean
-  private SiteLayoutService     siteLayoutService;
+  private TopBarMenuPreferencesWriter topBarMenuPreferencesWriter;
+
+  @MockitoBean
+  private TopBarMenuCardImageService topBarMenuCardImageService;
 
   @MockitoBean
   private ApplicationSettingsService applicationSettingsService;
@@ -117,12 +120,12 @@ public class SiteApplicationPreferencesServiceTest {
     Map<String, String> preferences = new HashMap<>();
     preferences.put("mobile", "MENU_BUTTON");
     preferences.put("onScroll", null);
-    service.updatePreferences(SITE_KEY, APPLICATION_ID, preferences, USER);
+    service.updatePreferences(SITE_KEY, APPLICATION_ID, preferences, Map.of(), USER);
 
     @SuppressWarnings("unchecked")
     ArgumentCaptor<List<PortletInstancePreference>> values = ArgumentCaptor.forClass(List.class);
     verify(applicationSettingsService).runLocked(eq(String.valueOf(SITE_KEY)), eq(APPLICATION_ID), any());
-    verify(siteLayoutService).updateSiteApplicationPreferences(eq(SITE_KEY), eq(APPLICATION_ID), values.capture(), eq(USER), eq(true));
+    verify(topBarMenuPreferencesWriter).write(eq(portalConfig), any(), values.capture(), eq(Map.of()), eq(USER));
     Map<String, String> written = new HashMap<>();
     values.getValue().forEach(value -> written.put(value.getName(), value.getValue()));
     assertEquals(preferences, written);
@@ -133,7 +136,7 @@ public class SiteApplicationPreferencesServiceTest {
   public void refusesAMissingSite() {
     when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(null);
     assertThrows(ObjectNotFoundException.class,
-                 () -> service.updatePreferences(SITE_KEY, APPLICATION_ID, Map.of("mobile", "MENU_BUTTON"), USER));
+                 () -> service.updatePreferences(SITE_KEY, APPLICATION_ID, Map.of("mobile", "MENU_BUTTON"), Map.of(), USER));
     verifyNoWrite();
   }
 
@@ -142,7 +145,7 @@ public class SiteApplicationPreferencesServiceTest {
   public void refusesAUserWhoMayNotEditTheSiteBeforeCheckingTheValues() {
     when(aclService.canEditSite(portalConfig, USER)).thenReturn(false);
     assertThrows(IllegalAccessException.class,
-                 () -> service.updatePreferences(SITE_KEY, APPLICATION_ID, Map.of("mobile", "DRAWER"), USER));
+                 () -> service.updatePreferences(SITE_KEY, APPLICATION_ID, Map.of("mobile", "DRAWER"), Map.of(), USER));
     verifyNoWrite();
   }
 
@@ -150,7 +153,7 @@ public class SiteApplicationPreferencesServiceTest {
   @SneakyThrows
   public void refusesAWindowTheSiteLayoutDoesNotHold() {
     assertThrows(ObjectNotFoundException.class,
-                 () -> service.updatePreferences(SITE_KEY, 6l, Map.of("mobile", "MENU_BUTTON"), USER));
+                 () -> service.updatePreferences(SITE_KEY, 6l, Map.of("mobile", "MENU_BUTTON"), Map.of(), USER));
     verifyNoWrite();
   }
 
@@ -161,6 +164,7 @@ public class SiteApplicationPreferencesServiceTest {
                                                     () -> service.updatePreferences(SITE_KEY,
                                                                                     4l,
                                                                                     Map.of("hAlign", "LEFT"),
+                                                                                    Map.of(),
                                                                                     USER));
     assertEquals(SiteApplicationPreferencesService.NOT_CONFIGURABLE, refusal.getMessage());
     verifyNoWrite();
@@ -174,14 +178,26 @@ public class SiteApplicationPreferencesServiceTest {
                                                                                     APPLICATION_ID,
                                                                                     Map.of("mobile", "MENU_BUTTON",
                                                                                            "selectedItemColor", "red"),
+                                                                                    Map.of(),
                                                                                     USER));
     assertEquals(TopBarMenuPreferencesValidator.INVALID_VALUE, refusal.getMessage());
     verifyNoWrite();
   }
 
+  @Test
+  @SneakyThrows
+  public void refusesAnImageTheUserMayNotSaveBeforeAnyWrite() {
+    Map<String, String> images = Map.of("solutions", "someone-else");
+    doThrow(new IllegalArgumentException(TopBarMenuCardImageService.IMAGE_REFUSED)).when(topBarMenuCardImageService)
+                                                                                  .checkUploads(images, USER);
+    assertThrows(IllegalArgumentException.class,
+                 () -> service.updatePreferences(SITE_KEY, APPLICATION_ID, Map.of(), images, USER));
+    verifyNoWrite();
+  }
+
   @SneakyThrows
   private void verifyNoWrite() {
-    verify(siteLayoutService, never()).updateSiteApplicationPreferences(any(), anyLong(), any(), any(), anyBoolean());
+    verify(topBarMenuPreferencesWriter, never()).write(any(), any(), any(), any(), any());
   }
 
   private Application window(String contentId, String storageId) {

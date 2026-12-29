@@ -116,6 +116,9 @@ public class SiteLayoutService {
   private static final Log        LOG                    = ExoLogger.getLogger(SiteLayoutService.class);
 
   @Autowired
+  private TopBarMenuCardImageService topBarMenuCardImageService;
+
+  @Autowired
   private LayoutService           layoutService;
 
   @Autowired
@@ -257,6 +260,14 @@ public class SiteLayoutService {
       layoutService.remove(existingDraftSite);
     }
     layoutService.create(draftSite);
+    PortalConfig createdDraftSite = layoutService.getPortalConfig(draftSiteKey);
+    try {
+      topBarMenuCardImageService.copySiteImages(site.getId(), createdDraftSite.getId());
+    } catch (RuntimeException e) {
+      // published, a draft with an image missing would remove it from the site
+      layoutService.remove(createdDraftSite);
+      throw e;
+    }
     return draftSiteKey;
   }
 

@@ -149,6 +149,9 @@ public class SiteLayoutServiceTest {
   @MockitoBean
   private PortletService          portletService;
 
+  @MockitoBean
+  private TopBarMenuCardImageService topBarMenuCardImageService;
+
   @Autowired
   private SiteLayoutService       siteLayoutService;
 
@@ -198,6 +201,8 @@ public class SiteLayoutServiceTest {
     when(aclService.canEditSite(argThat((PortalConfig draftSite) -> DRAFT_SITE_NAME.equals(draftSite.getName())),
                                 eq(TEST_USER))).thenReturn(true);
 
+    when(layoutService.getPortalConfig(DRAFT_SITE_KEY)).thenReturn(null, new PortalConfig(PortalConfig.DRAFT, DRAFT_SITE_NAME));
+
     SiteKey draftSiteKey = siteLayoutService.createDraftSite(SITE_KEY, TEST_USER);
 
     assertEquals(new SiteKey(PortalConfig.DRAFT, "portal_test_draft_" + TEST_USER), draftSiteKey);
@@ -221,6 +226,21 @@ public class SiteLayoutServiceTest {
     verify(layoutService).remove(existingDraftSite);
     verify(layoutService).create(argThat((PortalConfig draftSite) -> DRAFT_SITE_NAME.equals(draftSite.getName())
                                                                    && PortalConfig.DRAFT.equals(draftSite.getType())));
+  }
+
+  @Test
+  @SneakyThrows
+  public void createDraftSiteLeavesNoDraftWhenACardImageIsNotCopied() {
+    mockDraftSiteCreation();
+    when(aclService.canEditSite(argThat((PortalConfig draftSite) -> DRAFT_SITE_NAME.equals(draftSite.getName())),
+                                eq(TEST_USER))).thenReturn(true);
+    PortalConfig createdDraftSite = new PortalConfig(PortalConfig.DRAFT, DRAFT_SITE_NAME);
+    when(layoutService.getPortalConfig(DRAFT_SITE_KEY)).thenReturn(null, createdDraftSite);
+    doThrow(new IllegalStateException(TopBarMenuCardImageService.IMAGE_NOT_SAVED)).when(topBarMenuCardImageService)
+                                                                                 .copySiteImages(anyLong(), anyLong());
+
+    assertThrows(IllegalStateException.class, () -> siteLayoutService.createDraftSite(SITE_KEY, TEST_USER));
+    verify(layoutService).remove(createdDraftSite);
   }
 
   /**
@@ -1393,6 +1413,7 @@ public class SiteLayoutServiceTest {
     when(aclService.canEditSite(argThat((PortalConfig draftSite) -> DRAFT_SITE_NAME.equals(draftSite.getName())),
                                 eq(TEST_USER))).thenReturn(true);
 
+    when(layoutService.getPortalConfig(DRAFT_SITE_KEY)).thenReturn(null, new PortalConfig(PortalConfig.DRAFT, DRAFT_SITE_NAME));
     siteLayoutService.createDraftSite(SITE_KEY, TEST_USER);
 
     verify(layoutService).create(argThat((PortalConfig draftSite) -> PortalConfig.DRAFT.equals(draftSite.getType())
