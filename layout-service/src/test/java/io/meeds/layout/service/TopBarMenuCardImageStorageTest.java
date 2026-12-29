@@ -58,6 +58,8 @@ import org.exoplatform.portal.pom.spi.portlet.Portlet;
 import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.attachment.AttachmentPlugin;
 import org.exoplatform.social.attachment.AttachmentService;
+import org.exoplatform.social.attachment.model.FileAttachmentResourceList;
+import org.exoplatform.social.attachment.model.FileAttachmentObject;
 import org.exoplatform.social.core.mock.MockUploadService;
 import org.exoplatform.upload.UploadResource;
 import org.exoplatform.upload.UploadService;
@@ -198,6 +200,37 @@ public class TopBarMenuCardImageStorageTest extends AbstractSpringTest { // NOSO
     restartTransaction();
     assertEquals(List.of(), files(draft, "offers"));
     assertEquals(1, files(site, "offers").size());
+  }
+
+  @Test
+  public void aCardHoldingTwoImagesIsCopiedAndPublishedWithOne() throws Exception {
+    PortalConfig draft = createSite();
+    cardImageService.saveImages(site.getId(), "menu", Map.of("solutions", upload(true)), USER, () -> null);
+    addImage(site, "solutions");
+    assertEquals(2, files(site, "solutions").size());
+
+    cardImageService.copySiteImages(site.getId(), draft.getId());
+    restartTransaction();
+    assertEquals(1, files(draft, "solutions").size());
+
+    addImage(draft, "solutions");
+    cardImageService.publishImages(draft.getId(), site.getId(), Set.of("menu"));
+    restartTransaction();
+    assertEquals(1, files(site, "solutions").size());
+  }
+
+  /** Leaves a card with one image more, as a replaced image that could not be deleted does */
+  private void addImage(PortalConfig portalConfig, String pageName) throws Exception {
+    FileAttachmentResourceList list = new FileAttachmentResourceList();
+    list.setObjectType(TopBarMenuCardImageService.OBJECT_TYPE);
+    list.setObjectId(TopBarMenuCardImageService.objectId(portalConfig.getId(), "menu", pageName));
+    list.setUploadedFiles(new ArrayList<>(List.of(new FileAttachmentObject(null, upload(true), null, null, null, null))));
+    list.setAttachedFiles(files(portalConfig, pageName).stream()
+                                                       .map(file -> new FileAttachmentObject(file, null, null, null, null, null))
+                                                       .toList());
+    list.setUserIdentityId(1l);
+    attachmentService.saveAttachments(list, new Identity(USER));
+    restartTransaction();
   }
 
   private void save(Map<String, String> images) throws Exception {

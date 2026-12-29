@@ -41,6 +41,7 @@ import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
 
 import io.meeds.layout.constant.TopBarMenuPreferences;
+import io.meeds.layout.service.LayoutAclService;
 import io.meeds.layout.service.LayoutDraftService;
 import io.meeds.layout.service.SiteLayoutService;
 import io.meeds.layout.service.TopBarMenuCardImageService;
@@ -65,7 +66,7 @@ public class TopBarMenuCardImageListener implements ListenerBase<Object, Object>
   private LayoutService              layoutService;
 
   @Autowired
-  private LayoutDraftService         layoutDraftService;
+  private LayoutAclService           aclService;
 
   @Autowired
   private TopBarMenuCardImageService cardImageService;
@@ -96,14 +97,18 @@ public class TopBarMenuCardImageListener implements ListenerBase<Object, Object>
 
   private void publish(String username, SiteKey siteKey) {
     PortalConfig site = layoutService.getPortalConfig(siteKey);
-    SiteKey draftSiteKey = site == null ? null : layoutDraftService.getDraftSiteKey(site.getId(), username);
-    if (draftSiteKey == null) {
+    // by its name, as the publication finds the windows it copies: the editor drops its co-editing revision once it has
+    // published, and can publish again
+    PortalConfig draft = site == null ? null :
+                                      layoutService.getPortalConfig(new SiteKey(PortalConfig.DRAFT,
+                                                                                LayoutDraftService.draftSiteName(site, username)));
+    if (draft == null || !aclService.canEditSite(draft, username)) {
       // published with no draft of this user: the images online stay
       return;
     }
     Set<String> menuNames = new HashSet<>();
     collectMenuNames(site.getPortalLayout(), menuNames);
-    cardImageService.publishImages(layoutService.getPortalConfig(draftSiteKey).getId(), site.getId(), menuNames);
+    cardImageService.publishImages(draft.getId(), site.getId(), menuNames);
   }
 
   private void copy(SiteKey sourceKey, SiteKey targetKey) {

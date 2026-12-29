@@ -80,9 +80,10 @@ class TopBarMenuCardImageServiceTest {
 
   @BeforeEach
   void setUp() {
-    lenient().when(metadataService.getMetadataItemsByMetadataTypeAndObjectType("attachments", TYPE))
+    lenient().when(metadataService.getMetadataItemsByMetadataTypeAndObjectIdPrefix(eq("attachments"), eq(TYPE), anyString()))
              .thenAnswer(invocation -> images.entrySet()
                                              .stream()
+                                             .filter(entry -> entry.getKey().startsWith(invocation.getArgument(2)))
                                              .flatMap(entry -> entry.getValue().stream().map(file -> item(entry.getKey(), file)))
                                              .toList());
     lenient().when(attachmentService.getAttachmentFileIds(eq(TYPE), anyString()))
@@ -101,7 +102,7 @@ class TopBarMenuCardImageServiceTest {
 
   @Test
   void refusesAnUploadTheUserDidNotStageAndAPageNameThatIsNotOne() {
-    lenient().when(layoutImageService.isConsumable("mine", USER)).thenReturn(true);
+    lenient().when(layoutImageService.isConsumable("mine", USER, TopBarMenuCardImageService.MAX_IMAGE_SIZE)).thenReturn(true);
     assertDoesNotThrow(() -> service.checkUploads(Map.of("solutions", "mine", "offers", ""), USER));
     for (Map<String, String> refused : List.of(Map.of("solutions", "theirs"),
                                                Map.of(" ", "mine"),

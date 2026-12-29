@@ -19,10 +19,15 @@
 package io.meeds.layout.service;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
@@ -64,6 +69,9 @@ public class TopBarMenuCardImageService {
   public static final String IMAGE_REFUSED   = "layout.topBarMenu.cardImageRefused";
 
   public static final String IMAGE_NOT_SAVED = "layout.topBarMenu.cardImageNotSaved";
+
+  /** In bytes, as the settings drawer says: every visitor loads the image */
+  public static final long     MAX_IMAGE_SIZE    = 2l * 1024 * 1024;
 
   private static final Pattern MENU_NAME_PATTERN = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 
@@ -114,12 +122,12 @@ public class TopBarMenuCardImageService {
    *                                    the card's image
    * @param  username                 the acting user
    * @throws IllegalArgumentException when an upload is not an image the user
-   *                                    staged
+   *                                    staged, or is over {@link #MAX_IMAGE_SIZE}
    */
   public void checkUploads(Map<String, String> images, String username) {
     images.forEach((pageName, uploadId) -> {
       if (StringUtils.isBlank(pageName) || pageName.length() > MAX_PAGE_NAME || pageName.contains("/")
-          || StringUtils.isNotBlank(uploadId) && !layoutImageService.isConsumable(uploadId, username)) {
+          || StringUtils.isNotBlank(uploadId) && !layoutImageService.isConsumable(uploadId, username, MAX_IMAGE_SIZE)) {
         throw new IllegalArgumentException(IMAGE_REFUSED);
       }
     });
@@ -201,7 +209,14 @@ public class TopBarMenuCardImageService {
   private void copyImages(List<MetadataItem> images, long sourceSiteId, long targetSiteId) {
     try {
       replaceImages(getSiteImages(targetSiteId).stream().map(CardImage::new).toList(), created -> {
-        for (MetadataItem image : images) {
+        // a card may hold two images, a replaced one that could not be deleted: a copy takes them all at once
+        Collection<MetadataItem> cards = images.stream()
+                                               .collect(Collectors.toMap(MetadataItem::getObjectId,
+                                                                         Function.identity(),
+                                                                         (older, newer) -> newer,
+                                                                         LinkedHashMap::new))
+                                               .values();
+        for (MetadataItem image : cards) {
           created.add(copyImage(image, targetSiteId + StringUtils.removeStart(image.getObjectId(), String.valueOf(sourceSiteId))));
         }
       });
@@ -252,16 +267,22 @@ public class TopBarMenuCardImageService {
     return createdImage(targetObjectId, before);
   }
 
-  /** The attachment service reports or logs the file it could not save: only the stored list tells it */
+  /**
+   * The attachment service reports or logs the file it could not save: only
+   * the stored list tells it. Of several files created, the last one is the
+   * card's image
+   */
   private CardImage createdImage(String objectId, List<String> before) {
     List<String> created = new ArrayList<>(attachmentService.getAttachmentFileIds(OBJECT_TYPE, objectId));
     created.removeAll(before);
-    if (created.size() != 1) {
-      LOG.warn("The image of card {} could not be saved: {} files created", objectId, created.size());
-      created.forEach(fileId -> deleteImage(new CardImage(objectId, fileId)));
+    if (created.isEmpty()) {
+      LOG.warn("The image of card {} could not be saved", objectId);
       throw new IllegalStateException(IMAGE_NOT_SAVED);
     }
-    return new CardImage(objectId, created.get(0));
+    // a file's id grows with each file stored
+    created.sort(Comparator.comparingLong(Long::parseLong));
+    created.subList(0, created.size() - 1).forEach(fileId -> deleteImage(new CardImage(objectId, fileId)));
+    return new CardImage(objectId, created.get(created.size() - 1));
   }
 
   private void deleteImage(MetadataItem image) {
@@ -279,10 +300,9 @@ public class TopBarMenuCardImageService {
   }
 
   private List<MetadataItem> getSiteImages(long siteId) {
-    return metadataService.getMetadataItemsByMetadataTypeAndObjectType(AttachmentService.METADATA_TYPE.getName(), OBJECT_TYPE)
-                          .stream()
-                          .filter(image -> image.getObjectId().startsWith(siteId + SEPARATOR))
-                          .toList();
+    return metadataService.getMetadataItemsByMetadataTypeAndObjectIdPrefix(AttachmentService.METADATA_TYPE.getName(),
+                                                                           OBJECT_TYPE,
+                                                                           siteId + SEPARATOR);
   }
 
   private long getUserIdentityId(String username) {

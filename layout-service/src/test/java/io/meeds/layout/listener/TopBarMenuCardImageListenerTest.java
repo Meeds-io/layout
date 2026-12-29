@@ -19,7 +19,9 @@
 package io.meeds.layout.listener;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -51,7 +53,7 @@ import org.exoplatform.services.listener.Event;
 import org.exoplatform.services.listener.ListenerService;
 
 import io.meeds.layout.constant.TopBarMenuPreferences;
-import io.meeds.layout.service.LayoutDraftService;
+import io.meeds.layout.service.LayoutAclService;
 import io.meeds.layout.service.SiteLayoutService;
 import io.meeds.layout.service.TopBarMenuCardImageService;
 
@@ -73,7 +75,7 @@ class TopBarMenuCardImageListenerTest {
   private LayoutService               layoutService;
 
   @Mock
-  private LayoutDraftService          layoutDraftService;
+  private LayoutAclService           aclService;
 
   @Mock
   private TopBarMenuCardImageService  cardImageService;
@@ -89,6 +91,8 @@ class TopBarMenuCardImageListenerTest {
     banner.setChildren(new ArrayList<>(List.of(window("1", "social/TopBarMenu", "menu"), window("2", "social/TopBarLogo", "other"), window("3", "social/TopBarMenu", "a:b"))));
     SiteLayout layout = new SiteLayout();
     layout.setChildren(new ArrayList<>(List.of(banner)));
+    lenient().when(live.getType()).thenReturn(PortalConfig.PORTAL_TYPE);
+    lenient().when(live.getName()).thenReturn("live");
     lenient().when(live.getPortalLayout()).thenReturn(layout);
     lenient().when(layoutService.getPortalConfig(LIVE_KEY)).thenReturn(live);
     lenient().when(layoutService.getPortalConfig(DRAFT_KEY)).thenReturn(draft);
@@ -104,13 +108,15 @@ class TopBarMenuCardImageListenerTest {
 
   @Test
   void putsOnlineTheImagesOfThePublishersDraftForTheMenusWithAUsableName() {
-    when(layoutDraftService.getDraftSiteKey(5l, USER)).thenReturn(DRAFT_KEY);
+    when(aclService.canEditSite(any(PortalConfig.class), eq(USER))).thenReturn(true);
     fire(SiteLayoutService.SITE_PUBLISHED_EVENT, USER, LIVE_KEY);
     verify(cardImageService).publishImages(8l, 5l, Set.of("menu"));
   }
 
   @Test
-  void leavesTheImagesOnlineWhenThePublisherHasNoDraft() {
+  void leavesTheImagesOnlineWhenThePublisherHasNoDraftOrMayNotEditIt() {
+    fire(SiteLayoutService.SITE_PUBLISHED_EVENT, USER, LIVE_KEY);
+    when(layoutService.getPortalConfig(DRAFT_KEY)).thenReturn(null);
     fire(SiteLayoutService.SITE_PUBLISHED_EVENT, USER, LIVE_KEY);
     verifyNoInteractions(cardImageService);
   }
