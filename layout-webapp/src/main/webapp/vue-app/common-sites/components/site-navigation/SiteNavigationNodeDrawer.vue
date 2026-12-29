@@ -291,11 +291,12 @@ export default {
       editMode: false,
       nodeIcon: null,
       nodeIconColor: null,
-      initialNodeLabel: null,
       description: null,
       descriptionChanged: false,
       descriptionsPerLanguage: {},
       initialLabels: {},
+      initialNodeLabel: null,
+      labelsTranslated: false,
       initialDescriptions: {},
       maxDescriptionLength: 200,
       descriptionRules: {
@@ -334,16 +335,16 @@ export default {
     disabled() {
       return !(this.isValidInputs && this.nodeId && this.nodeLabel) || this.isLinkElement && !this.link;
     },
-    // what the save sends: null keeps the stored descriptions when the user changed none
+    // what the save sends: the languages the user changed only, a removed one blank; null when none changed
     descriptions() {
       if (!this.descriptionChanged) {
         return null;
       }
-      return {
-        ...this.removedLanguages(this.initialDescriptions, this.descriptionsPerLanguage),
+      const current = {
         ...this.descriptionsPerLanguage,
         [eXo.env.portal.language]: this.description?.trim?.() || '',
       };
+      return this.changedTexts(this.initialDescriptions, current);
     },
     // the address saved: as typed when it starts with a scheme (http(s), mailto:, tel:... the server refuses the others) or is a path
     // of the site, else (www.meeds.io, www.meeds.io:8080/x) with the scheme of this page
@@ -446,9 +447,10 @@ export default {
       this.valuesPerLanguage = {};
       this.supportedLanguages = {};
       this.labels = null;
+      this.labelsTranslated = false;
+      this.initialNodeLabel = null;
       this.nodeIcon = null;
       this.nodeIconColor = null;
-      this.initialNodeLabel = null;
       this.description = null;
       this.descriptionChanged = false;
       this.descriptionsPerLanguage = {};
@@ -481,25 +483,8 @@ export default {
       }
       const nodeChildrenLength = this.navigationNode.children?.length;
       const previousNodeId = nodeChildrenLength ? this.navigationNode.children[nodeChildrenLength -1].id : null;
-      // names left untouched send none: the server keeps the stored ones and a translation key
-      const labelsUntouched = this.editMode && this.labels == null && this.nodeLabel === this.initialNodeLabel;
-      const labelsTranslated = this.labels != null;
-      if (!labelsUntouched) {
-        if (this.labels == null) {
-          this.labels = {
-            'en': this.nodeLabel,
-          };
-          if (this.defaultLanguage !== eXo.env.portal.language) {
-            this.labels[eXo.env.portal.language] = this.nodeLabel;
-          }
-        }
-        this.labels[eXo.env.portal.language] = this.nodeLabel;
-      }
       const nodeLabels = {
-        labels: labelsUntouched ? null : {
-          ...(labelsTranslated && this.removedLanguages(this.initialLabels, this.labels) || {}),
-          ...this.labels,
-        },
+        labels: this.labelsToSend(),
       };
       if (this.editMode) {
         const pageRef = pageData?.pageRef ||  (this.elementType !== 'Group' && this.navigationNode.pageKey ? this.navigationNode.pageKey?.ref || `${ this.navigationNode.pageKey.site.typeName}::${ this.navigationNode.pageKey.site.name}::${this.navigationNode.pageKey?.name}` : '');
@@ -575,7 +560,7 @@ export default {
       }
     },
     createNode(previousNodeId, pageData, startScheduleDate, endScheduleDate, nodeLabels) {
-      this.$navigationLayoutService.createNode(this.navigationNode.id, previousNodeId, this.nodeLabel, this.nodeId, this.nodeIcon, this.visible, this.isScheduled, startScheduleDate, endScheduleDate, nodeLabels?.labels, pageData?.pageRef, pageData?.pageRef && pageData?.nodeTarget || 'SAME_TAB', this.nodeIconColor || null, this.descriptions)
+      this.$navigationLayoutService.createNode(this.navigationNode.id, previousNodeId, this.nodeLabel, this.nodeId, this.nodeIcon, this.visible, this.isScheduled, startScheduleDate, endScheduleDate, nodeLabels?.labels, pageData?.pageRef, pageData?.pageRef && pageData?.nodeTarget || 'SAME_TAB', false, this.nodeIconColor || null, this.descriptions)
         .then(createdNode => {
           this.openTargetPage(pageData, createdNode.id);
           this.$root.$emit('refresh-navigation-nodes');
@@ -648,6 +633,31 @@ export default {
           this.supportedLanguages = data.supportedLanguages;
         });
     },
+    // the names the save sends, computed from what the drawer loaded and what the user typed, never from an
+    // earlier save: in edit mode the languages the user changed only, a language removed in the translation
+    // drawer blank, and null when none changed, so the server keeps the stored names and a translation key
+    // (the loaded names include ones the server only fills in for display: sending them would store them)
+    labelsToSend() {
+      if (!this.editMode) {
+        return this.labelsTranslated ? {...this.labels, [eXo.env.portal.language]: this.nodeLabel} : {
+          'en': this.nodeLabel,
+          [eXo.env.portal.language]: this.nodeLabel,
+        };
+      }
+      const current = this.labelsTranslated ? {...this.labels} : {...this.initialLabels};
+      if (this.labelsTranslated || this.nodeLabel !== this.initialNodeLabel) {
+        current[eXo.env.portal.language] = this.nodeLabel;
+      }
+      return this.changedTexts(this.initialLabels, current);
+    },
+    // the texts of values that differ from initialValues, a language removed blank; null when none differs
+    changedTexts(initialValues, values) {
+      const changed = this.removedLanguages(initialValues, values);
+      Object.keys(values || {})
+        .filter(language => (values[language] || '') !== (initialValues?.[language] || ''))
+        .forEach(language => changed[language] = values[language] || '');
+      return Object.keys(changed).length ? changed : null;
+    },
     // the server merges what it gets over what it stores: a language removed in a translation drawer is sent blank
     removedLanguages(initialValues, values) {
       return Object.fromEntries(Object.keys(initialValues || {})
@@ -672,6 +682,7 @@ export default {
         this.valuesPerLanguage[this.defaultLanguage] = this.nodeLabel;
       }
       this.labels = this.valuesPerLanguage;
+      this.labelsTranslated = true;
       this.nodeLabel = this.valuesPerLanguage[eXo.env.portal.language];
     },
     openTargetPage(pageData, nodeId) {

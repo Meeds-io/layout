@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -1440,7 +1441,8 @@ public class NavigationLayoutService {
                                                                                                                              .map(LocaleConfig::getLocale)
                                                                                                                              .collect(Collectors.toMap(Locale::toLanguageTag,
                                                                                                                                                        Locale::getDisplayName));
-    Map<String, String> localized = new HashMap<>();
+    // in tag order: a default language that stores no name takes the English one, else the first by tag
+    Map<String, String> localized = new TreeMap<>();
     NodeLabel nodeLabel = new NodeLabel();
     if (MapUtils.isNotEmpty(nodeLabels)) {
       for (Map.Entry<Locale, State> entry : nodeLabels.entrySet()) {
@@ -1451,7 +1453,8 @@ public class NavigationLayoutService {
         }
       }
       if (!localized.containsKey(defaultLocale.toLanguageTag()) && !localized.isEmpty()) {
-        localized.put(defaultLocale.toLanguageTag(), localized.values().iterator().next());
+        localized.put(defaultLocale.toLanguageTag(),
+                      localized.getOrDefault(Locale.ENGLISH.toLanguageTag(), localized.values().iterator().next()));
       }
       nodeLabel.setLabels(localized.isEmpty() ? null : localized);
     }

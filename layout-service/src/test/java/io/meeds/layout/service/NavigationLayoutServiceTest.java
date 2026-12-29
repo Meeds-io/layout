@@ -1253,6 +1253,29 @@ public class NavigationLayoutServiceTest {
     assertEquals(Map.of("fr", "Nos équipes"), nodeLabel.getDescriptions());
   }
 
+  /**
+   * A default language that stores no name takes the English one, else the
+   * first language, by tag, that stores one
+   */
+  @Test
+  public void getNodeLabelsGivesTheDefaultLanguageTheEnglishElseTheFirstName() throws Exception {
+    when(navigationService.getNodeById(2L)).thenReturn(nodeData);
+    when(nodeData.getSiteKey()).thenReturn(SITE_KEY);
+    when(nodeData.getState()).thenReturn(new NodeState.Builder().label("Home").pageRef(PAGE_KEY).build());
+    when(aclService.canViewNavigation(SITE_KEY, PAGE_KEY, TEST_USER)).thenReturn(true);
+    when(localeConfigService.getDefaultLocaleConfig()).thenReturn(defaultLocaleConfig);
+    when(defaultLocaleConfig.getLocale()).thenReturn(Locale.FRENCH);
+    when(localeConfigService.getLocalConfigs()).thenReturn(Arrays.asList(defaultLocaleConfig));
+    Locale czech = Locale.forLanguageTag("cs");
+    Locale arabic = Locale.forLanguageTag("ar");
+
+    when(descriptionService.getDescriptions("2")).thenReturn(Map.of(czech, new State("Týmy", null), arabic, new State("Fira", null)));
+    assertEquals("Fira", navigationLayoutService.getNodeLabels(2, TEST_USER).getLabels().get("fr"));
+
+    when(descriptionService.getDescriptions("2")).thenReturn(Map.of(czech, new State("Týmy", null), Locale.ENGLISH, new State("Teams", null)));
+    assertEquals("Teams", navigationLayoutService.getNodeLabels(2, TEST_USER).getLabels().get("fr"));
+  }
+
   @SuppressWarnings("unchecked")
   @Test
   public void getNodeUri() throws IllegalAccessException, ObjectNotFoundException {
