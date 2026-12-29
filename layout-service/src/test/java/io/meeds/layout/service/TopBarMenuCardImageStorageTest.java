@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import org.apache.commons.lang3.ArrayUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -288,14 +289,16 @@ public class TopBarMenuCardImageStorageTest extends AbstractSpringTest { // NOSO
 
   private String upload(boolean readable) throws Exception {
     File file = File.createTempFile("card-image", ".png");
-    Files.write(file.toPath(), PNG);
+    // each image has a content of its own
+    byte[] content = ArrayUtils.addAll(PNG, UUID.randomUUID().toString().getBytes());
+    Files.write(file.toPath(), content);
     String uploadId = String.valueOf(Math.abs(UUID.randomUUID().getMostSignificantBits()));
     UploadResource resource = new UploadResource(uploadId,
                                                  file.getName(),
                                                  "image/png",
                                                  file.getPath(),
-                                                 PNG.length,
-                                                 PNG.length,
+                                                 content.length,
+                                                 content.length,
                                                  UploadResource.UPLOADED_STATUS);
     resource.setOwner(USER);
     ((MockUploadService) uploadService).getUploadResources().put(uploadId, resource);

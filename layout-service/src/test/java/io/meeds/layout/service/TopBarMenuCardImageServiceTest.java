@@ -38,6 +38,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.exoplatform.commons.file.services.FileService;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.social.attachment.AttachmentService;
 import org.exoplatform.social.core.manager.IdentityManager;
@@ -65,6 +66,9 @@ class TopBarMenuCardImageServiceTest {
 
   @Mock
   private MetadataService                 metadataService;
+
+  @Mock
+  private FileService                     fileService;
 
   @Mock
   private IdentityManager                 identityManager;

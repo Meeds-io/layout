@@ -19,8 +19,8 @@
 package io.meeds.layout.service;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +35,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.commons.file.model.FileItem;
+import org.exoplatform.commons.file.services.FileService;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.services.log.ExoLogger;
 import org.exoplatform.services.log.Log;
@@ -87,6 +89,9 @@ public class TopBarMenuCardImageService {
 
   @Autowired
   private MetadataService    metadataService;
+
+  @Autowired
+  private FileService        fileService;
 
   @Autowired
   private IdentityManager    identityManager;
@@ -258,31 +263,46 @@ public class TopBarMenuCardImageService {
       LOG.warn("The image of card {} could not be saved by {}", objectId, username, e);
       throw new IllegalStateException(IMAGE_NOT_SAVED);
     }
-    return createdImage(objectId, before);
+    return new CardImage(objectId, createdFiles(objectId, before).get(0));
   }
 
   private CardImage copyImage(MetadataItem image, String targetObjectId) {
     List<String> before = attachmentService.getAttachmentFileIds(OBJECT_TYPE, targetObjectId);
     attachmentService.copyAttachments(OBJECT_TYPE, image.getObjectId(), OBJECT_TYPE, targetObjectId, null, image.getCreatorId());
-    return createdImage(targetObjectId, before);
+    List<String> created = createdFiles(targetObjectId, before);
+    if (attachmentService.getAttachmentFileIds(OBJECT_TYPE, image.getObjectId()).size() == 1) {
+      return new CardImage(targetObjectId, created.get(0));
+    }
+    // the files are copied in no defined order, and one may be missing: only its content tells the copy of the image
+    byte[] content = getContent(image.getMetadata().getName());
+    String copy = created.stream().filter(fileId -> content != null && Arrays.equals(content, getContent(fileId))).findFirst().orElse(null);
+    created.stream().filter(fileId -> !fileId.equals(copy)).forEach(fileId -> deleteImage(new CardImage(targetObjectId, fileId)));
+    if (copy == null) {
+      LOG.warn("The image of card {} could not be copied to {}", image.getObjectId(), targetObjectId);
+      throw new IllegalStateException(IMAGE_NOT_SAVED);
+    }
+    return new CardImage(targetObjectId, copy);
   }
 
-  /**
-   * The attachment service reports or logs the file it could not save: only
-   * the stored list tells it. Of several files created, the last one is the
-   * card's image
-   */
-  private CardImage createdImage(String objectId, List<String> before) {
+  private byte[] getContent(String fileId) {
+    try {
+      FileItem file = fileService.getFile(Long.parseLong(fileId));
+      return file == null ? null : file.getAsByte();
+    } catch (Exception e) {
+      LOG.warn("The file {} of a card's image could not be read", fileId, e);
+      return null; // NOSONAR no content, which is no image's
+    }
+  }
+
+  /** The attachment service reports or logs the file it could not save: only the stored list tells it */
+  private List<String> createdFiles(String objectId, List<String> before) {
     List<String> created = new ArrayList<>(attachmentService.getAttachmentFileIds(OBJECT_TYPE, objectId));
     created.removeAll(before);
     if (created.isEmpty()) {
       LOG.warn("The image of card {} could not be saved", objectId);
       throw new IllegalStateException(IMAGE_NOT_SAVED);
     }
-    // a file's id grows with each file stored
-    created.sort(Comparator.comparingLong(Long::parseLong));
-    created.subList(0, created.size() - 1).forEach(fileId -> deleteImage(new CardImage(objectId, fileId)));
-    return new CardImage(objectId, created.get(created.size() - 1));
+    return created;
   }
 
   private void deleteImage(MetadataItem image) {
