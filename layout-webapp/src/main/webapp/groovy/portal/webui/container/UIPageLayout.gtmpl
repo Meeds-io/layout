@@ -3,6 +3,7 @@
   import java.util.ArrayList;
   import org.exoplatform.portal.application.PortalRequestContext;
   import org.exoplatform.portal.webui.application.UIPortlet;
+  import org.exoplatform.commons.utils.HTMLEntityEncoder;
 
   PortalRequestContext rcontext = PortalRequestContext.getCurrentInstance();
 
@@ -18,12 +19,12 @@
       def portletId = portlets.get(i).getId();
       if (portletId != null) {
         %>
-        <link rel="preload" as="fetch" href="<%=rcontext.getRequest().getRequestURI()%>?maximizedPortletId=<%=portletId%>&showMaxWindow=true&hideSharedLayout=true&maximizedPortletMode=VIEW" crossorigin="use-credentials"><%
+        <link rel="preload" as="fetch" href="<%=HTMLEntityEncoder.getInstance().encodeHTMLAttribute(rcontext.getRequest().getRequestURI())%>?maximizedPortletId=<%=HTMLEntityEncoder.getInstance().encodeHTMLAttribute(portletId)%>&showMaxWindow=true&hideSharedLayout=true&maximizedPortletMode=VIEW" crossorigin="use-credentials"><%
       }
     }
   }
 
-  String cssClass = uicomponent.getCssClass() == null ? "" : " class='" + uicomponent.getCssClass() + "'";
+  String cssClass = uicomponent.getCssClass() == null ? "" : " class=\"" + uicomponent.getCssClass() + "\"";
 %>
 <div class="VuetifyApp">
   <div id="PageLayout"<%=cssClass%>>
