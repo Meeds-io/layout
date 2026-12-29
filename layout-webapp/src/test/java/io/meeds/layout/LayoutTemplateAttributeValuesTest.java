@@ -153,7 +153,8 @@ class LayoutTemplateAttributeValuesTest {
   }
 
   private void assertPreload(Document document, String requestUri, String windowId, boolean maximized) {
-    List<Element> links = document.select("link");
+    // The page layout also preloads its own content, from another address
+    List<Element> links = document.select("link:not([href^=/layout/rest/pages/layout])");
 
     assertEquals(1, links.size(), document.outerHtml());
     Element link = links.get(0);
