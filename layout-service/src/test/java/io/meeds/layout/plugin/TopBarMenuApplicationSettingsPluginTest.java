@@ -99,7 +99,7 @@ public class TopBarMenuApplicationSettingsPluginTest {
     assertEquals("boolean", ((Map<?, ?>) properties.get("showIconsInSubmenus")).get("type"));
     assertEquals(List.of("LIST", "COLUMNS"), ((Map<?, ?>) properties.get("submenus")).get("enum"));
     assertEquals("string", ((Map<?, ?>) properties.get("submenuColumns")).get("type"));
-    assertEquals(11, properties.size());
+    assertEquals(12, properties.size());
   }
 
   @Test

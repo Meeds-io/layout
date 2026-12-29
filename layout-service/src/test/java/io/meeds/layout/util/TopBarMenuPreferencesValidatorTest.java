@@ -120,4 +120,56 @@ public class TopBarMenuPreferencesValidatorTest {
                  () -> TopBarMenuPreferencesValidator.validate(Map.of("selectedItemColor", color)));
   }
 
+  @Test
+  public void acceptsACardWithEveryField() {
+    String card = "{\"product\":{\"show\":true,\"label\":{\"en\":\"New\",\"pt_BR\":\"Novo\"},\"title\":{\"en\":\"<b>7.3</b>\"},"
+        + "\"text\":{\"en\":\"\"},\"linkLabel\":{},\"url\":\"https://meeds.io/a?b=c#d\",\"sameTab\":false,\"color\":\"#16375A\"},\"offers\":{}}";
+    assertNull(TopBarMenuPreferencesValidator.findRefused(Map.of("submenuCards", card)));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "http://meeds.io", "HTTPS://meeds.io", "mailto:a@b.c", "tel:+33123", "/", "/portal/site", "#top" })
+  public void acceptsACardAddressOfTheList(String url) {
+    assertNull(TopBarMenuPreferencesValidator.findRefused(Map.of("submenuCards", cardOf("url", '"' + url + '"'))));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "", "javascript:alert(1)", "JavaScript:alert(1)", "java\\tscript:alert(1)", " javascript:alert(1)",
+      "\\u0001javascript:alert(1)", "java\\u200Bscript:alert(1)", "data:text/html,x", "vbscript:x", "//evil.io", "/\\\\evil.io",
+      "/\\t/evil.io", "meeds.io", "https:", "https://meeds.io/a b" })
+  public void refusesAnyOtherCardAddress(String url) {
+    assertEquals("submenuCards",
+                 TopBarMenuPreferencesValidator.findRefused(Map.of("submenuCards", cardOf("url", '"' + url + '"'))));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "", "null", "[]", "{\"product\":null}", "{\"product\":true}", "{\"product\":{\"image\":\"5\"}}",
+      "{\"product\":{\"show\":\"true\"}}", "{\"product\":{\"sameTab\":1}}", "{\"product\":{\"title\":\"New\"}}",
+      "{\"product\":{\"title\":{\"en\":5}}}", "{\"product\":{\"title\":{\"en\":null}}}", "{\"product\":{\"title\":{\"<en>\":\"a\"}}}",
+      "{\"product\":{\"color\":\"red\"}}", "{\"product\":{\"color\":\"#abcde\"}}", "{\"product\":{\"url\":null}}",
+      "{\"product\":{}} {}", "{\"product\":{\"show\":true,\"show\":false}}" })
+  public void refusesAnyOtherSubmenuCards(String cards) {
+    assertEquals("submenuCards", TopBarMenuPreferencesValidator.findRefused(Map.of("submenuCards", cards)));
+  }
+
+  @Test
+  public void refusesACardTextLongerThanTheLimit() {
+    String longest = "a".repeat(TopBarMenuPreferencesValidator.MAX_CARD_TEXT);
+    assertNull(TopBarMenuPreferencesValidator.findRefused(Map.of("submenuCards", cardOf("text", "{\"en\":\"" + longest + "\"}"))));
+    assertEquals("submenuCards",
+                 TopBarMenuPreferencesValidator.findRefused(Map.of("submenuCards",
+                                                                   cardOf("text", "{\"en\":\"" + longest + "a\"}"))));
+  }
+
+  @Test
+  public void refusesTheMenuNameWrittenByTheServerOnly() {
+    IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+                                                    () -> TopBarMenuPreferencesValidator.validate(Map.of("menuName", "other")));
+    assertEquals(TopBarMenuPreferencesValidator.UNKNOWN_PREFERENCE, refusal.getMessage());
+  }
+
+  private static String cardOf(String field, String value) {
+    return "{\"product\":{\"" + field + "\":" + value + "}}";
+  }
+
 }
