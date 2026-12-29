@@ -1287,11 +1287,11 @@ public class NavigationLayoutServiceTest {
   }
 
   /**
-   * A default language that stores no name takes the English one, else the
-   * first language, by tag, that stores one
+   * A default language that stores no name takes its base language's, else
+   * the English one, else the first language, by tag, that stores one
    */
   @Test
-  public void getNodeLabelsGivesTheDefaultLanguageTheEnglishElseTheFirstName() throws Exception {
+  public void getNodeLabelsGivesTheDefaultLanguageTheBaseElseTheEnglishElseTheFirstName() throws Exception {
     when(navigationService.getNodeById(2L)).thenReturn(nodeData);
     when(nodeData.getSiteKey()).thenReturn(SITE_KEY);
     when(nodeData.getState()).thenReturn(new NodeState.Builder().label("Home").pageRef(PAGE_KEY).build());
@@ -1307,6 +1307,10 @@ public class NavigationLayoutServiceTest {
 
     when(descriptionService.getDescriptions("2")).thenReturn(Map.of(czech, new State("Týmy", null), Locale.ENGLISH, new State("Teams", null)));
     assertEquals("Teams", navigationLayoutService.getNodeLabels(2, TEST_USER).getLabels().get("fr"));
+    // a regional default language takes its base language's name before the English one
+    when(defaultLocaleConfig.getLocale()).thenReturn(Locale.forLanguageTag("ar-OM"));
+    when(descriptionService.getDescriptions("2")).thenReturn(Map.of(arabic, new State("Fira", null), Locale.ENGLISH, new State("Teams", null)));
+    assertEquals("Fira", navigationLayoutService.getNodeLabels(2, TEST_USER).getLabels().get("ar-OM"));
   }
 
   @SuppressWarnings("unchecked")

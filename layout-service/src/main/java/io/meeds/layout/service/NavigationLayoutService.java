@@ -1441,7 +1441,8 @@ public class NavigationLayoutService {
                                                                                                                              .map(LocaleConfig::getLocale)
                                                                                                                              .collect(Collectors.toMap(Locale::toLanguageTag,
                                                                                                                                                        Locale::getDisplayName));
-    // in tag order: a default language that stores no name takes the English one, else the first by tag
+    // in tag order: a default language that stores no name takes its base language's (ar for ar-OM), else the
+    // English one, else the first by tag
     Map<String, String> localized = new TreeMap<>();
     NodeLabel nodeLabel = new NodeLabel();
     if (MapUtils.isNotEmpty(nodeLabels)) {
@@ -1453,8 +1454,11 @@ public class NavigationLayoutService {
         }
       }
       if (!localized.containsKey(defaultLocale.toLanguageTag()) && !localized.isEmpty()) {
+        String baseName = localized.get(defaultLocale.getLanguage());
         localized.put(defaultLocale.toLanguageTag(),
-                      localized.getOrDefault(Locale.ENGLISH.toLanguageTag(), localized.values().iterator().next()));
+                      baseName != null ? baseName :
+                                       localized.getOrDefault(Locale.ENGLISH.toLanguageTag(),
+                                                              localized.values().iterator().next()));
       }
       nodeLabel.setLabels(localized.isEmpty() ? null : localized);
     }
