@@ -93,6 +93,22 @@
         </v-list-item-title>
       </v-list-item>
       <v-list-item
+        v-for="extension in pageActionExtensions"
+        :key="extension.id"
+        :class="`site-navigation-page-action-${extension.id}`"
+        @click="extension.action($root, navigationNode, pageRef)">
+        <v-list-item-icon class="me-1">
+          <v-icon
+            size="16"
+            class="pe-1">
+            {{ extension.icon }}
+          </v-icon>
+        </v-list-item-icon>
+        <v-list-item-title class="text-body menu-text-color">
+          <span class="ps-1">{{ $t(extension.labelKey) }}</span>
+        </v-list-item-title>
+      </v-list-item>
+      <v-list-item
         @click="$root.$emit('open-site-navigation-edit-node-drawer', navigationNode)">
         <v-list-item-icon class="me-1">
           <v-icon
@@ -219,7 +235,8 @@ export default {
   },
   data: () => ({
     displayActionMenu: false,
-    nodeLabels: {}
+    nodeLabels: {},
+    extensions: [],
   }),
   computed: {
     pageRef() {
@@ -252,6 +269,9 @@ export default {
     canEditPageLayout() {
       return this.canEditPage && !this.pageLink;
     },
+    pageActionExtensions() {
+      return this.canEditPageLayout ? this.extensions : [];
+    },
     canRestoreLayout() {
       return this.navigationNode?.canRestoreLayout;
     },
@@ -268,6 +288,7 @@ export default {
   watch: {
     displayActionMenu() {
       if (this.displayActionMenu) {
+        this.extensions = extensionRegistry.loadExtensions('site-navigation', 'page-action') || [];
         document.addEventListener('mousedown', this.closeMenu);
       } else {
         document.removeEventListener('mousedown', this.closeMenu);

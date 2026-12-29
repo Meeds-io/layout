@@ -84,6 +84,9 @@ public class PageLayoutWindowOwnerLookupTest {
   private static final String  USER     = "user";
 
   @MockitoBean
+  private PageExtensionDataService pageExtensionDataService;
+
+  @MockitoBean
   private SettingService                 settingService;
 
   @MockitoBean

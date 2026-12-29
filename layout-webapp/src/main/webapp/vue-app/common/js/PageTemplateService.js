@@ -43,8 +43,9 @@ export function getPageTemplate(id, expandContent) {
   });
 }
 
-export function createPageTemplate(pageContent, disabled, newsletter) {
-  return fetch('/layout/rest/page/templates', {
+export function createPageTemplate(pageContent, disabled, newsletter, sourcePageRef) {
+  const params = sourcePageRef ? `?${new URLSearchParams({sourcePageRef}).toString()}` : '';
+  return fetch(`/layout/rest/page/templates${params}`, {
     credentials: 'include',
     method: 'POST',
     headers: {

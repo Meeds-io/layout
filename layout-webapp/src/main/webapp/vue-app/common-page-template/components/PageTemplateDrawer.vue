@@ -267,7 +267,7 @@ export default {
                   }
                 });
             })
-          : this.$pageTemplateService.createPageTemplate(this.pageLayoutContent, false, this.newsletter)
+          : this.$pageTemplateService.createPageTemplate(this.pageLayoutContent, false, this.newsletter, !this.templateId && this.$root.pageRef || null)
             .then(pageTemplate => {
               this.$root.$emit('page-templates-created', pageTemplate, this.$root.pageRef);
               return pageTemplate;

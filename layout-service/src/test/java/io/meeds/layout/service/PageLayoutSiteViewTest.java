@@ -92,6 +92,9 @@ public class PageLayoutSiteViewTest {
   private static final long       MISSING_ID       = 99L;
 
   @MockitoBean
+  private PageExtensionDataService pageExtensionDataService;
+
+  @MockitoBean
   private LayoutService           layoutService;
 
   @MockitoBean

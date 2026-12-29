@@ -18,6 +18,7 @@
  */
 package io.meeds.layout.service;
 
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -46,6 +47,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
+import org.exoplatform.portal.mop.page.PageKey;
 import org.exoplatform.services.resources.LocaleConfig;
 import org.exoplatform.services.resources.LocaleConfigService;
 import org.exoplatform.social.attachment.AttachmentService;
@@ -66,6 +68,9 @@ public class PageTemplateServiceTest {
   private static final String LAYOUT_CONTENT  = "...layout...";
 
   private static final String LAYOUT_CATEGORY = "CATEGORY";
+
+  @MockitoBean
+  private PageExtensionDataService pageExtensionDataService;
 
   @MockitoBean
   private LayoutAclService    layoutAclService;
@@ -328,19 +333,41 @@ public class PageTemplateServiceTest {
 
   @Test
   public void updatePageTemplateStatingNewsletterOffClearsIt() throws ObjectNotFoundException {
+    when(pageTemplateStorage.getPageTemplate(2l)).thenReturn(newPageTemplate(2l, true));
     when(pageTemplateStorage.updatePageTemplate(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
     PageTemplate request = newPageTemplate(2l, false);
     pageTemplateService.updatePageTemplate(request);
 
     assertEquals(Boolean.FALSE, request.getNewsletter());
-    verify(pageTemplateStorage, never()).getPageTemplate(anyLong());
   }
 
   private PageTemplate newPageTemplate(long id, Boolean newsletter) {
     PageTemplate template = new PageTemplate(id, false, false, LAYOUT_CATEGORY, LAYOUT_CONTENT);
     template.setNewsletter(newsletter);
     return template;
+  }
+
+  @Test
+  public void createPageTemplateFromPageKeepsThePageData() throws IllegalAccessException {
+    PageKey pageKey = PageKey.parse("portal::test::home");
+    PageTemplate template = new PageTemplate(0l, false, false, LAYOUT_CATEGORY, LAYOUT_CONTENT);
+    assertThrows(IllegalAccessException.class, () -> pageTemplateService.createPageTemplate(template, pageKey, testuser));
+    verify(pageTemplateStorage, never()).createPageTemplate(any());
+
+    when(layoutAclService.isAdministrator(testuser)).thenReturn(true);
+    when(pageExtensionDataService.addPageData(LAYOUT_CONTENT, pageKey)).thenReturn("with data");
+    pageTemplateService.createPageTemplate(template, pageKey, testuser);
+    verify(pageTemplateStorage).createPageTemplate(argThat(created -> "with data".equals(created.getContent())));
+  }
+
+  @Test
+  public void updatePageTemplateKeepsTheStoredPageData() throws ObjectNotFoundException {
+    PageTemplate stored = new PageTemplate(2l, false, false, LAYOUT_CATEGORY, "stored");
+    when(pageTemplateStorage.getPageTemplate(2l)).thenReturn(stored);
+    when(pageExtensionDataService.keepData("new", "stored")).thenReturn("new with data");
+    pageTemplateService.updatePageTemplate(new PageTemplate(2l, false, false, LAYOUT_CATEGORY, "new"));
+    verify(pageTemplateStorage).updatePageTemplate(argThat(updated -> "new with data".equals(updated.getContent())));
   }
 
 }

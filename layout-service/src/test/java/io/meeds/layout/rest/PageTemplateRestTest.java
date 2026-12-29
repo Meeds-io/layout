@@ -54,6 +54,8 @@ import org.springframework.web.context.WebApplicationContext;
 
 import org.exoplatform.commons.exception.ObjectNotFoundException;
 
+import org.exoplatform.portal.mop.page.PageKey;
+
 import io.meeds.layout.model.PageTemplate;
 import io.meeds.layout.service.PageTemplateService;
 import io.meeds.layout.service.injection.PageTemplateImportService;
@@ -147,6 +149,23 @@ public class PageTemplateRestTest {
                                                             .contentType(MediaType.APPLICATION_JSON));
     response.andExpect(status().isOk());
     verify(pageTemplateService).createPageTemplate(pageTemplate, SIMPLE_USER);
+  }
+
+  @Test
+  void createPageTemplateFromPage() throws Exception {
+    PageTemplate pageTemplate = new PageTemplate();
+    mockMvc.perform(post(REST_PATH).with(testSimpleUser())
+                                   .param("sourcePageRef", "portal::site::home")
+                                   .content(toJsonString(pageTemplate))
+                                   .contentType(MediaType.APPLICATION_JSON))
+           .andExpect(status().isOk());
+    verify(pageTemplateService).createPageTemplate(pageTemplate, PageKey.parse("portal::site::home"), SIMPLE_USER);
+
+    mockMvc.perform(post(REST_PATH).with(testSimpleUser())
+                                   .param("sourcePageRef", "home")
+                                   .content(toJsonString(pageTemplate))
+                                   .contentType(MediaType.APPLICATION_JSON))
+           .andExpect(status().isBadRequest());
   }
 
   @Test
