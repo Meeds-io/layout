@@ -208,6 +208,31 @@ public class PortletStorageTest {
     assertEquals(List.of(), portletStorage.getPortletDescriptor(PORTLET_NAME).getProtectedPreferences());
   }
 
+  @Test
+  @SneakyThrows
+  public void getPortletDescriptorReadsTheAdministratorPreferences() {
+    ContainerPortletInfo containerInfo = mock(ContainerPortletInfo.class);
+    when(portletInvoker.getPortlets()).thenReturn(Collections.singleton(portlet));
+    when(portlet.getInfo()).thenReturn(containerInfo);
+    when(containerInfo.getApplicationName()).thenReturn(APPLICATION_NAME);
+    when(containerInfo.getName()).thenReturn(PORTLET_NAME);
+    ContainerMetaInfo containerMetaInfo = mock(ContainerMetaInfo.class);
+    ContainerCapabilitiesInfo containerCapabilitiesInfo = mock(ContainerCapabilitiesInfo.class);
+    when(containerInfo.getMeta()).thenReturn(containerMetaInfo);
+    when(containerInfo.getCapabilities()).thenReturn(containerCapabilitiesInfo);
+    when(containerInfo.getInitParameter("layout-content-editable")).thenReturn("true");
+    when(containerInfo.getInitParameter(PortletStorage.PROTECTED_PREFERENCES_PARAM)).thenReturn(null);
+    when(containerInfo.getInitParameter("layout-administrator-preferences")).thenReturn(" data.init, other ,,data.init ");
+
+    assertEquals(List.of("data.init", "other"),
+                 portletStorage.getPortletDescriptor(PORTLET_NAME).getAdministratorPreferences());
+    assertEquals(List.of(), portletStorage.getPortletDescriptor(PORTLET_NAME).getProtectedPreferences());
+
+    when(containerInfo.getInitParameter("layout-administrator-preferences")).thenReturn(null);
+    portletStorage.setPortletDescriptors(null);
+    assertEquals(List.of(), portletStorage.getPortletDescriptor(PORTLET_NAME).getAdministratorPreferences());
+  }
+
   @SneakyThrows
   private PortletDescriptor describeContainerPortlet(String instanceEditModeParameter) {
     ContainerPortletInfo containerPortletInfo = mock(ContainerPortletInfo.class);
@@ -226,6 +251,7 @@ public class PortletStorageTest {
     when(containerPortletInfo.getCapabilities()).thenReturn(containerCapabilitiesInfo);
     when(containerPortletInfo.getInitParameter("layout-content-editable")).thenReturn(null);
     when(containerPortletInfo.getInitParameter(PortletStorage.PROTECTED_PREFERENCES_PARAM)).thenReturn(null);
+    when(containerPortletInfo.getInitParameter(PortletStorage.ADMINISTRATOR_PREFERENCES_PARAM)).thenReturn(null);
     when(containerPortletInfo.getInitParameter("layout-instance-edit-mode")).thenReturn(instanceEditModeParameter);
     when(containerCapabilitiesInfo.getModes(org.gatein.common.net.media.MediaType.create("text/html"))).thenReturn(modes);
 

@@ -839,11 +839,11 @@ public class LayoutMcpToolTest {
   @Test
   public void setSiteLayoutBuildsTheDraftFromTheLiveLayoutOnTheFirstWrite() throws Exception {
     PortalConfig site = editableSite();
-    SiteKey draftKey = SiteKey.draft("portal_test_draft_john");
+    SiteKey draftKey = storedDraft(new Container("draft"));
     LayoutModel layout = siteLayout();
     SiteContainerDescription topbar = new SiteContainerDescription(null, null, null, null);
     when(draftService.getDraftSiteKey(SITE_ID, USER)).thenReturn(null, draftKey);
-    when(descriptionService.toSiteLayout(eq(new SiteLayoutUpdate(null, null, List.of(topbar), null)), eq(site), eq(true), eq(USER), eq(Locale.FRENCH), any())).thenReturn(layout);
+    when(descriptionService.toSiteLayout(eq(new SiteLayoutUpdate(null, null, List.of(topbar), null)), eq(site), eq(USER), eq(Locale.FRENCH), any())).thenReturn(layout);
     when(draftService.createDraftSite(site, USER)).thenReturn(draftKey);
     PortalConfig draftSite = new PortalConfig(PortalConfig.DRAFT, "portal_test_draft_john", "draft_9");
     draftSite.setPortalLayout(new Container("draft"));
@@ -866,12 +866,12 @@ public class LayoutMcpToolTest {
     when(draftService.getDraftSiteKey(SITE_ID, USER)).thenReturn(draftSite.getSiteKey());
     when(siteLayoutService.getSite(draftSite.getSiteKey(), USER)).thenReturn(draftSite);
     SiteContainerDescription left = new SiteContainerDescription("12", null, null, null);
-    when(descriptionService.toSiteLayout(any(), any(), anyBoolean(), any(), any(), any())).thenReturn(siteLayout());
+    when(descriptionService.toSiteLayout(any(), any(), any(), any(), any())).thenReturn(siteLayout());
     SiteDescription expected = describedSite(site, draftSite);
 
     assertEquals(expected, asUserInFrench(() -> tool.setSiteLayout(SITE_ID, left, null, null, null)));
 
-    verify(descriptionService).toSiteLayout(eq(new SiteLayoutUpdate(left, null, null, null)), eq(draftSite), eq(false), eq(USER), eq(Locale.FRENCH), any());
+    verify(descriptionService).toSiteLayout(eq(new SiteLayoutUpdate(left, null, null, null)), eq(draftSite), eq(USER), eq(Locale.FRENCH), any());
     verify(siteLayoutService).updateSiteLayout(eq(draftSite.getSiteKey()), any(PortalConfig.class), eq(false), eq(USER));
     verify(draftService, never()).createDraftSite(any(), any());
   }
@@ -882,22 +882,24 @@ public class LayoutMcpToolTest {
     when(siteLayoutService.getSite(1L, USER)).thenThrow(new ObjectNotFoundException("internal detail"));
     assertEquals(LayoutMcpTool.SITE_NOT_FOUND, refusal(ObjectNotFoundException.class, () -> tool.setSiteLayout(1L, null, null, null, null)));
     PortalConfig site = site("portal", "test", "Test");
+    site.setPortalLayout(new Container("live"));
     when(siteLayoutService.getSite(SITE_ID, USER)).thenReturn(site);
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(site);
     when(aclService.canEditSite(SITE_KEY, USER)).thenReturn(false);
     assertEquals(LayoutMcpTool.SITE_NOT_ALLOWED, refusal(IllegalAccessException.class, () -> tool.setSiteLayout(SITE_ID, null, null, null, null)));
-    verify(descriptionService, never()).toSiteLayout(any(), any(), anyBoolean(), any(), any(), any());
+    verify(descriptionService, never()).toSiteLayout(any(), any(), any(), any(), any());
 
     when(aclService.canEditSite(SITE_KEY, USER)).thenReturn(true);
     when(draftService.getDraftSiteKey(SITE_ID, USER)).thenReturn(null);
     SiteLayoutUpdate update = new SiteLayoutUpdate(null, null, null, null);
-    when(descriptionService.toSiteLayout(eq(update), eq(site), eq(true), eq(USER), eq(Locale.FRENCH), any())).thenThrow(new IllegalArgumentException(SiteLayoutAssembler.WIDTH_NOT_ACCEPTED));
+    when(descriptionService.toSiteLayout(eq(update), eq(site), eq(USER), eq(Locale.FRENCH), any())).thenThrow(new IllegalArgumentException(SiteLayoutAssembler.WIDTH_NOT_ACCEPTED));
     assertEquals(SiteLayoutAssembler.WIDTH_NOT_ACCEPTED, refusalInFrench(IllegalArgumentException.class, () -> tool.setSiteLayout(SITE_ID, null, null, null, null)));
-    doThrow(new IllegalAccessException(SiteLayoutAssembler.SITE_LAYOUT_HIDDEN)).when(descriptionService).toSiteLayout(eq(update), eq(site), eq(true), eq(USER), eq(Locale.FRENCH), any());
+    doThrow(new IllegalAccessException(SiteLayoutAssembler.SITE_LAYOUT_HIDDEN)).when(descriptionService).toSiteLayout(eq(update), eq(site), eq(USER), eq(Locale.FRENCH), any());
     assertEquals(SiteLayoutAssembler.SITE_LAYOUT_HIDDEN, refusalInFrench(IllegalAccessException.class, () -> tool.setSiteLayout(SITE_ID, null, null, null, null)));
     verify(draftService, never()).createDraftSite(any(), any());
 
-    doReturn(siteLayout()).when(descriptionService).toSiteLayout(eq(update), eq(site), eq(true), eq(USER), eq(Locale.FRENCH), any());
-    SiteKey draftKey = SiteKey.draft("portal_test_draft_john");
+    doReturn(siteLayout()).when(descriptionService).toSiteLayout(eq(update), eq(site), eq(USER), eq(Locale.FRENCH), any());
+    SiteKey draftKey = storedDraft(new Container("draft"));
     when(draftService.createDraftSite(site, USER)).thenReturn(draftKey);
     doThrow(new IllegalStateException("Can't find uploaded resource with id : 7d2")).when(siteLayoutService)
                                                                                     .updateSiteLayout(eq(draftKey), any(), eq(false), eq(USER));
@@ -1116,10 +1118,10 @@ public class LayoutMcpToolTest {
   @Test
   public void setLayoutStylesOnASiteBuildsTheDraftFromTheLiveLayoutOnTheFirstWrite() throws Exception {
     PortalConfig site = editableSite();
-    SiteKey draftKey = SiteKey.draft("portal_test_draft_john");
+    SiteKey draftKey = storedDraft(new Container("draft"));
     List<ElementStyling> elements = List.of(new ElementStyling("12", null, null));
     when(draftService.getDraftSiteKey(SITE_ID, USER)).thenReturn(null, draftKey);
-    when(descriptionService.toStyledSite(eq(elements), eq(site), eq(true), eq(USER), any())).thenReturn(siteLayout());
+    when(descriptionService.toStyledSite(eq(elements), eq(site), eq(USER), any())).thenReturn(siteLayout());
     when(draftService.createDraftSite(site, USER)).thenReturn(draftKey);
     PortalConfig draftSite = new PortalConfig(PortalConfig.DRAFT, "portal_test_draft_john", "draft_9");
     draftSite.setPortalLayout(new Container("draft"));
@@ -1133,6 +1135,47 @@ public class LayoutMcpToolTest {
   }
 
   @Test
+  public void firstSiteWriteKeepsTheWindowsTheEditorsDraftClonedWithTheirPreferences() throws Exception {
+    PortalConfig site = editableSite();
+    site.setPortalLayout(siteLayoutWithOneWindow("live", "s1", "w1"));
+    SiteKey draftKey = storedDraft(siteLayoutWithOneWindow("draft", "ds1", "dw1"));
+    PortalConfig draftSite = layoutService.getPortalConfig(draftKey);
+    when(draftService.getDraftSiteKey(SITE_ID, USER)).thenReturn(null, draftKey);
+    List<ElementStyling> elements = List.of(new ElementStyling("s1", null, null));
+    when(descriptionService.toStyledSite(eq(elements), eq(site), eq(USER), any()))
+                                                                                .thenAnswer(i -> new LayoutModel(site.getPortalLayout()));
+    when(draftService.createDraftSite(site, USER)).thenReturn(draftKey);
+    when(siteLayoutService.getSite(draftKey, USER)).thenReturn(draftSite);
+    describedSite(site, draftSite);
+
+    asUser(() -> tool.setLayoutStyles(SITE_ID, null, elements));
+
+    ArgumentCaptor<PortalConfig> saved = ArgumentCaptor.forClass(PortalConfig.class);
+    verify(siteLayoutService).updateSiteLayout(eq(draftKey), saved.capture(), eq(false), eq(USER));
+    Container section = (Container) ((Container) saved.getValue().getPortalLayout()).getChildren().get(0);
+    assertEquals("ds1", section.getStorageId());
+    Application window = (Application) section.getChildren().get(0);
+    assertEquals("dw1", ((PersistentApplicationState) window.getState()).getStorageId());
+  }
+
+  @Test
+  public void firstSiteWriteIsRefusedAsOutdatedWhenTheLiveSiteChangedBeforeTheDraftWasMade() throws Exception {
+    PortalConfig site = editableSite();
+    site.setPortalLayout(siteLayoutWithOneWindow("live", "s1", "w1"));
+    PortalConfig changedSite = site("portal", "test", "Test");
+    changedSite.setPortalLayout(siteLayoutWithOneWindow("live", "s1", "w2"));
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(changedSite);
+    SiteKey draftKey = storedDraft(siteLayoutWithOneWindow("draft", "ds1", "dw2"));
+    List<ElementStyling> elements = List.of(new ElementStyling("s1", null, null));
+    when(descriptionService.toStyledSite(eq(elements), eq(site), eq(USER), any()))
+                                                                                .thenAnswer(i -> new LayoutModel(site.getPortalLayout()));
+    when(draftService.createDraftSite(site, USER)).thenReturn(draftKey);
+
+    assertEquals(LayoutMcpTool.LAYOUT_OUTDATED, refusal(IllegalStateException.class, () -> tool.setLayoutStyles(SITE_ID, null, elements)));
+    verify(siteLayoutService, never()).updateSiteLayout(any(), any(), anyBoolean(), any());
+  }
+
+  @Test
   public void setLayoutStylesOnASiteWritesTheExistingDraftTheRevisionNames() throws Exception {
     PortalConfig site = editableSite();
     PortalConfig draftSite = new PortalConfig(PortalConfig.DRAFT, "portal_test_draft_john", "draft_9");
@@ -1140,7 +1183,7 @@ public class LayoutMcpToolTest {
     when(draftService.getDraftSiteKey(SITE_ID, USER)).thenReturn(draftSite.getSiteKey());
     when(siteLayoutService.getSite(draftSite.getSiteKey(), USER)).thenReturn(draftSite);
     List<ElementStyling> elements = List.of(new ElementStyling("12", null, null));
-    when(descriptionService.toStyledSite(eq(elements), eq(draftSite), eq(false), eq(USER), any())).thenReturn(siteLayout());
+    when(descriptionService.toStyledSite(eq(elements), eq(draftSite), eq(USER), any())).thenReturn(siteLayout());
     SiteDescription expected = describedSite(site, draftSite);
 
     assertEquals(expected, asUser(() -> tool.setLayoutStyles(SITE_ID, null, elements)));
@@ -1187,20 +1230,22 @@ public class LayoutMcpToolTest {
     when(siteLayoutService.getSite(1L, USER)).thenThrow(new ObjectNotFoundException("internal detail"));
     assertEquals(LayoutMcpTool.SITE_NOT_FOUND, refusal(ObjectNotFoundException.class, () -> tool.setLayoutStyles(1L, null, elements)));
     PortalConfig site = site("portal", "test", "Test");
+    site.setPortalLayout(new Container("live"));
     when(siteLayoutService.getSite(SITE_ID, USER)).thenReturn(site);
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(site);
     when(aclService.canEditSite(SITE_KEY, USER)).thenReturn(false);
     assertEquals(LayoutMcpTool.SITE_NOT_ALLOWED, refusal(IllegalAccessException.class, () -> tool.setLayoutStyles(SITE_ID, null, elements)));
-    verify(descriptionService, never()).toStyledSite(any(), any(), anyBoolean(), any(), any());
+    verify(descriptionService, never()).toStyledSite(any(), any(), any(), any());
 
     when(aclService.canEditSite(SITE_KEY, USER)).thenReturn(true);
     when(draftService.getDraftSiteKey(SITE_ID, USER)).thenReturn(null);
-    when(descriptionService.toStyledSite(eq(elements), eq(site), eq(true), eq(USER), any())).thenThrow(new IllegalArgumentException("value is not accepted for styling.border"));
+    when(descriptionService.toStyledSite(eq(elements), eq(site), eq(USER), any())).thenThrow(new IllegalArgumentException("value is not accepted for styling.border"));
     assertEquals("value is not accepted for styling.border", refusal(IllegalArgumentException.class, () -> tool.setLayoutStyles(SITE_ID, null, elements)));
     verify(draftService, never()).createDraftSite(any(), any());
     verify(siteLayoutService, never()).updateSiteLayout(any(), any(), anyBoolean(), any());
 
-    SiteKey draftKey = SiteKey.draft("portal_test_draft_john");
-    doReturn(siteLayout()).when(descriptionService).toStyledSite(eq(elements), eq(site), eq(true), eq(USER), any());
+    SiteKey draftKey = storedDraft(new Container("draft"));
+    doReturn(siteLayout()).when(descriptionService).toStyledSite(eq(elements), eq(site), eq(USER), any());
     when(draftService.createDraftSite(site, USER)).thenReturn(draftKey);
     doThrow(new IllegalArgumentException("Invalid css value input javascript:alert(1)")).when(siteLayoutService)
                                                                                          .updateSiteLayout(eq(draftKey), any(), eq(false), eq(USER));
@@ -1249,10 +1294,10 @@ public class LayoutMcpToolTest {
   @Test
   public void setLayoutVisibilityOnASiteBuildsTheDraftFromTheLiveLayoutOnTheFirstWrite() throws Exception {
     PortalConfig site = editableSite();
-    SiteKey draftKey = SiteKey.draft("portal_test_draft_john");
+    SiteKey draftKey = storedDraft(new Container("draft"));
     List<ElementDisplay> elements = List.of(new ElementDisplay("12", DisplayMode.HIDE_MOBILE, null));
     when(draftService.getDraftSiteKey(SITE_ID, USER)).thenReturn(null, draftKey);
-    when(descriptionService.toDisplayedSite(elements, site, true, USER)).thenReturn(siteLayout());
+    when(descriptionService.toDisplayedSite(elements, site, USER)).thenReturn(siteLayout());
     when(draftService.createDraftSite(site, USER)).thenReturn(draftKey);
     PortalConfig draftSite = new PortalConfig(PortalConfig.DRAFT, "portal_test_draft_john", "draft_9");
     draftSite.setPortalLayout(new Container("draft"));
@@ -1273,7 +1318,7 @@ public class LayoutMcpToolTest {
     when(draftService.getDraftSiteKey(SITE_ID, USER)).thenReturn(draftSite.getSiteKey());
     when(siteLayoutService.getSite(draftSite.getSiteKey(), USER)).thenReturn(draftSite);
     List<ElementDisplay> elements = List.of(new ElementDisplay("12", DisplayMode.BOTH, null));
-    when(descriptionService.toDisplayedSite(elements, draftSite, false, USER)).thenReturn(siteLayout());
+    when(descriptionService.toDisplayedSite(elements, draftSite, USER)).thenReturn(siteLayout());
     SiteDescription expected = describedSite(site, draftSite);
 
     assertEquals(expected, asUser(() -> tool.setLayoutVisibility(SITE_ID, null, elements)));
@@ -1324,24 +1369,27 @@ public class LayoutMcpToolTest {
     when(siteLayoutService.getSite(1L, USER)).thenThrow(new ObjectNotFoundException("internal detail"));
     assertEquals(LayoutMcpTool.SITE_NOT_FOUND, refusal(ObjectNotFoundException.class, () -> tool.setLayoutVisibility(1L, null, elements)));
     PortalConfig site = site("portal", "test", "Test");
+    site.setPortalLayout(new Container("live"));
     when(siteLayoutService.getSite(SITE_ID, USER)).thenReturn(site);
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(site);
     when(aclService.canEditSite(SITE_KEY, USER)).thenReturn(false);
     assertEquals(LayoutMcpTool.SITE_NOT_ALLOWED, refusal(IllegalAccessException.class, () -> tool.setLayoutVisibility(SITE_ID, null, elements)));
-    verify(descriptionService, never()).toDisplayedSite(any(), any(), anyBoolean(), any());
+    verify(descriptionService, never()).toDisplayedSite(any(), any(), any());
 
     when(aclService.canEditSite(SITE_KEY, USER)).thenReturn(true);
     when(draftService.getDraftSiteKey(SITE_ID, USER)).thenReturn(null);
-    when(descriptionService.toDisplayedSite(elements, site, true, USER)).thenThrow(new IllegalArgumentException(LayoutStylesAssembler.DISPLAY_NOT_ACCEPTED));
+    when(descriptionService.toDisplayedSite(elements, site, USER)).thenThrow(new IllegalArgumentException(LayoutStylesAssembler.DISPLAY_NOT_ACCEPTED));
     assertEquals(LayoutStylesAssembler.DISPLAY_NOT_ACCEPTED,
                  refusal(IllegalArgumentException.class, () -> tool.setLayoutVisibility(SITE_ID, null, elements)));
     verify(draftService, never()).createDraftSite(any(), any());
     verify(siteLayoutService, never()).updateSiteLayout(any(), any(), anyBoolean(), any());
 
-    SiteKey draftKey = SiteKey.draft("portal_test_draft_john");
-    doReturn(siteLayout()).when(descriptionService).toDisplayedSite(elements, site, true, USER);
+    SiteKey draftKey = storedDraft(new Container("draft"));
+    doReturn(siteLayout()).when(descriptionService).toDisplayedSite(elements, site, USER);
     when(draftService.createDraftSite(site, USER)).thenReturn(draftKey);
     doThrow(new IllegalStateException("engine detail")).when(siteLayoutService).updateSiteLayout(eq(draftKey), any(), eq(false), eq(USER));
     assertEquals(LayoutMcpTool.SITE_LAYOUT_NOT_SAVED, refusal(IllegalStateException.class, () -> tool.setLayoutVisibility(SITE_ID, null, elements)));
+    verify(siteLayoutService).updateSiteLayout(eq(draftKey), any(), eq(false), eq(USER));
   }
 
   @Test
@@ -1448,7 +1496,7 @@ public class LayoutMcpToolTest {
     when(draftService.getDraftSiteKey(SITE_ID, USER)).thenReturn(null, draftKey);
     ApplicationPosition position = new ApplicationPosition(null, "12", null, null, null, null, "5");
     List<Integer> path = List.of(1, 0, 0, 1);
-    when(descriptionService.toMovedSite("6", position, site, true, USER)).thenReturn(new PlacedLayout(siteLayout(), path));
+    when(descriptionService.toMovedSite("6", position, site, USER)).thenReturn(new PlacedLayout(siteLayout(), path));
     when(draftService.createDraftSite(site, USER)).thenReturn(draftKey);
     PortalConfig draftSite = new PortalConfig(PortalConfig.DRAFT, "portal_test_draft_john", "draft_9");
     draftSite.setPortalLayout(new Container("draft"));
@@ -1472,7 +1520,7 @@ public class LayoutMcpToolTest {
     ApplicationPosition position = new ApplicationPosition(null, "12", null, null, 1, null, null);
     ApplicationToPlace application = new ApplicationToPlace(null, "layout/Links");
     List<Integer> path = List.of(1, 0, 0, 0);
-    when(descriptionService.toPlacedSite(eq(application), eq(position), eq(draftSite), eq(false), eq(USER), any()))
+    when(descriptionService.toPlacedSite(eq(application), eq(position), eq(draftSite), eq(USER), any()))
                                                                                                           .thenReturn(new PlacedLayout(siteLayout(), path));
     when(layoutService.getPortalConfig(draftSite.getSiteKey())).thenReturn(draftSite);
     when(applicationSettingsService.atPath(draftSite.getPortalLayout(), path)).thenReturn(new Application("89"));
@@ -1481,7 +1529,7 @@ public class LayoutMcpToolTest {
     assertEquals(new ApplicationPlacement("89", expected), asUser(() -> tool.moveLayoutApplication(SITE_ID, null, null, application, position)));
 
     verify(siteLayoutService).updateSiteLayout(eq(draftSite.getSiteKey()), any(PortalConfig.class), eq(false), eq(USER));
-    verify(descriptionService, never()).toMovedSite(any(), any(), any(), anyBoolean(), any());
+    verify(descriptionService, never()).toMovedSite(any(), any(), any(), any());
     verify(draftService, never()).createDraftSite(any(), any());
   }
 
@@ -1504,7 +1552,7 @@ public class LayoutMcpToolTest {
     draftSite.setPortalLayout(new Container("draft"));
     when(draftService.getDraftSiteKey(SITE_ID, USER)).thenReturn(draftSite.getSiteKey());
     when(siteLayoutService.getSite(draftSite.getSiteKey(), USER)).thenReturn(draftSite);
-    when(descriptionService.toRemovedSite("6", draftSite, false, USER)).thenReturn(siteLayout());
+    when(descriptionService.toRemovedSite("6", draftSite, USER)).thenReturn(siteLayout());
     SiteDescription expectedSite = describedSite(site, draftSite);
 
     assertEquals(expectedSite, asUser(() -> tool.removeLayoutApplication(SITE_ID, null, "6")));
@@ -1559,8 +1607,8 @@ public class LayoutMcpToolTest {
     assertEquals(LayoutMcpTool.SITE_NOT_ALLOWED,
                  refusal(IllegalAccessException.class, () -> tool.moveLayoutApplication(SITE_ID, null, "5", null, position)));
     assertEquals(LayoutMcpTool.SITE_NOT_ALLOWED, refusal(IllegalAccessException.class, () -> tool.removeLayoutApplication(SITE_ID, null, "5")));
-    verify(descriptionService, never()).toMovedSite(any(), any(), any(), anyBoolean(), any());
-    verify(descriptionService, never()).toRemovedSite(any(), any(), anyBoolean(), any());
+    verify(descriptionService, never()).toMovedSite(any(), any(), any(), any());
+    verify(descriptionService, never()).toRemovedSite(any(), any(), any());
   }
 
   @Test
@@ -2196,7 +2244,7 @@ public class LayoutMcpToolTest {
     when(siteLayoutService.getSite(draftKey, USER)).thenReturn(draftSite);
     List<ElementStyling> elements = List.of(new ElementStyling("12", null, null));
     ArgumentCaptor<ImageConsumption> images = ArgumentCaptor.forClass(ImageConsumption.class);
-    when(descriptionService.toStyledSite(eq(elements), eq(draftSite), eq(false), eq(USER), images.capture())).thenReturn(siteLayout());
+    when(descriptionService.toStyledSite(eq(elements), eq(draftSite), eq(USER), images.capture())).thenReturn(siteLayout());
     doThrow(new IllegalAccessException("internal detail")).when(layoutImageService).attach(any(), eq(USER));
 
     assertEquals(LayoutMcpTool.SITE_NOT_ALLOWED, refusal(IllegalAccessException.class, () -> tool.setLayoutStyles(SITE_ID, null, elements)));
@@ -2232,7 +2280,7 @@ public class LayoutMcpToolTest {
     when(draftService.getDraftSiteKey(SITE_ID, USER)).thenReturn(draftSite.getSiteKey());
     when(siteLayoutService.getSite(draftSite.getSiteKey(), USER)).thenReturn(draftSite);
     ArgumentCaptor<ImageConsumption> siteImages = ArgumentCaptor.forClass(ImageConsumption.class);
-    when(descriptionService.toSiteLayout(any(), eq(draftSite), eq(false), eq(USER), any(), siteImages.capture())).thenReturn(siteLayout());
+    when(descriptionService.toSiteLayout(any(), eq(draftSite), eq(USER), any(), siteImages.capture())).thenReturn(siteLayout());
     describedSite(site, draftSite);
     asUserInFrench(() -> tool.setSiteLayout(SITE_ID, null, null, List.of(), null));
     InOrder siteOrder = inOrder(layoutImageService, siteLayoutService);
@@ -2386,7 +2434,32 @@ public class LayoutMcpToolTest {
     site.setPortalLayout(new Container("live"));
     when(siteLayoutService.getSite(SITE_ID, USER)).thenReturn(site);
     when(aclService.canEditSite(SITE_KEY, USER)).thenReturn(true);
+    lenient().when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(site);
     return site;
+  }
+
+  /**
+   * The draft the editor's own path makes of the live site, as the storage
+   * answers it
+   */
+  private SiteKey storedDraft(Container portalLayout) {
+    PortalConfig draftSite = new PortalConfig(PortalConfig.DRAFT, "portal_test_draft_john", "draft_9");
+    draftSite.setPortalLayout(portalLayout);
+    SiteKey draftKey = SiteKey.draft("portal_test_draft_john");
+    lenient().when(layoutService.getPortalConfig(draftKey)).thenReturn(draftSite);
+    return draftKey;
+  }
+
+  private Container siteLayoutWithOneWindow(String rootId, String sectionId, String windowId) {
+    Application window = new Application(windowId);
+    window.setState(new PersistentApplicationState(windowId));
+    Container section = new Container(sectionId);
+    section.setTemplate(EntityMapper.PAGE_LAYOUT_TEMPLATE);
+    section.setChildren(new ArrayList<>(List.of(window)));
+    Container root = new Container(rootId);
+    root.setTemplate(SiteLayoutAssembler.SITE_TEMPLATE);
+    root.setChildren(new ArrayList<>(List.of(section)));
+    return root;
   }
 
   /**
