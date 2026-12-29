@@ -54,8 +54,8 @@ public final class TopBarMenuPreferences {
 
   /**
    * The name that tells the menus of one site apart, under which the images
-   * of its cards are stored. It is written by the server only, and is not
-   * one of {@link #NAMES}.
+   * of its cards are stored. The settings' save generates it, and it is not
+   * one of {@link #NAMES}; a site's layout may still carry one of any form.
    */
   public static final String              MENU_NAME                     = "menuName";
 

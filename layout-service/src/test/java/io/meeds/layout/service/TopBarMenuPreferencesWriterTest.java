@@ -118,6 +118,18 @@ class TopBarMenuPreferencesWriterTest {
 
   @Test
   @SneakyThrows
+  void renamesAMenuWhoseNameTakesNoPlaceInAnImageKey() {
+    Portlet stored = new Portlet();
+    stored.setValue(TopBarMenuPreferences.MENU_NAME, "a:b");
+    when(layoutService.load(window.getState())).thenReturn(stored);
+    writer.write(site, window, PREFERENCES, IMAGES, USER);
+    ArgumentCaptor<String> menuName = ArgumentCaptor.forClass(String.class);
+    verify(cardImageService).saveImages(anyLong(), menuName.capture(), eq(IMAGES), eq(USER), any());
+    assertTrue(menuName.getValue().matches("[0-9a-f]{32}"));
+  }
+
+  @Test
+  @SneakyThrows
   void writesNoPreferenceWhenAnImageIsNotSaved() {
     doThrow(new IllegalStateException(TopBarMenuCardImageService.IMAGE_NOT_SAVED)).when(cardImageService)
                                                                                  .saveImages(anyLong(),

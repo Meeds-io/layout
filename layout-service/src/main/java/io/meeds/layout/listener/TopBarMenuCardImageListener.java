@@ -125,7 +125,7 @@ public class TopBarMenuCardImageListener implements ListenerBase<Object, Object>
                                                                                        "/"))) {
       Portlet stored = layoutService.load(window.getState());
       String menuName = stored == null ? null : stored.getValue(TopBarMenuPreferences.MENU_NAME);
-      if (StringUtils.isNotBlank(menuName)) {
+      if (TopBarMenuCardImageService.isMenuName(menuName)) {
         menuNames.add(menuName);
       }
     }

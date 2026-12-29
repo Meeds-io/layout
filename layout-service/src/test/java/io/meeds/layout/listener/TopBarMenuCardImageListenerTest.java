@@ -86,7 +86,7 @@ class TopBarMenuCardImageListenerTest {
     PortalConfig live = site(5l);
     PortalConfig draft = site(8l);
     Container banner = new Container();
-    banner.setChildren(new ArrayList<>(List.of(window("1", "social/TopBarMenu", "menu"), window("2", "social/TopBarLogo", "other"))));
+    banner.setChildren(new ArrayList<>(List.of(window("1", "social/TopBarMenu", "menu"), window("2", "social/TopBarLogo", "other"), window("3", "social/TopBarMenu", "a:b"))));
     SiteLayout layout = new SiteLayout();
     layout.setChildren(new ArrayList<>(List.of(banner)));
     lenient().when(live.getPortalLayout()).thenReturn(layout);
@@ -103,7 +103,7 @@ class TopBarMenuCardImageListenerTest {
   }
 
   @Test
-  void putsOnlineTheImagesOfThePublishersDraft() {
+  void putsOnlineTheImagesOfThePublishersDraftForTheMenusWithAUsableName() {
     when(layoutDraftService.getDraftSiteKey(5l, USER)).thenReturn(DRAFT_KEY);
     fire(SiteLayoutService.SITE_PUBLISHED_EVENT, USER, LIVE_KEY);
     verify(cardImageService).publishImages(8l, 5l, Set.of("menu"));

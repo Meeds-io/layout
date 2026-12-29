@@ -23,7 +23,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -70,7 +69,7 @@ public class TopBarMenuPreferencesWriter {
     Portlet stored = layoutService.load(window.getState());
     String menuName = stored == null ? null : stored.getValue(TopBarMenuPreferences.MENU_NAME);
     List<PortletInstancePreference> values = new ArrayList<>(preferences);
-    if (StringUtils.isBlank(menuName)) {
+    if (!TopBarMenuCardImageService.isMenuName(menuName)) {
       menuName = UUID.randomUUID().toString().replace("-", "");
       values.add(new PortletInstancePreference(TopBarMenuPreferences.MENU_NAME, menuName));
     }

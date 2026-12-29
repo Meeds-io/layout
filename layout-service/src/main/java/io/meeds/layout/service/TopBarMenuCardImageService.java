@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
@@ -64,6 +65,8 @@ public class TopBarMenuCardImageService {
 
   public static final String IMAGE_NOT_SAVED = "layout.topBarMenu.cardImageNotSaved";
 
+  private static final Pattern MENU_NAME_PATTERN = Pattern.compile("[A-Za-z0-9_-]{1,64}");
+
   /** Not a slash: the object id is a segment of the attachment's URL */
   private static final String SEPARATOR      = ":";
 
@@ -85,6 +88,14 @@ public class TopBarMenuCardImageService {
 
   @Autowired
   private UserACL            userAcl;
+
+  /**
+   * Whether a stored menu name can take place in an image's key: a window a
+   * site's editor adds to the layout carries the name it was given
+   */
+  public static boolean isMenuName(String menuName) {
+    return menuName != null && MENU_NAME_PATTERN.matcher(menuName).matches();
+  }
 
   /**
    * @param  siteId   the site's storage id
