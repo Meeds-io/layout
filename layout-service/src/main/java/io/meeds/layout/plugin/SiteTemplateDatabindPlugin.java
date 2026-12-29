@@ -94,6 +94,7 @@ import io.meeds.layout.plugin.attachment.SiteTemplateAttachmentPlugin;
 import io.meeds.layout.plugin.translation.PageTemplateTranslationPlugin;
 import io.meeds.layout.plugin.translation.SiteTemplateTranslationPlugin;
 import io.meeds.layout.service.NavigationLayoutService;
+import io.meeds.layout.service.PageExtensionDataService;
 import io.meeds.layout.service.PageLayoutService;
 import io.meeds.layout.service.PortletInstanceService;
 import io.meeds.layout.service.SiteLayoutService;
@@ -159,6 +160,9 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
 
   @Autowired
   private PageLayoutService       pageLayoutService;
+
+  @Autowired
+  private PageExtensionDataService     pageExtensionDataService;
 
   private long                    superUserIdentityId;
 
@@ -252,6 +256,7 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
         LayoutModel layoutModel = new LayoutModel(page, portletInstanceService, new PortletInstanceContext(true, null));
         retrieveBackgroundImages(layoutModel, fileService);
         layoutModel.resetStorage();
+        layoutModel.setExtensionData(pageExtensionDataService.exportData(page.getPageKey()));
         String pageJson = JsonUtils.toJsonString(layoutModel);
         writeToZip(zipOutputStream, folderPath + "/pages/" + page.getName() + ".json", pageJson);
       } catch (Exception e) {
@@ -461,6 +466,7 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
 
         layoutService.save(new PageContext(page.getPageKey(), Utils.toPageState(page)));
         pageLayoutService.updatePageLayout(page.getPageKey().format(), page, true, username);
+        pageExtensionDataService.importData(page.getPageKey(), layoutModel.getExtensionData(), username);
       }
     }
 
@@ -487,6 +493,7 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
       createNodesRecursively(nodeDefinitions, parentNode.getId(), portalConfig.getSiteKey(), username);
     }
     SiteTemplate createdSiteTemplate = siteTemplateService.createSiteTemplate(siteTemplate, portalConfig.getSiteKey(), username, true);
+    importExtensionData(siteTemplateDatabind, SiteKey.portalTemplate(siteTemplate.getLayout()), username);
 
     saveNames(siteTemplateDatabind, createdSiteTemplate);
     // The translation service refuses an empty set of labels
@@ -495,6 +502,21 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
     }
     if (siteTemplateDatabind.getIllustration() != null) {
       saveIllustration(createdSiteTemplate.getId(), Base64.decodeBase64(siteTemplateDatabind.getIllustration()));
+    }
+  }
+
+  /**
+   * The add-ons copied their data from the archived site when the template was
+   * created, without knowing who imports it, as no user is bound to this thread:
+   * what they allow to this user only is written here
+   */
+  private void importExtensionData(SiteTemplateDatabind siteTemplateDatabind, SiteKey templateKey, String username) {
+    if (CollectionUtils.isNotEmpty(siteTemplateDatabind.getPages())) {
+      siteTemplateDatabind.getPages()
+                          .forEach(layoutModel -> pageExtensionDataService.importData(new PageKey(templateKey,
+                                                                                                  layoutModel.getName()),
+                                                                                      layoutModel.getExtensionData(),
+                                                                                      username));
     }
   }
 

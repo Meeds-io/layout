@@ -90,5 +90,5 @@ export function init(canManageSiteNavigation) {
         pageTemplates: null,
       }),
     }, `#${appId}`, 'site-navigation');
-  });
+  }).finally(() => Vue.prototype.$utils?.includeExtensions?.('SiteNavigationExtension'));
 }

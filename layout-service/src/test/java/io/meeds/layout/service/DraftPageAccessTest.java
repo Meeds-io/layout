@@ -85,6 +85,9 @@ public class DraftPageAccessTest {
   private static final PageKey    DRAFT_KEY    = PageKey.parse("portal::test::home_draft_editor");
 
   @MockitoBean
+  private PageExtensionDataService pageExtensionDataService;
+
+  @MockitoBean
   private LayoutService           layoutService;
 
   @MockitoBean

@@ -126,6 +126,9 @@ public class PageLayoutService {
   private PortletInstanceService portletInstanceService;
 
   @Autowired
+  private PageExtensionDataService pageExtensionDataService;
+
+  @Autowired
   private AddOnService           addOnService;
 
   @Autowired
@@ -297,6 +300,7 @@ public class PageLayoutService {
     page.setEditPermission(editPermission);
     LayoutStyleValidator.validate(page);
     layoutService.save(new PageContext(page.getPageKey(), Utils.toPageState(page)), page);
+    importTemplateData(page, pageModel.getPageTemplateId(), username);
     listenerService.broadcast(PAGE_UPDATED_EVENT, username, page.getPageKey().format());
     return layoutService.getPageContext(page.getPageKey());
   }
@@ -610,6 +614,15 @@ public class PageLayoutService {
       // Unreachable but kept in case of behavior changes
       throw new IllegalArgumentException("pageType is mandatory");
     };
+  }
+
+  private void importTemplateData(Page page, Long pageTemplateId, String username) {
+    if (pageTemplateId == null || !PageType.PAGE.name().equals(page.getType())) {
+      return;
+    }
+    PageTemplate pageTemplate = pageTemplateService.getPageTemplate(pageTemplateId);
+    LayoutModel templateLayout = JsonUtils.fromJsonString(pageTemplate.getContent(), LayoutModel.class);
+    pageExtensionDataService.importData(page.getPageKey(), templateLayout.getExtensionData(), username);
   }
 
   /**

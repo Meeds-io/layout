@@ -22,6 +22,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
+import org.exoplatform.portal.mop.Utils;
+import io.meeds.layout.service.PageExtensionDataService;
+import java.nio.charset.StandardCharsets;
+import java.util.zip.ZipInputStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.List;
+import org.exoplatform.portal.mop.page.PageKey;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -126,6 +134,9 @@ class SpaceNavigationDatabindPluginTest {
   private PageLayoutService             pageLayoutService;
 
   @MockitoBean
+  private PageExtensionDataService      pageExtensionDataService;
+
+  @MockitoBean
   PortletInstanceService                portletInstanceService;
 
   @MockitoBean
@@ -167,6 +178,42 @@ class SpaceNavigationDatabindPluginTest {
 
     verify(spaceTemplateService, times(1)).getSpaceTemplate(anyLong(), anyString(), any(Locale.class), anyBoolean());
 
+  }
+
+  @Test
+  @SneakyThrows
+  void serializeKeepsTheDataAddOnsHoldAboutAPage() {
+    SpaceTemplate spaceTemplate = mock(SpaceTemplate.class);
+    when(spaceTemplate.getLayout()).thenReturn("layout");
+    when(spaceTemplateService.getSpaceTemplate(anyLong(),
+                                               anyString(),
+                                               any(Locale.class),
+                                               anyBoolean())).thenReturn(spaceTemplate);
+    Page page = new Page("group_template", "layout", "home");
+    when(layoutService.findPages(any(SiteKey.class))).thenReturn(List.of(new PageContext(page.getPageKey(),
+                                                                                       Utils.toPageState(page))));
+    lenient().when(layoutService.getPage(page.getPageKey())).thenReturn(page);
+    when(pageExtensionDataService.exportData(page.getPageKey())).thenReturn(Map.of("files", "data"));
+
+    ByteArrayOutputStream archive = new ByteArrayOutputStream();
+    try (ZipOutputStream zipOutputStream = new ZipOutputStream(archive)) {
+      spaceNavigationDatabindPlugin.serialize("1", zipOutputStream, "root");
+    }
+
+    Map<String, String> exportedPages = new HashMap<>();
+    try (ZipInputStream zipInputStream = new ZipInputStream(new ByteArrayInputStream(archive.toByteArray()))) {
+      ZipEntry entry;
+      while ((entry = zipInputStream.getNextEntry()) != null) {
+        exportedPages.put(entry.getName(), new String(zipInputStream.readAllBytes(), StandardCharsets.UTF_8));
+      }
+    }
+    String exportedPage = exportedPages.entrySet()
+                                       .stream()
+                                       .filter(entry -> entry.getKey().endsWith("/pages/home.json"))
+                                       .map(Map.Entry::getValue)
+                                       .findFirst()
+                                       .orElseThrow();
+    assertEquals(Map.of("files", "data"), JsonUtils.fromJsonString(exportedPage, LayoutModel.class).getExtensionData());
   }
 
   @Test
@@ -229,6 +276,9 @@ class SpaceNavigationDatabindPluginTest {
     verify(pageLayoutService).updatePageLayout(anyString(), publishedPage.capture(), eq(true), eq("admin"));
     ArchiveLayoutFixtures.assertNoStoredElement(publishedPage.getValue());
     ArchiveLayoutFixtures.assertAcceptedByPublication(publishedPage.getValue());
+    verify(pageExtensionDataService).importData(new PageKey(SiteKey.groupTemplate("layout"), "home"),
+                                                Map.of("files", "data"),
+                                                "admin");
     verify(layoutService, never()).load(any(ApplicationState.class));
   }
 
@@ -236,7 +286,9 @@ class SpaceNavigationDatabindPluginTest {
     File tempFile = File.createTempFile("test", ".zip");
     try (FileOutputStream fos = new FileOutputStream(tempFile); ZipOutputStream zos = new ZipOutputStream(fos)) {
       addJsonToZip(zos, "space1/config.json", "{\"spaceTemplateId\":\"4\"}");
-      addJsonToZip(zos, "space1/pages/home.json", ArchiveLayoutFixtures.page("group", "4", "home"));
+      addJsonToZip(zos,
+                   "space1/pages/home.json",
+                   "{\"extensionData\":{\"files\":\"data\"}," + ArchiveLayoutFixtures.page("group", "4", "home").trim().substring(1));
     }
     return tempFile;
   }

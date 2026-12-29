@@ -32,6 +32,7 @@ import java.util.zip.ZipOutputStream;
 import com.fasterxml.jackson.core.type.TypeReference;
 import io.meeds.layout.model.*;
 import io.meeds.layout.service.NavigationLayoutService;
+import io.meeds.layout.service.PageExtensionDataService;
 import io.meeds.layout.service.PageLayoutService;
 import io.meeds.layout.service.PortletInstanceService;
 import io.meeds.layout.util.JsonUtils;
@@ -115,6 +116,9 @@ public class SpaceNavigationDatabindPlugin implements DatabindPlugin {
   private PageLayoutService       pageLayoutService;
 
   @Autowired
+  private PageExtensionDataService pageExtensionDataService;
+
+  @Autowired
   PortletInstanceService          portletInstanceService;
 
   @Autowired
@@ -165,6 +169,7 @@ public class SpaceNavigationDatabindPlugin implements DatabindPlugin {
         LayoutModel layoutModel = new LayoutModel(page, portletInstanceService, new PortletInstanceContext(true, null));
         retrieveBackgroundImages(layoutModel, fileService);
         layoutModel.resetStorage();
+        layoutModel.setExtensionData(pageExtensionDataService.exportData(page.getPageKey()));
         String pageJson = JsonUtils.toJsonString(layoutModel);
         writeToZip(zipOutputStream, folderPath + "/pages/" + page.getName() + ".json", pageJson);
       } catch (Exception e) {
@@ -286,8 +291,10 @@ public class SpaceNavigationDatabindPlugin implements DatabindPlugin {
         page.setHideSharedLayout(false);
 
         if (page.getPageKey() != null) {
-          layoutService.save(new PageContext(new PageKey(siteKey, page.getName()), Utils.toPageState(page)));
+          PageKey pageKey = new PageKey(siteKey, page.getName());
+          layoutService.save(new PageContext(pageKey, Utils.toPageState(page)));
           pageLayoutService.updatePageLayout(page.getPageKey().format(), page, true, username);
+          pageExtensionDataService.importData(pageKey, layoutModel.getExtensionData(), username);
         }
       }
     }
