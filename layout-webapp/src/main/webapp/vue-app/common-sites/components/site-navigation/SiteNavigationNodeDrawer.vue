@@ -393,7 +393,8 @@ export default {
         this.nodeLabel = parentNavigationNode.label;
         this.initialNodeLabel = parentNavigationNode.label;
         this.nodeIconColor = parentNavigationNode.iconColor || null;
-        this.description = this.descriptionsPerLanguage[eXo.env.portal.language] ?? parentNavigationNode.description ?? null;
+        // the user's own language only: the resolved description may be the default language's
+        this.description = this.descriptionsPerLanguage[eXo.env.portal.language] || null;
         this.nodeId = parentNavigationNode.name;
         this.nodeTarget = parentNavigationNode.target;
         if (this.navigationNode?.pageKey) {

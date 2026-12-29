@@ -187,6 +187,39 @@ public class NavigationLayoutServiceTest {
     assertNotNull(navigationLayoutService.createNode(nodeModel, TEST_USER));
   }
 
+  /**
+   * A created page carries its icon color, and its descriptions beside its names
+   */
+  @SuppressWarnings("unchecked")
+  @Test
+  public void createNodeStoresTheIconColorAndTheDescriptions() throws Exception {
+    when(navigationService.getNodeById(3L)).thenReturn(parentNodeData);
+    when(parentNodeData.getSiteKey()).thenReturn(SITE_KEY);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
+    when(navigationService.createNode(any(), any(), any(), any())).thenReturn(new NodeData[] { parentNodeData, nodeData });
+    when(nodeData.getId()).thenReturn("36");
+    when(navigationService.getNodeById(36L)).thenReturn(nodeData);
+    NavigationCreateModel nodeModel = new NavigationCreateModel();
+    nodeModel.setParentNodeId(3L);
+    nodeModel.setNodeId("teams");
+    nodeModel.setNodeLabel("Teams");
+    nodeModel.setVisible(true);
+    nodeModel.setIconColor("#1A2B3C");
+    nodeModel.setLabels(Map.of("en", "Teams", "fr", "Équipes"));
+    nodeModel.setDescriptions(Map.of("fr", "Nos équipes"));
+
+    navigationLayoutService.createNode(nodeModel, TEST_USER);
+
+    ArgumentCaptor<NodeState> state = ArgumentCaptor.forClass(NodeState.class);
+    verify(navigationService).createNode(eq(3L), any(), eq("teams"), state.capture());
+    assertEquals("#1A2B3C", state.getValue().getIconColor());
+    ArgumentCaptor<Map<Locale, State>> translations = ArgumentCaptor.forClass(Map.class);
+    verify(descriptionService).setDescriptions(eq("36"), translations.capture());
+    assertEquals(2, translations.getValue().size());
+    assertState("Teams", null, translations.getValue().get(Locale.ENGLISH));
+    assertState("Équipes", "Nos équipes", translations.getValue().get(Locale.FRENCH));
+  }
+
   @Test
   public void createDraftNode() throws IllegalAccessException, ObjectNotFoundException {
     when(nodeData.getId()).thenReturn("2");
