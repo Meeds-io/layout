@@ -19,46 +19,14 @@
  */
 package io.meeds.layout.plugin.renderer;
 
-import java.util.Collections;
-import java.util.List;
-import java.util.stream.StreamSupport;
-
-import io.meeds.layout.model.PortletInstanceContext;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
-import org.exoplatform.portal.config.model.Application;
-import org.exoplatform.portal.pom.spi.portlet.Portlet;
-
-import io.meeds.layout.model.PortletInstancePreference;
-import io.meeds.layout.plugin.PortletInstancePreferencePlugin;
-
-import lombok.SneakyThrows;
-
 @Service
-public class SpaceDirectoryPortletInstancePreferencePlugin implements PortletInstancePreferencePlugin {
-
-  private static final String SETTING_PREFERENCE_NAME = "name";
+public class SpaceDirectoryPortletInstancePreferencePlugin extends SettingNamePortletInstancePreferencePlugin {
 
   @Override
   public String getPortletName() {
     return "SpacesList";
-  }
-
-  @Override
-  @SneakyThrows
-  public List<PortletInstancePreference> generatePreferences(Application application, Portlet preferences, PortletInstanceContext portletInstanceContext) {
-    if (preferences == null) {
-      return Collections.emptyList();
-    }
-    return StreamSupport.stream(preferences.spliterator(), false)
-                          // remove generated setting name for the original
-                          // instance to avoid duplicating instances using the
-                          // same setting name
-                          .filter(p -> !StringUtils.equals(SETTING_PREFERENCE_NAME, p.getName()))
-                          .map(p -> new PortletInstancePreference(p.getName(), p.getValue()))
-                          .toList();
-    
   }
 
 }
