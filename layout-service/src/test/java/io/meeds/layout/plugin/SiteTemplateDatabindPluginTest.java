@@ -22,6 +22,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.zip.ZipInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -39,10 +42,12 @@ import io.meeds.layout.model.LayoutModel;
 import io.meeds.layout.model.SiteTemplate;
 import io.meeds.layout.plugin.translation.SiteTemplateTranslationPlugin;
 import io.meeds.layout.service.NavigationLayoutService;
+import io.meeds.layout.service.PageExtensionDataService;
 import io.meeds.layout.service.PageLayoutService;
 import io.meeds.layout.service.PortletInstanceService;
 import io.meeds.layout.service.SiteTemplateService;
 import io.meeds.layout.util.JsonUtils;
+import org.exoplatform.portal.mop.Utils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.exoplatform.commons.exception.ObjectNotFoundException;
@@ -100,6 +105,9 @@ class SiteTemplateDatabindPluginTest {
 
   @Mock
   private Identity                   userIdentity;
+
+  @MockitoBean
+  private PageExtensionDataService pageExtensionDataService;
 
   @MockitoBean
   private SiteTemplateService        siteTemplateService;
@@ -172,6 +180,42 @@ class SiteTemplateDatabindPluginTest {
 
     verify(siteTemplateService, times(1)).getSiteTemplate(1L, Locale.getDefault());
 
+  }
+
+  @Test
+  @SneakyThrows
+  void serializeKeepsTheDataAddOnsHoldAboutAPage() {
+    SiteTemplate siteTemplate = mock(SiteTemplate.class);
+    PortalConfig portalConfig = mock(PortalConfig.class);
+    when(siteTemplate.getLayout()).thenReturn("layout");
+    when(portalConfig.getPortalLayout()).thenReturn(mock(SiteLayout.class));
+    when(siteTemplateService.getSiteTemplate(anyLong(), any(Locale.class))).thenReturn(siteTemplate);
+    when(layoutService.getPortalConfig(any(SiteKey.class))).thenReturn(portalConfig);
+    Page page = new Page("portal_template", "layout", "home");
+    when(layoutService.findPages(any(SiteKey.class))).thenReturn(List.of(new PageContext(page.getPageKey(),
+                                                                                       Utils.toPageState(page))));
+    lenient().when(layoutService.getPage(page.getPageKey())).thenReturn(page);
+    when(pageExtensionDataService.exportData(page.getPageKey())).thenReturn(Map.of("files", "data"));
+
+    ByteArrayOutputStream archive = new ByteArrayOutputStream();
+    try (ZipOutputStream zipOutputStream = new ZipOutputStream(archive)) {
+      siteTemplateDatabindPlugin.serialize("1", zipOutputStream, "root");
+    }
+
+    Map<String, String> exportedPages = new HashMap<>();
+    try (ZipInputStream zipInputStream = new ZipInputStream(new ByteArrayInputStream(archive.toByteArray()))) {
+      ZipEntry entry;
+      while ((entry = zipInputStream.getNextEntry()) != null) {
+        exportedPages.put(entry.getName(), new String(zipInputStream.readAllBytes(), StandardCharsets.UTF_8));
+      }
+    }
+    String exportedPage = exportedPages.entrySet()
+                                       .stream()
+                                       .filter(entry -> entry.getKey().endsWith("/pages/home.json"))
+                                       .map(Map.Entry::getValue)
+                                       .findFirst()
+                                       .orElseThrow();
+    assertEquals(Map.of("files", "data"), JsonUtils.fromJsonString(exportedPage, LayoutModel.class).getExtensionData());
   }
 
   @Test
@@ -260,6 +304,7 @@ class SiteTemplateDatabindPluginTest {
     verify(pageLayoutService).updatePageLayout(anyString(), publishedPage.capture(), eq(true), eq("admin"));
     ArchiveLayoutFixtures.assertNoStoredElement(publishedPage.getValue());
     ArchiveLayoutFixtures.assertAcceptedByPublication(publishedPage.getValue());
+    verify(pageExtensionDataService).importData(publishedPage.getValue().getPageKey(), Map.of("files", "data"), "admin");
     verify(layoutService, never()).load(any(ApplicationState.class));
   }
 
@@ -270,7 +315,7 @@ class SiteTemplateDatabindPluginTest {
                    "site1/config.json",
                    "{\"names\":{\"en\":\"Test Site\"},\"descriptions\":{\"en\":\"Desc\"},\"siteDefinition\":{"
                        + "\"name\":\"name1\",\"type\":\"PORTAL\",\"layout\":" + ArchiveLayoutFixtures.siteLayout() + "}}");
-      addJsonToZip(zos, "site1/pages/home.json", ArchiveLayoutFixtures.page("portal", "name1", "home"));
+      addJsonToZip(zos, "site1/pages/home.json", "{\"extensionData\":{\"files\":\"data\"}," + ArchiveLayoutFixtures.page("portal", "name1", "home").trim().substring(1));
     }
     return tempFile;
   }

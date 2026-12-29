@@ -399,6 +399,16 @@ public class LayoutDraftService {
   }
 
   /**
+   * @param  pageKey a page, a user's draft or not
+   * @return         the key of the page drafted, or the given key when it isn't
+   *                 the one of a draft
+   */
+  public static PageKey livePageKey(PageKey pageKey) {
+    int index = pageKey.getName().lastIndexOf(DRAFT_NAME_MARKER);
+    return index > 0 ? new PageKey(pageKey.getSite(), pageKey.getName().substring(0, index)) : pageKey;
+  }
+
+  /**
    * @param  liveSite the live site
    * @param  username the editing user
    * @return the name SiteLayoutService.createDraftSite gives that user's draft

@@ -233,6 +233,8 @@ public class LayoutDraftServiceTest {
   public void draftNamesFollowTheEditors() {
     assertEquals("home_draft_john", layoutDraftService.draftNodeName("home", USER));
     assertEquals(PageKey.parse("portal::test::home_draft_john"), LayoutDraftService.draftPageKey(LIVE_PAGE, USER));
+    assertEquals(LIVE_PAGE, LayoutDraftService.livePageKey(PageKey.parse("portal::test::home_draft_john")));
+    assertEquals(LIVE_PAGE, LayoutDraftService.livePageKey(LIVE_PAGE));
     assertEquals("group_/spaces/x_draft_john", LayoutDraftService.draftSiteName(new PortalConfig("group", "/spaces/x"), USER));
   }
 

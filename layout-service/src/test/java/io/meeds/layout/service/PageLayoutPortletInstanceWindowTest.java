@@ -95,6 +95,9 @@ public class PageLayoutPortletInstanceWindowTest {
                                                                 REMOVED_GROUP);
 
   @MockitoBean
+  private PageExtensionDataService pageExtensionDataService;
+
+  @MockitoBean
   private LayoutService                    layoutService;
 
   @MockitoBean

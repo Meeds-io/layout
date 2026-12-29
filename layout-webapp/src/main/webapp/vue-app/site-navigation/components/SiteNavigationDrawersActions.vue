@@ -22,6 +22,9 @@
     <manage-permissions-drawer />
     <site-navigation-node-drawer />
     <site-navigation-element-drawer />
+    <extension-registry-components
+      name="site-navigation"
+      type="site-navigation-drawers" />
     <layout-image-illustration-preview />
   </div>
 </template>

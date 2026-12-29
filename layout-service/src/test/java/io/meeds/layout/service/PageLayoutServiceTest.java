@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.Objects;
 
@@ -149,6 +150,9 @@ public class PageLayoutServiceTest {
                                                                    "/" + "a".repeat(2048),
                                                                    "",
                                                                    null);
+
+  @MockitoBean
+  private PageExtensionDataService pageExtensionDataService;
 
   @MockitoBean
   private LayoutService           layoutService;
@@ -465,6 +469,29 @@ public class PageLayoutServiceTest {
                                             && p.getLink().equals(pageModel.getLink())
                                             && p.getType().equals(PageType.LINK.name())
                                             && p.getTitle().equals(pageTitle)));
+  }
+
+  @Test
+  @SneakyThrows
+  public void createPageFromTemplateWritesTheTemplatePageData() {
+    PageCreateModel pageModel = mock(PageCreateModel.class);
+    when(pageModel.getPageSiteType()).thenReturn(SITE_KEY.getTypeName());
+    when(pageModel.getPageSiteName()).thenReturn(SITE_KEY.getName());
+    when(pageModel.getPageName()).thenReturn(PAGE_KEY.getName());
+    when(pageModel.getPageTemplateId()).thenReturn(2l);
+    when(portalConfig.getAccessPermissions()).thenReturn(new String[] { "site permission" });
+    when(portalConfig.getEditPermission()).thenReturn("site edit permission");
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(portalConfig);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
+    PageTemplate pageTemplate = mock(PageTemplate.class);
+    when(pageTemplate.getContent()).thenReturn("{\"extensionData\":{\"files\":\"data\"}}");
+    when(pageTemplateService.getPageTemplate(2l)).thenReturn(pageTemplate);
+
+    pageLayoutService.createPage(pageModel, TEST_USER);
+
+    ArgumentCaptor<Page> savedPage = ArgumentCaptor.forClass(Page.class);
+    verify(layoutService).save(any(PageContext.class), savedPage.capture());
+    verify(pageExtensionDataService).importData(savedPage.getValue().getPageKey(), Map.of("files", "data"), TEST_USER);
   }
 
   /**
