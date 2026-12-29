@@ -1012,6 +1012,32 @@ function getPageImageLayers(container) {
   ].filter(layer => layer);
 }
 
+// The attributes a section's element carries for its options: the skin reads the mobile order and the decoration, the
+// top bar its style, and the links to an anchor find their section
+export function getSectionAttributes(container) {
+  return {
+    // The blocks with anchors of their own (Accordion, Tabs) give way to the section carrying the same one as its id
+    id: container?.anchor || null,
+    'data-mobile-order': container?.mobileOrder || null,
+    'data-anchor': container?.anchor || null,
+    'data-topbar-style': container?.topbarStyle || null,
+    'data-decoration': container?.decoration || null,
+    'data-decoration-position': container?.decoration && container.decorationPosition || null,
+  };
+}
+
+// The style of a section's element: its background, and its decoration's colour
+export function getSectionStyle(container) {
+  const style = getStyle(container, {
+    onlyBackgroundStyle: true,
+    sectionStyle: true,
+  });
+  return container?.decoration && container.decorationColor ? {
+    ...style,
+    '--sectionDecorationColor': container.decorationColor,
+  } : style;
+}
+
 export function getBackgroundLayerStyle(container, options) {
   if (options?.noBackgroundStyle) {
     return null;

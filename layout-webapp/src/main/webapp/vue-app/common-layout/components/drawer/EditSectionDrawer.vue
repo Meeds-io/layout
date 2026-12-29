@@ -178,6 +178,15 @@
             </v-radio-group>
           </div>
         </template>
+        <div v-else class="text-header mt-4">
+          {{ $t('layout.advancedOptions') }}
+        </div>
+        <layout-editor-section-options-input
+          v-model="section"
+          :used-anchors="usedAnchors"
+          :columns-kept="columnsKept"
+          :several-rows="!isDynamicSection && rows > 1"
+          @valid="validOptions = $event" />
       </v-card>
     </template>
     <template #footer>
@@ -198,7 +207,7 @@
           <span class="text-none">{{ $t('layout.cancel') }}</span>
         </v-btn>
         <v-btn
-          :disabled="!modified"
+          :disabled="!modified || !validOptions"
           class="btn btn-primary ms-4"
           @click="apply">
           <span class="text-none">{{ $t('layout.apply') }}</span>
@@ -230,6 +239,8 @@ export default {
     stickyApplication: false,
     optionsModified: false,
     savingAsTemplate: false,
+    usedAnchors: [],
+    validOptions: true,
   }),
   computed: {
     colsCount() {
@@ -243,6 +254,12 @@ export default {
     },
     isDynamicSection() {
       return this.sectionType === this.$layoutUtils.flexTemplate;
+    },
+    columnsKept() {
+      return this.viewOption === 'hideMobile'
+        || !!this.mobileInColumns
+        // A Footer section has its own arrangement on mobile
+        || !!this.section?.cssClass?.includes?.('layout-footer-section');
     },
   },
   watch: {
@@ -296,7 +313,9 @@ export default {
     },
   },
   methods: {
-    open(section, index, length) {
+    open(section, index, length, usedAnchors) {
+      this.usedAnchors = usedAnchors || [];
+      this.validOptions = true;
       this.section = JSON.parse(JSON.stringify(section));
       this.section.children = section.children;
       this.stickyApplication = this.section.cssClass?.includes?.('layout-sticky-application');

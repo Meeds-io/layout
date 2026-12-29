@@ -162,7 +162,11 @@ export default {
     editSection(index) {
       const parentContainer = this.$layoutUtils.getParentContainer(this.layoutToEdit);
       if (parentContainer) {
-        this.$refs.sectionEditDrawer.open(parentContainer.children[index], index, parentContainer.children.length);
+        this.$refs.sectionEditDrawer.open(
+          parentContainer.children[index],
+          index,
+          parentContainer.children.length,
+          parentContainer.children.filter((c, i) => i !== index && c.anchor).map(c => c.anchor));
       }
     },
     openApplicationCategoryDrawer(sectionId, container) {

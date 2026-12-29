@@ -169,6 +169,12 @@ public class EntityMapper {
                        || StringUtils.isNotBlank(layoutModel.getTextHeaderColor())
                        || StringUtils.isNotBlank(layoutModel.getTextSubtitleColor())
                        || StringUtils.isNotBlank(layoutModel.getIconColor())
+                       || StringUtils.isNotBlank(layoutModel.getMobileOrder())
+                       || StringUtils.isNotBlank(layoutModel.getAnchor())
+                       || StringUtils.isNotBlank(layoutModel.getTopbarStyle())
+                       || StringUtils.isNotBlank(layoutModel.getDecoration())
+                       || StringUtils.isNotBlank(layoutModel.getDecorationColor())
+                       || StringUtils.isNotBlank(layoutModel.getDecorationPosition())
                        || StringUtils.isNotBlank(layoutModel.getTextTitleBackgroundColor())
                        || StringUtils.isNotBlank(layoutModel.getTextTitleBackgroundImage())
                        || StringUtils.isNotBlank(layoutModel.getTextHeaderBackgroundColor())
@@ -214,6 +220,12 @@ public class EntityMapper {
       cssStyle.setTextSubtitleFontWeight(layoutModel.getTextSubtitleFontWeight());
       cssStyle.setTextSubtitleFontStyle(layoutModel.getTextSubtitleFontStyle());
       cssStyle.setIconColor(layoutModel.getIconColor());
+      cssStyle.setMobileOrder(layoutModel.getMobileOrder());
+      cssStyle.setAnchor(layoutModel.getAnchor());
+      cssStyle.setTopbarStyle(layoutModel.getTopbarStyle());
+      cssStyle.setDecoration(layoutModel.getDecoration());
+      cssStyle.setDecorationColor(layoutModel.getDecorationColor());
+      cssStyle.setDecorationPosition(layoutModel.getDecorationPosition());
       cssStyle.setTextTitleBackgroundColor(layoutModel.getTextTitleBackgroundColor());
       cssStyle.setTextTitleBackgroundImage(layoutModel.getTextTitleBackgroundImage());
       cssStyle.setTextTitleBackgroundEffect(layoutModel.getTextTitleBackgroundEffect());

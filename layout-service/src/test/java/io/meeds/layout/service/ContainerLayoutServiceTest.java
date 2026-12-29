@@ -237,6 +237,22 @@ class ContainerLayoutServiceTest {
 
 
   @Test
+  public void cloneContainerAsACopyDropsTheAnchorOfTheSection() {
+    org.exoplatform.portal.config.model.ModelStyle style = new org.exoplatform.portal.config.model.ModelStyle();
+    style.setAnchor("pricing");
+    style.setTopbarStyle("DARK");
+    org.exoplatform.portal.config.model.Container section = new org.exoplatform.portal.config.model.Container("5");
+    section.setTemplate("FlexContainer");
+    section.setCssStyle(style);
+
+    org.exoplatform.portal.config.model.ModelStyle copy = containerLayoutService.cloneContainer(section, true).getCssStyle();
+    org.junit.jupiter.api.Assertions.assertNull(copy.getAnchor());
+    org.junit.jupiter.api.Assertions.assertEquals("DARK", copy.getTopbarStyle());
+    // A section saved as a template keeps its anchor
+    org.junit.jupiter.api.Assertions.assertEquals("pricing", containerLayoutService.cloneContainer(section).getCssStyle().getAnchor());
+  }
+
+  @Test
   public void cloneContainerAsACopyExportsEveryNestedWindowAsACopy() {
     org.exoplatform.portal.config.model.Application window = new org.exoplatform.portal.config.model.Application("7");
     window.setState(new org.exoplatform.portal.config.model.PersistentApplicationState("7"));

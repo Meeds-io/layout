@@ -909,6 +909,63 @@ public class SiteLayoutServiceTest {
 
   @Test
   @SneakyThrows
+  public void updateSiteLayoutWritesTheMobileOrderPropertyWhenItChanged() {
+    PortalConfig site = mock(PortalConfig.class);
+    SiteLayout siteLayout = new SiteLayout();
+    ModelStyle style = new ModelStyle();
+    siteLayout.setCssStyle(style);
+    when(site.getPortalLayout()).thenReturn(siteLayout);
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(portalConfig);
+    when(aclService.canEditSite(SITE_KEY, TEST_USER)).thenReturn(true);
+
+    // Neither stored nor chosen: nothing to write
+    siteLayoutService.updateSiteLayout(SITE_KEY, site, true, TEST_USER);
+    verify(layoutService, never()).updateSiteProperty(any(), any(), any(), any());
+
+    style.setMobileOrder("REVERSED");
+    siteLayoutService.updateSiteLayout(SITE_KEY, site, true, TEST_USER);
+    org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(layoutService);
+    inOrder.verify(layoutService, org.mockito.Mockito.times(2)).save(portalConfig);
+    inOrder.verify(layoutService).updateSiteProperty(SITE_KEY, "mobileOrder", "REVERSED", null);
+
+    // Already stored: not written again
+    when(portalConfig.getProperty("mobileOrder")).thenReturn("REVERSED");
+    org.mockito.Mockito.clearInvocations(layoutService);
+    siteLayoutService.updateSiteLayout(SITE_KEY, site, true, TEST_USER);
+    verify(layoutService, never()).updateSiteProperty(any(), any(), any(), any());
+
+    // Back to natural: removed
+    style.setMobileOrder(null);
+    siteLayoutService.updateSiteLayout(SITE_KEY, site, true, TEST_USER);
+    verify(layoutService).updateSiteProperty(SITE_KEY, "mobileOrder", null, null);
+  }
+
+  @Test
+  @SneakyThrows
+  public void restoreSiteAlignsTheMobileOrderPropertyWithTheRestoredLayout() {
+    when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(portalConfig);
+    when(aclService.canEditSite(SITE_KEY, TEST_USER)).thenReturn(true);
+    when(portalConfigService.canRestore(SITE_KEY.getTypeName(), SITE_KEY.getName())).thenReturn(true);
+    when(portalConfig.getPortalLayout()).thenReturn(new SiteLayout());
+    // The restore puts the packaged layout back and keeps the stored property
+    when(portalConfig.getProperty("mobileOrder")).thenReturn("REVERSED");
+
+    siteLayoutService.restoreSite(SITE_KEY, ImportMode.OVERWRITE, false, false, false, TEST_USER);
+    verify(layoutService, never()).updateSiteProperty(any(), any(), any(), any());
+
+    siteLayoutService.restoreSite(SITE_KEY, ImportMode.OVERWRITE, true, false, false, TEST_USER);
+    org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(portalConfigService, layoutService);
+    inOrder.verify(portalConfigService).restoreSite(SITE_KEY.getTypeName(),
+                                                    SITE_KEY.getName(),
+                                                    ImportMode.OVERWRITE,
+                                                    true,
+                                                    false,
+                                                    false);
+    inOrder.verify(layoutService).updateSiteProperty(SITE_KEY, "mobileOrder", null, null);
+  }
+
+  @Test
+  @SneakyThrows
   public void updateSiteLayoutStripsTheProtectedPreferencesBeforeTheStorageReset() {
     PortalConfig site = mock(PortalConfig.class);
     SiteLayout siteLayout = new SiteLayout();
