@@ -461,6 +461,8 @@ public class SiteLayoutRest {
       siteApplicationPreferencesService.updatePreferences(new SiteKey(siteType, siteName),
                                                           applicationId,
                                                           preferences,
+                                                          portletPreferenceList.getImages() == null ? Map.of() :
+                                                                                                    portletPreferenceList.getImages(),
                                                           request.getRemoteUser());
     } catch (ObjectNotFoundException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());

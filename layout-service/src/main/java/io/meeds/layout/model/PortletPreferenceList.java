@@ -19,6 +19,7 @@
 package io.meeds.layout.model;
 
 import java.util.List;
+import java.util.Map;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -30,5 +31,11 @@ import lombok.NoArgsConstructor;
 public class PortletPreferenceList {
 
   private List<PortletInstancePreference> preferences;
+
+  /**
+   * The images of the top bar navigation's cards to save with its preferences:
+   * upload id by page name, blank to remove the card's image
+   */
+  private Map<String, String>             images;
 
 }
