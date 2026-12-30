@@ -133,7 +133,7 @@
         </v-list-item-title>
       </v-list-item>
       <v-list-item
-        v-if="pasteMode"
+        v-if="canPaste"
         @click="pasteNode">
         <v-list-item-icon class="me-1">
           <v-icon
@@ -258,6 +258,9 @@ export default {
     isSystemVisibility() {
       return this.navigationNode?.visibility === 'SYSTEM';
     },
+    canPaste() {
+      return this.pasteMode && (this.pasteMode !== 'Cut' || !this.isInSubtree(this.nodeToPaste));
+    },
     cantBeDeletedLabel() {
       return this.isSystemVisibility && this.$t('layout.defaultNodeCantBeDeleted') || this.$t('layout.rootNodeCantBeDeleted');
     }
@@ -331,6 +334,9 @@ export default {
     copyNode() {
       this.$root.$emit('copy-node', this.navigationNode);
     },
+    isInSubtree(node) {
+      return node.id === this.nodeId || !!node.children?.some(child => this.isInSubtree(child));
+    },
     pasteNode() {
       if (this.navigationNode.children.length) {
         const index = this?.navigationNode?.children?.findIndex?.(navNode => navNode.name === this.nodeToPaste.name);
@@ -340,9 +346,10 @@ export default {
         } 
       }
       if (this.pasteMode === 'Cut') {
-        this.$navigationLayoutService.moveNode(this.nodeToPaste.id, this.navigationNode.id, null).then(() => {
-          this.$root.$emit('refresh-navigation-nodes');
-        });
+        this.$navigationLayoutService.moveNode(this.nodeToPaste.id, this.navigationNode.id, null)
+          .then(() => this.$root.$emit('refresh-navigation-nodes'))
+          .catch(e => this.$root.$emit('alert-message', this.$t(e?.message === 'navigation.move.notAccepted'
+            && 'siteNavigation.label.pasteNode.notAccepted' || 'siteNavigation.errorUpdatingNode'), 'error'));
       } else if (this.pasteMode === 'Copy') {
         this.pasteCopiedNode(this.navigationNode.id, this.nodeToPaste);
       }
