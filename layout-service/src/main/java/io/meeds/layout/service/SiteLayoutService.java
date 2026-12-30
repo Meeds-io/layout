@@ -64,6 +64,7 @@ import org.exoplatform.social.core.plugin.SiteTranslationPlugin;
 import io.meeds.common.ContainerTransactional;
 import io.meeds.layout.util.LayoutStorageValidator;
 import io.meeds.layout.util.LayoutStyleValidator;
+import io.meeds.layout.util.PortletUtils;
 import io.meeds.social.translation.service.TranslationService;
 
 import lombok.SneakyThrows;
@@ -423,9 +424,12 @@ public class SiteLayoutService {
                                                      username));
     }
     LayoutStyleValidator.validate(site.getPortalLayout());
-    // a window the client creates gets no protected preference; a stored one
-    // keeps its own, which the storage reset copies
+    // a window to create gets no protected preference, and an administrator
+    // preference only as section templates and portlet instances hold it,
+    // unless the user is an administrator; a window sent by its storage id
+    // keeps its stored preferences
     portletService.stripProtectedPreferences(Collections.singletonList(site.getPortalLayout()));
+    portletService.stripUnknownAdministratorPreferences(Collections.singletonList(site.getPortalLayout()), username);
     // A draft save keeps the windows and containers it names by storage id,
     // and a publication copies each window it names with its preferences:
     // each one must already be held by the edited site layout, which a
@@ -458,8 +462,10 @@ public class SiteLayoutService {
    * for a page window: the given values replace the window's preferences, or
    * are set over them when keepExisting is true, but for its protected
    * preferences, which only the portlet writes: a posted one is refused, a
-   * stored one is kept. Like a site layout save that is not a publication, it
-   * broadcasts nothing.
+   * stored one is kept. A preference only an administrator writes accepts from
+   * another user its stored value or null alone, and keeps its stored value
+   * when the values replace the whole set, unless they send null. Like a site
+   * layout save that is not a publication, it broadcasts nothing.
    */
   public void updateSiteApplicationPreferences(SiteKey siteKey,
                                                long applicationId,
@@ -476,31 +482,15 @@ public class SiteLayoutService {
     if (application == null) {
       throw new ObjectNotFoundException(String.format("Application with id %s wasn't found in site %s", applicationId, siteKey));
     }
-    // a protected preference is written by its portlet only: refused when
-    // posted, and its stored value kept whatever the mode
-    Set<String> protectedPreferences = portletService.getProtectedPreferences(layoutService.getId(application.getState()));
-    if (preferences.stream().anyMatch(preference -> protectedPreferences.contains(preference.getName()))) {
-      throw new IllegalAccessException(String.format("A protected preference of application %s can't be set by user %s",
-                                                     applicationId,
-                                                     username));
-    }
-    Portlet storedPreferences = keepExisting || !protectedPreferences.isEmpty() ? layoutService.load(application.getState())
-                                                                                : null;
-    Portlet portletPreferences;
-    if (keepExisting) {
-      portletPreferences = storedPreferences == null ? new Portlet() : storedPreferences;
-    } else {
-      portletPreferences = new Portlet();
-      if (storedPreferences != null) {
-        protectedPreferences.stream()
-                            .map(storedPreferences::getPreference)
-                            .filter(Objects::nonNull)
-                            .forEach(portletPreferences::putPreference);
-      }
-    }
-    for (PortletInstancePreference preference : preferences) {
-      portletPreferences.setValue(preference.getName(), preference.getValue());
-    }
+    String contentId = layoutService.getId(application.getState());
+    Portlet portletPreferences =
+                               PortletUtils.getPreferencesToSave(preferences,
+                                                                 portletService.getProtectedPreferences(contentId),
+                                                                 portletService.getReservedPreferences(contentId, username),
+                                                                 () -> layoutService.load(application.getState()),
+                                                                 keepExisting,
+                                                                 applicationId,
+                                                                 username);
     layoutService.save(application.getState(), portletPreferences);
   }
 

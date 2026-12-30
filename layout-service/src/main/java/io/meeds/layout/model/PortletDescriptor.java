@@ -56,6 +56,14 @@ public class PortletDescriptor {
    */
   private List<String> protectedPreferences;
 
+  /**
+   * The preference names only an administrator writes, declared by its
+   * {@code layout-administrator-preferences} init-param: the layout API keeps
+   * another user's value only when a section template or a portlet instance
+   * holds it.
+   */
+  private List<String> administratorPreferences;
+
   public String getContentId() {
     return applicationName + "/" + portletName;
   }
