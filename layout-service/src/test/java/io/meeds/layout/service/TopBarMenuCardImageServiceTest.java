@@ -21,16 +21,26 @@ package io.meeds.layout.service;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
+import org.apache.commons.codec.binary.Base64;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,18 +48,23 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.exoplatform.commons.file.model.FileItem;
 import org.exoplatform.commons.file.services.FileService;
 import org.exoplatform.portal.config.UserACL;
 import org.exoplatform.social.attachment.AttachmentService;
+import org.exoplatform.social.attachment.model.UploadedAttachmentDetail;
 import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.metadata.MetadataService;
 import org.exoplatform.social.metadata.model.Metadata;
 import org.exoplatform.social.metadata.model.MetadataItem;
+import org.exoplatform.upload.UploadResource;
+
+import io.meeds.layout.model.TopBarMenuCardImageFile;
 
 /**
- * The uploads refused, and the copies that fail part way, which the attachment
- * service only logs. What a save leaves in the database is
- * {@link TopBarMenuCardImageStorageTest}'s.
+ * The uploads refused, the copies that fail part way, which the attachment
+ * service only logs, and the images an archive leaves out. What a save leaves
+ * in the database is {@link TopBarMenuCardImageStorageTest}'s.
  */
 @ExtendWith(MockitoExtension.class)
 class TopBarMenuCardImageServiceTest {
@@ -163,6 +178,80 @@ class TopBarMenuCardImageServiceTest {
     service.deleteSiteImages(5l);
     assertEquals(List.of(), images.get("5:menu:solutions"));
     assertEquals(List.of("b"), images.get("55:menu:solutions"));
+  }
+
+  @Test
+  void exportsTheNewestImageOfEachCardAndLeavesOutTheOnesItCantRead() throws Exception {
+    put("5:menu:solutions", "1");
+    put("5:menu:solutions", "2");
+    put("5:menu:offers", "3");
+    put("5:menu:product", "4");
+    put("5:menu:pricing", "unreadable");
+    put("55:menu:solutions", "6");
+    when(fileService.getFile(2l)).thenReturn(file("image/webp", "newest"));
+    when(fileService.getFile(3l)).thenReturn(null);
+    when(fileService.getFile(4l)).thenReturn(file("image/png", null));
+    assertEquals(List.of(imageFile("solutions", "image/webp", "newest")), service.exportSiteImages(5l));
+  }
+
+  @Test
+  void importsEachCardsImageOnceAndGoesOnAfterOneThatIsNotSaved() throws Exception {
+    List<File> files = new ArrayList<>();
+    doAnswer(invocation -> {
+      UploadResource resource = invocation.<UploadedAttachmentDetail> getArgument(0).getUploadedResource();
+      File file = new File(resource.getStoreLocation());
+      files.add(file);
+      if (invocation.<String> getArgument(2).endsWith("offers")) {
+        throw new IOException("not saved");
+      }
+      put(invocation.getArgument(2), resource.getFileName() + " " + resource.getMimeType() + " " + Files.readString(file.toPath()));
+      return null;
+    }).when(attachmentService).saveAttachment(any(), eq(TYPE), anyString(), eq(null), eq(9l));
+
+    service.importSiteImages(5l,
+                             List.of(imageFile("offers", "image/png", "a"),
+                                     imageFile("solutions", "image/jpeg", "b"),
+                                     imageFile("solutions", "image/png", "c")),
+                             9l);
+
+    assertEquals(Map.of("5:menu:solutions", List.of("card-image.jpeg image/jpeg b")), images);
+    // the images' temporary files don't stay on the server, saved or not
+    assertEquals(List.of(false, false), files.stream().map(File::exists).toList());
+  }
+
+  @Test
+  void importsNoImageTheDrawerWouldRefuse() {
+    List<TopBarMenuCardImageFile> refused = new ArrayList<>();
+    refused.add(null);
+    refused.add(imageFile("solutions", "image/svg+xml", "a"));
+    refused.add(imageFile("solutions", null, "a"));
+    refused.add(imageFile("solutions", "image/png", ""));
+    refused.add(imageFile("solutions", "image/png", "a".repeat((int) TopBarMenuCardImageService.MAX_IMAGE_SIZE + 1)));
+    refused.add(imageFile("a/b", "image/png", "a"));
+    refused.add(new TopBarMenuCardImageFile("menu:x", "solutions", "image/png", "YQ=="));
+    // not one character of Base64
+    refused.add(new TopBarMenuCardImageFile("menu", "solutions", "image/png", "!!"));
+
+    service.importSiteImages(5l, refused, 9l);
+    service.importSiteImages(5l, null, 9l);
+
+    verifyNoInteractions(attachmentService);
+  }
+
+  private static TopBarMenuCardImageFile imageFile(String pageName, String mimeType, String content) {
+    return new TopBarMenuCardImageFile("menu", pageName, mimeType, Base64.encodeBase64String(content.getBytes()));
+  }
+
+  private static FileItem file(String mimeType, String content) throws Exception {
+    return new FileItem(1l,
+                        "image",
+                        mimeType,
+                        "attachments",
+                        1l,
+                        new Date(),
+                        USER,
+                        false,
+                        content == null ? null : new ByteArrayInputStream(content.getBytes()));
   }
 
   private void put(String objectId, String file) {
