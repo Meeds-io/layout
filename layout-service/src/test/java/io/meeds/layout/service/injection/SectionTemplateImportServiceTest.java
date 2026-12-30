@@ -23,8 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -33,12 +33,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import org.exoplatform.commons.api.settings.SettingService;
@@ -54,36 +54,42 @@ import io.meeds.layout.service.PortletService;
 import io.meeds.layout.service.SectionTemplateService;
 import io.meeds.layout.util.JsonUtils;
 
-@SpringBootTest(classes = { SectionTemplateImportService.class })
 @ExtendWith(MockitoExtension.class)
 public class SectionTemplateImportServiceTest {
 
-  @MockitoBean
+  @Mock
   private LayoutAclService               layoutAclService;
 
-  @MockitoBean
+  @Mock
   private LayoutTranslationImportService layoutTranslationService;
 
-  @MockitoBean
+  @Mock
   private AttachmentService              attachmentService;
 
-  @MockitoBean
+  @Mock
   private SectionTemplateService         sectionTemplateService;
 
-  @MockitoBean
+  @Mock
   private PortletService                 portletService;
 
-  @MockitoBean
+  @Mock
   private SettingService                 settingService;
 
-  @MockitoBean
+  @Mock
   private ConfigurationManager           configurationManager;
 
-  @MockitoBean
+  @Mock
   private SectionTemplateDatabindPlugin  sectionTemplateDatabindPlugin;
 
-  @Autowired
+  // Built with no Spring context, which would start an import in another thread
+  // on the mocks that the tests stub
+  @InjectMocks
   private SectionTemplateImportService   sectionTemplateImportService;
+
+  @BeforeEach
+  void setUp() {
+    ReflectionTestUtils.setField(sectionTemplateImportService, "sectionTemplateImportVersion", 1L);
+  }
 
   @Test
   public void init() {
@@ -95,7 +101,6 @@ public class SectionTemplateImportServiceTest {
 
   @Test
   public void aShippedTemplateWithNoBackgroundImageIsStoredAsWritten() {
-    clearInvocations(sectionTemplateDatabindPlugin);
     String content = "{\"template\":\"FlexContainer\",\"children\":[{\"template\":\"CellContainer\"}]}";
 
     assertEquals(content, sectionTemplateImportService.toStoredContent(content));
@@ -139,7 +144,8 @@ public class SectionTemplateImportServiceTest {
                                                                                      "fr", "<h2>Titre</h2>"));
     String content = section("{\"pages\":{\"\":\"i18n:k.text\"}}");
 
-    when(layoutTranslationService.getLanguages()).thenReturn(List.of("en", "fr", "de"));
+    // Not read for a page's text: with it, a copy in German would show
+    lenient().when(layoutTranslationService.getLanguages()).thenReturn(List.of("en", "fr", "de"));
 
     Map<String, Object> data = dataInit(sectionTemplateImportService.translateTexts(content));
 
@@ -156,7 +162,6 @@ public class SectionTemplateImportServiceTest {
 
   @Test
   public void aContentWithNoKeyIsLeftAsWritten() {
-    clearInvocations(layoutTranslationService);
     String plainText = section("{\"pages\":{\"\":\"<p>Hello</p>\"}}");
     String notJson = "{\"template\":\"FlexContainer\",\"children\":[{\"contentId\":\"content/Image\",\"preferences\":[{\"name\":\"data.init\",\"value\":\"i18n:UklGR\"}]}]}";
     String otherPreference = "{\"template\":\"FlexContainer\",\"children\":[{\"contentId\":\"content/Button\",\"preferences\":[{\"name\":\"title\",\"value\":\"{\\\"en\\\":\\\"i18n:k\\\"}\"}]}]}";
