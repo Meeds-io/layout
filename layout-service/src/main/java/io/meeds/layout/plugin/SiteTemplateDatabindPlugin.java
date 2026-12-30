@@ -99,6 +99,7 @@ import io.meeds.layout.service.PageLayoutService;
 import io.meeds.layout.service.PortletInstanceService;
 import io.meeds.layout.service.SiteLayoutService;
 import io.meeds.layout.service.SiteTemplateService;
+import io.meeds.layout.service.TopBarMenuCardImageService;
 import io.meeds.layout.util.JsonUtils;
 import io.meeds.social.databind.model.DatabindReport;
 import io.meeds.social.databind.plugin.DatabindPlugin;
@@ -163,6 +164,9 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
 
   @Autowired
   private PageExtensionDataService     pageExtensionDataService;
+
+  @Autowired
+  private TopBarMenuCardImageService   topBarMenuCardImageService;
 
   private long                    superUserIdentityId;
 
@@ -237,6 +241,7 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
 
     siteDefinition.getLayout().resetStorage();
     databind.setSiteDefinition(siteDefinition);
+    databind.setMenuCardImages(topBarMenuCardImageService.exportSiteImages(portalConfig.getId()));
 
     String jsonData = JsonUtils.toJsonString(databind);
 
@@ -445,6 +450,10 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
       }
       layoutService.create(portalConfig);
       portalConfig = layoutService.getPortalConfig(portalConfig.getType(), portalConfig.getName());
+      // They go with the layout that holds the cards' texts, and follow it to the template made from this site
+      topBarMenuCardImageService.importSiteImages(portalConfig.getId(),
+                                                  siteTemplateDatabind.getMenuCardImages(),
+                                                  getSuperUserIdentityId());
     } else {
       portalConfig = existSite;
     }

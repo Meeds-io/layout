@@ -18,18 +18,25 @@
  */
 package io.meeds.layout.service;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -44,13 +51,17 @@ import org.exoplatform.services.security.Identity;
 import org.exoplatform.social.attachment.AttachmentService;
 import org.exoplatform.social.attachment.model.FileAttachmentObject;
 import org.exoplatform.social.attachment.model.FileAttachmentResourceList;
+import org.exoplatform.social.attachment.model.UploadedAttachmentDetail;
 import org.exoplatform.social.core.manager.IdentityManager;
 import org.exoplatform.social.metadata.MetadataService;
 import org.exoplatform.social.metadata.model.MetadataItem;
+import org.exoplatform.upload.UploadResource;
 
 import io.meeds.layout.model.LayoutWrite;
 import io.meeds.layout.model.TopBarMenuCardImage;
+import io.meeds.layout.model.TopBarMenuCardImageFile;
 import io.meeds.layout.model.TopBarMenuCardImagesWrite;
+import io.meeds.layout.util.DatabindUtils;
 
 /**
  * The images of the cards shown in the submenus of a site's top bar
@@ -133,7 +144,7 @@ public class TopBarMenuCardImageService {
    */
   public void checkUploads(Map<String, String> images, String username) {
     images.forEach((pageName, uploadId) -> {
-      if (StringUtils.isBlank(pageName) || pageName.length() > MAX_PAGE_NAME || pageName.contains("/")
+      if (!isPageName(pageName)
           || StringUtils.isNotBlank(uploadId) && !layoutImageService.isConsumable(uploadId, username, MAX_IMAGE_SIZE)) {
         throw new IllegalArgumentException(IMAGE_REFUSED);
       }
@@ -207,6 +218,40 @@ public class TopBarMenuCardImageService {
   }
 
   /**
+   * @param  siteId the site's storage id
+   * @return        the image of each card of the site, for an archive to carry
+   *                  them. An image that can't be read is left out.
+   */
+  public List<TopBarMenuCardImageFile> exportSiteImages(long siteId) {
+    return newestByCard(getSiteImages(siteId)).stream().map(this::toImageFile).filter(Objects::nonNull).toList();
+  }
+
+  /**
+   * Gives a site just created from an archive the images of its cards. The
+   * archive is not trusted: what the settings drawer would refuse is left out,
+   * as is an image that can't be saved, and the import goes on.
+   *
+   * @param siteId         the storage id of the created site
+   * @param images         the images the archive carries, null when it was
+   *                         exported without them
+   * @param userIdentityId the identity id of the images' author
+   */
+  public void importSiteImages(long siteId, List<TopBarMenuCardImageFile> images, long userIdentityId) {
+    if (images == null) {
+      return;
+    }
+    Set<String> imported = new HashSet<>();
+    for (TopBarMenuCardImageFile image : images) {
+      byte[] content = getImportedContent(image);
+      if (content == null) {
+        LOG.warn("An image of a card of the imported site {} is refused, it is left out", siteId);
+      } else if (imported.add(objectId(siteId, image.menuName(), image.pageName()))) {
+        importImage(objectId(siteId, image.menuName(), image.pageName()), image, content, userIdentityId);
+      }
+    }
+  }
+
+  /**
    * @param siteId the storage id of a removed site, whose images are deleted
    */
   public void deleteSiteImages(long siteId) {
@@ -217,13 +262,7 @@ public class TopBarMenuCardImageService {
     try {
       replaceImages(getSiteImages(targetSiteId).stream().map(TopBarMenuCardImage::new).toList(), created -> {
         // a card may hold two images, a replaced one that could not be deleted: a copy takes them all at once
-        Collection<MetadataItem> cards = images.stream()
-                                               .collect(Collectors.toMap(MetadataItem::getObjectId,
-                                                                         Function.identity(),
-                                                                         (older, newer) -> newer,
-                                                                         LinkedHashMap::new))
-                                               .values();
-        for (MetadataItem image : cards) {
+        for (MetadataItem image : newestByCard(images)) {
           created.add(copyImage(image, targetSiteId + StringUtils.removeStart(image.getObjectId(), String.valueOf(sourceSiteId))));
         }
       });
@@ -284,6 +323,79 @@ public class TopBarMenuCardImageService {
       throw new IllegalStateException(IMAGE_NOT_SAVED);
     }
     return new TopBarMenuCardImage(targetObjectId, copy);
+  }
+
+  private static Collection<MetadataItem> newestByCard(List<MetadataItem> images) {
+    return images.stream()
+                 .collect(Collectors.toMap(MetadataItem::getObjectId,
+                                           Function.identity(),
+                                           (older, newer) -> newer,
+                                           LinkedHashMap::new))
+                 .values();
+  }
+
+  private static boolean isPageName(String pageName) {
+    return StringUtils.isNotBlank(pageName) && pageName.length() <= MAX_PAGE_NAME && !pageName.contains("/");
+  }
+
+  private TopBarMenuCardImageFile toImageFile(MetadataItem image) {
+    String[] card = image.getObjectId().split(SEPARATOR, 3);
+    String fileId = image.getMetadata().getName();
+    try {
+      FileItem file = fileService.getFile(Long.parseLong(fileId));
+      if (file != null && file.getAsByte() != null) {
+        return new TopBarMenuCardImageFile(card[1],
+                                           card[2],
+                                           file.getFileInfo().getName(),
+                                           file.getFileInfo().getMimetype(),
+                                           Base64.encodeBase64String(file.getAsByte()));
+      }
+      LOG.warn("The image of card {} has no file, it is not exported", image.getObjectId());
+    } catch (Exception e) {
+      LOG.warn("The image of card {} could not be read, it is not exported", image.getObjectId(), e);
+    }
+    return null;
+  }
+
+  /** The image's bytes, null when the settings drawer would refuse it */
+  private static byte[] getImportedContent(TopBarMenuCardImageFile image) {
+    if (image == null
+        || !isMenuName(image.menuName())
+        || !isPageName(image.pageName())
+        || image.mimeType() == null
+        || !LayoutImageService.IMAGE_TYPES.contains(image.mimeType())
+        || StringUtils.isBlank(image.content())) {
+      return null; // NOSONAR no content, which is no image's
+    }
+    byte[] content = Base64.decodeBase64(image.content());
+    return content.length == 0 || content.length > MAX_IMAGE_SIZE ? null : content;
+  }
+
+  private void importImage(String objectId, TopBarMenuCardImageFile image, byte[] content, long userIdentityId) {
+    File file = null;
+    try {
+      file = DatabindUtils.getIllustrationFile(content);
+      UploadResource resource = new UploadResource("TopBarMenuCardImage" + UUID.randomUUID());
+      resource.setFileName(StringUtils.defaultIfBlank(image.fileName(), file.getName()));
+      resource.setMimeType(image.mimeType());
+      resource.setStatus(UploadResource.UPLOADED_STATUS);
+      resource.setStoreLocation(file.getPath());
+      attachmentService.saveAttachment(new UploadedAttachmentDetail(resource), OBJECT_TYPE, objectId, null, userIdentityId);
+    } catch (Exception e) {
+      LOG.warn("The image of card {} could not be imported", objectId, e);
+    } finally {
+      deleteFile(file);
+    }
+  }
+
+  private static void deleteFile(File file) {
+    if (file != null) {
+      try {
+        Files.deleteIfExists(file.toPath());
+      } catch (IOException e) {
+        file.deleteOnExit();
+      }
+    }
   }
 
   private byte[] getContent(String fileId) {

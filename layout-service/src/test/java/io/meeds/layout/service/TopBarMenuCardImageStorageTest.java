@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.ArrayUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +71,8 @@ import org.exoplatform.upload.UploadService;
 import io.meeds.kernel.test.AbstractSpringTest;
 import io.meeds.layout.constant.TopBarMenuPreferences;
 import io.meeds.layout.model.PortletInstancePreference;
+import io.meeds.layout.model.TopBarMenuCardImageFile;
+import io.meeds.layout.util.JsonUtils;
 import io.meeds.spring.AvailableIntegration;
 
 /**
@@ -221,6 +224,47 @@ public class TopBarMenuCardImageStorageTest extends AbstractSpringTest { // NOSO
     cardImageService.publishImages(draft.getId(), site.getId(), Set.of("menu"));
     restartTransaction();
     assertEquals(List.of(newest), names(site, "solutions"));
+  }
+
+  @Test
+  public void anArchiveCarriesTheImagesToTheSiteMadeFromIt() throws Exception {
+    PortalConfig imported = createSite();
+    cardImageService.saveImages(site.getId(), "menu", Map.of("solutions", upload(true), "offers", upload(true)), USER, () -> null);
+    String newest = addImage(site, "solutions");
+
+    List<TopBarMenuCardImageFile> archive = List.of(JsonUtils.fromJsonString(JsonUtils.toJsonString(cardImageService.exportSiteImages(site.getId())),
+                                                                             TopBarMenuCardImageFile[].class));
+    assertEquals(2, archive.size());
+    cardImageService.importSiteImages(imported.getId(), archive, 1l);
+    restartTransaction();
+
+    assertEquals(List.of(newest), names(imported, "solutions"));
+    assertEquals(names(site, "offers"), names(imported, "offers"));
+    assertEquals(Set.copyOf(archive), Set.copyOf(cardImageService.exportSiteImages(imported.getId())));
+  }
+
+  @Test
+  public void anArchiveLeavesOutTheImagesTheDrawerWouldRefuse() throws Exception {
+    String png = Base64.encodeBase64String(PNG);
+    String tooLarge = Base64.encodeBase64String(new byte[(int) TopBarMenuCardImageService.MAX_IMAGE_SIZE + 1]);
+    List<TopBarMenuCardImageFile> archive = new ArrayList<>();
+    archive.add(null);
+    archive.add(new TopBarMenuCardImageFile("menu", "svg", "a.svg", "image/svg+xml", png));
+    archive.add(new TopBarMenuCardImageFile("menu", "noType", "a.png", null, png));
+    archive.add(new TopBarMenuCardImageFile("menu", "large", "a.png", "image/png", tooLarge));
+    archive.add(new TopBarMenuCardImageFile("menu", "empty", "a.png", "image/png", " "));
+    archive.add(new TopBarMenuCardImageFile("menu", "a/b", "a.png", "image/png", png));
+    archive.add(new TopBarMenuCardImageFile("menu", " ", "a.png", "image/png", png));
+    archive.add(new TopBarMenuCardImageFile("menu:x", "offers", "a.png", "image/png", png));
+    archive.add(new TopBarMenuCardImageFile("menu", "solutions", "first.png", "image/png", png));
+    archive.add(new TopBarMenuCardImageFile("menu", "solutions", "second.png", "image/png", png));
+
+    cardImageService.importSiteImages(site.getId(), archive, 1l);
+    cardImageService.importSiteImages(site.getId(), null, 1l);
+    restartTransaction();
+
+    assertEquals(List.of(new TopBarMenuCardImageFile("menu", "solutions", "first.png", "image/png", png)),
+                 cardImageService.exportSiteImages(site.getId()));
   }
 
   /**

@@ -45,4 +45,6 @@ public class SiteTemplateDatabind {
 
   private List<LayoutModel>    pages           = new ArrayList<>();
 
+  private List<TopBarMenuCardImageFile> menuCardImages = new ArrayList<>();
+
 }
