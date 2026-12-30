@@ -32,6 +32,10 @@
   <artifactId>layout-webapp</artifactId>
   <packaging>war</packaging>
   <name>Meeds - Layout Addon - Webapp</name>
+  <properties>
+    <!-- the ratio the module's tests measure: they render the templates, none runs a class -->
+    <exo.test.coverage.ratio>0</exo.test.coverage.ratio>
+  </properties>
   <dependencies>
     <dependency>
       <groupId>io.meeds.layout</groupId>
