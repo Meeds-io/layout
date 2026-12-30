@@ -388,11 +388,12 @@ export default {
       this.$navigationLayoutService.getNodeLabels(nodeToPaste.id)
         .then(data => {
           this.nodeLabels = {
-            labels: data.labels
+            labels: data.labels,
+            descriptions: data.descriptions,
           };
         })
         .then(() => {
-          this.$navigationLayoutService.createNode(navigationNodeId, null, nodeToPaste.label, nodeToPaste.name, nodeToPaste.icon, visible, isScheduled, startScheduleDate, endScheduleDate, this.nodeLabels?.labels, pageRef, nodeToPaste.target, isPasteMode)
+          this.$navigationLayoutService.createNode(navigationNodeId, null, nodeToPaste.label, nodeToPaste.name, nodeToPaste.icon, visible, isScheduled, startScheduleDate, endScheduleDate, this.nodeLabels?.labels, pageRef, nodeToPaste.target, isPasteMode, nodeToPaste.iconColor || null, this.nodeLabels?.descriptions || null)
             .then(createdNode => {
               if (nodeToPaste.children.length > 0) {
                 nodeToPaste.children.forEach(children => this.pasteCopiedNode(createdNode.id, children));

@@ -187,6 +187,39 @@ public class NavigationLayoutServiceTest {
     assertNotNull(navigationLayoutService.createNode(nodeModel, TEST_USER));
   }
 
+  /**
+   * A created page carries its icon color, and its descriptions beside its names
+   */
+  @SuppressWarnings("unchecked")
+  @Test
+  public void createNodeStoresTheIconColorAndTheDescriptions() throws Exception {
+    when(navigationService.getNodeById(3L)).thenReturn(parentNodeData);
+    when(parentNodeData.getSiteKey()).thenReturn(SITE_KEY);
+    when(aclService.canEditNavigation(SITE_KEY, TEST_USER)).thenReturn(true);
+    when(navigationService.createNode(any(), any(), any(), any())).thenReturn(new NodeData[] { parentNodeData, nodeData });
+    when(nodeData.getId()).thenReturn("36");
+    when(navigationService.getNodeById(36L)).thenReturn(nodeData);
+    NavigationCreateModel nodeModel = new NavigationCreateModel();
+    nodeModel.setParentNodeId(3L);
+    nodeModel.setNodeId("teams");
+    nodeModel.setNodeLabel("Teams");
+    nodeModel.setVisible(true);
+    nodeModel.setIconColor("#1A2B3C");
+    nodeModel.setLabels(Map.of("en", "Teams", "fr", "Équipes"));
+    nodeModel.setDescriptions(Map.of("fr", "Nos équipes"));
+
+    navigationLayoutService.createNode(nodeModel, TEST_USER);
+
+    ArgumentCaptor<NodeState> state = ArgumentCaptor.forClass(NodeState.class);
+    verify(navigationService).createNode(eq(3L), any(), eq("teams"), state.capture());
+    assertEquals("#1A2B3C", state.getValue().getIconColor());
+    ArgumentCaptor<Map<Locale, State>> translations = ArgumentCaptor.forClass(Map.class);
+    verify(descriptionService).setDescriptions(eq("36"), translations.capture());
+    assertEquals(2, translations.getValue().size());
+    assertState("Teams", null, translations.getValue().get(Locale.ENGLISH));
+    assertState("Équipes", "Nos équipes", translations.getValue().get(Locale.FRENCH));
+  }
+
   @Test
   public void createDraftNode() throws IllegalAccessException, ObjectNotFoundException {
     when(nodeData.getId()).thenReturn("2");
@@ -595,6 +628,7 @@ public class NavigationLayoutServiceTest {
     NavigationUpdateModel relabel = new NavigationUpdateModel();
     relabel.setPageRef(PAGE_KEY.format());
     relabel.setNodeLabel("Renamed");
+    relabel.setLabels(Map.of("en", "Renamed"));
     relabel.setVisible(true);
 
     navigationLayoutService.updateNode(2L, relabel, TEST_USER);
@@ -1230,6 +1264,55 @@ public class NavigationLayoutServiceTest {
     assertEquals(nodeName, nodeLabel.getLabels().get(otherLocaleConfig.getLocale().toLanguageTag()));
   }
 
+  /**
+   * A language that stores a description and no name leaves the names
+   * synthesized from the node's label, and its description is answered
+   */
+  @Test
+  public void getNodeLabelsSynthesizesNamesBesideADescriptionOnlyLanguage() throws Exception {
+    when(navigationService.getNodeById(2L)).thenReturn(nodeData);
+    when(nodeData.getSiteKey()).thenReturn(SITE_KEY);
+    when(nodeData.getState()).thenReturn(new NodeState.Builder().label("Home").pageRef(PAGE_KEY).build());
+    when(aclService.canViewNavigation(SITE_KEY, PAGE_KEY, TEST_USER)).thenReturn(true);
+    when(localeConfigService.getDefaultLocaleConfig()).thenReturn(defaultLocaleConfig);
+    when(defaultLocaleConfig.getLocale()).thenReturn(Locale.ENGLISH);
+    LocaleConfig frenchConfig = mock(LocaleConfig.class);
+    when(frenchConfig.getLocale()).thenReturn(Locale.FRENCH);
+    when(localeConfigService.getLocalConfigs()).thenReturn(Arrays.asList(defaultLocaleConfig, frenchConfig));
+    when(descriptionService.getDescriptions("2")).thenReturn(Map.of(Locale.FRENCH, new State(null, "Nos équipes")));
+
+    NodeLabel nodeLabel = navigationLayoutService.getNodeLabels(2, TEST_USER);
+    assertEquals(Map.of("en", "Home", "fr", "Home"), nodeLabel.getLabels());
+    assertEquals(Map.of("fr", "Nos équipes"), nodeLabel.getDescriptions());
+  }
+
+  /**
+   * A default language that stores no name takes its base language's, else
+   * the English one, else the first language, by tag, that stores one
+   */
+  @Test
+  public void getNodeLabelsGivesTheDefaultLanguageTheBaseElseTheEnglishElseTheFirstName() throws Exception {
+    when(navigationService.getNodeById(2L)).thenReturn(nodeData);
+    when(nodeData.getSiteKey()).thenReturn(SITE_KEY);
+    when(nodeData.getState()).thenReturn(new NodeState.Builder().label("Home").pageRef(PAGE_KEY).build());
+    when(aclService.canViewNavigation(SITE_KEY, PAGE_KEY, TEST_USER)).thenReturn(true);
+    when(localeConfigService.getDefaultLocaleConfig()).thenReturn(defaultLocaleConfig);
+    when(defaultLocaleConfig.getLocale()).thenReturn(Locale.FRENCH);
+    when(localeConfigService.getLocalConfigs()).thenReturn(Arrays.asList(defaultLocaleConfig));
+    Locale czech = Locale.forLanguageTag("cs");
+    Locale arabic = Locale.forLanguageTag("ar");
+
+    when(descriptionService.getDescriptions("2")).thenReturn(Map.of(czech, new State("Týmy", null), arabic, new State("Fira", null)));
+    assertEquals("Fira", navigationLayoutService.getNodeLabels(2, TEST_USER).getLabels().get("fr"));
+
+    when(descriptionService.getDescriptions("2")).thenReturn(Map.of(czech, new State("Týmy", null), Locale.ENGLISH, new State("Teams", null)));
+    assertEquals("Teams", navigationLayoutService.getNodeLabels(2, TEST_USER).getLabels().get("fr"));
+    // a regional default language takes its base language's name before the English one
+    when(defaultLocaleConfig.getLocale()).thenReturn(Locale.forLanguageTag("ar-OM"));
+    when(descriptionService.getDescriptions("2")).thenReturn(Map.of(arabic, new State("Fira", null), Locale.ENGLISH, new State("Teams", null)));
+    assertEquals("Fira", navigationLayoutService.getNodeLabels(2, TEST_USER).getLabels().get("ar-OM"));
+  }
+
   @SuppressWarnings("unchecked")
   @Test
   public void getNodeUri() throws IllegalAccessException, ObjectNotFoundException {
@@ -1736,6 +1819,147 @@ public class NavigationLayoutServiceTest {
     lenient().when(layoutService.getPageContext(key)).thenReturn(context);
     lenient().when(aclService.canViewPage(key, TEST_USER)).thenReturn(viewable);
     return context;
+  }
+
+  /**
+   * The drawer sends no labels when the user left the name untouched: the
+   * node keeps its bundle key and gets no stored label, whatever resolved
+   * label it sends, while the icon color it changes is saved
+   */
+  @Test
+  public void updateNodeKeepsABundleLabelWhenOnlyTheIconColorChanges() throws Exception {
+    storedNode(2L, new NodeState.Builder().label("#{portal.classic.home}").icon("fa-home").pageRef(PAGE_KEY).build());
+    when(layoutService.getPageContext(PAGE_KEY)).thenReturn(pageContext);
+    when(pageContext.getKey()).thenReturn(PAGE_KEY);
+    ArgumentCaptor<NodeState> states = ArgumentCaptor.forClass(NodeState.class);
+
+    NavigationUpdateModel model = new NavigationUpdateModel();
+    model.setNodeLabel("Home");
+    model.setIcon("fa-home");
+    model.setPageRef(PAGE_KEY.format());
+    model.setVisible(true);
+    model.setIconColor("#1A2B3C");
+    navigationLayoutService.updateNode(2L, model, TEST_USER);
+
+    verify(navigationService).updateNode(eq(2L), states.capture());
+    assertEquals("#{portal.classic.home}", states.getValue().getLabel());
+    assertEquals("#1A2B3C", states.getValue().getIconColor());
+    verify(descriptionService, never()).setDescriptions(any(), any());
+
+    model.setIconColor(null);
+    navigationLayoutService.updateNode(2L, model, TEST_USER);
+    verify(navigationService, times(2)).updateNode(eq(2L), states.capture());
+    assertNull(states.getValue().getIconColor());
+  }
+
+  /**
+   * A description added to a node with stored translations keeps them, and a
+   * stored icon color is kept when the update states none
+   */
+  @Test
+  public void updateNodeAddsADescriptionAndKeepsTheTranslations() throws Exception {
+    storedNode(2L, new NodeState.Builder().label("Home").iconColor("#ABC").build());
+    when(descriptionService.getDescriptions("2")).thenReturn(new HashMap<>(Map.of(Locale.ENGLISH,
+                                                                                  new State("Home", null),
+                                                                                  Locale.FRENCH,
+                                                                                  new State("Accueil", null))));
+    ArgumentCaptor<NodeState> states = ArgumentCaptor.forClass(NodeState.class);
+    @SuppressWarnings("unchecked")
+    ArgumentCaptor<Map<Locale, State>> translations = ArgumentCaptor.forClass(Map.class);
+
+    NavigationUpdateModel model = new NavigationUpdateModel();
+    model.setNodeLabel("Accueil");
+    model.setVisible(true);
+    model.setDescriptions(Map.of("en", "Teams and projects"));
+    navigationLayoutService.updateNode(2L, model, TEST_USER);
+
+    verify(descriptionService).setDescriptions(eq("2"), translations.capture());
+    assertState("Home", "Teams and projects", translations.getValue().get(Locale.ENGLISH));
+    assertState("Accueil", null, translations.getValue().get(Locale.FRENCH));
+    verify(navigationService).updateNode(eq(2L), states.capture());
+    assertEquals("Home", states.getValue().getLabel());
+    assertEquals("#ABC", states.getValue().getIconColor());
+
+    model.setDescriptions(Map.of("en", " "));
+    model.setLabels(Map.of("fr", "Maison"));
+    navigationLayoutService.updateNode(2L, model, TEST_USER);
+    verify(descriptionService, times(2)).setDescriptions(eq("2"), translations.capture());
+    assertState("Home", null, translations.getValue().get(Locale.ENGLISH));
+    assertState("Maison", null, translations.getValue().get(Locale.FRENCH));
+    verify(navigationService, times(2)).updateNode(eq(2L), states.capture());
+    assertEquals("Accueil", states.getValue().getLabel());
+  }
+
+  /**
+   * The navigation tool's path keeps the descriptions of every language on a
+   * visibility change, and its icon color is merged over the stored one
+   */
+  @Test
+  public void updateNodeAndPagePermissionsKeepsTheDescriptions() throws Exception {
+    lenient().when(localeConfigService.getDefaultLocaleConfig()).thenReturn(defaultLocaleConfig);
+    lenient().when(defaultLocaleConfig.getLocale()).thenReturn(Locale.ENGLISH);
+    storedNode(2L, new NodeState.Builder().label("Home").iconColor("#ABCDEF").build());
+    when(descriptionService.getDescriptions("2")).thenReturn(new HashMap<>(Map.of(Locale.ENGLISH,
+                                                                                  new State("Home", "Our teams"),
+                                                                                  Locale.FRENCH,
+                                                                                  new State("Accueil", "Nos équipes"))));
+    ArgumentCaptor<NodeState> states = ArgumentCaptor.forClass(NodeState.class);
+    @SuppressWarnings("unchecked")
+    ArgumentCaptor<Map<Locale, State>> translations = ArgumentCaptor.forClass(Map.class);
+
+    NavigationItemUpdate update = new NavigationItemUpdate();
+    update.setVisible(false);
+    navigationLayoutService.updateNodeAndPagePermissions(2L, update, TEST_USER);
+    verify(descriptionService).setDescriptions(eq("2"), translations.capture());
+    assertState("Home", "Our teams", translations.getValue().get(Locale.ENGLISH));
+    assertState("Accueil", "Nos équipes", translations.getValue().get(Locale.FRENCH));
+    verify(navigationService).updateNode(eq(2L), states.capture());
+    assertEquals(Visibility.HIDDEN, states.getValue().getVisibility());
+    assertEquals("#ABCDEF", states.getValue().getIconColor());
+
+    update = new NavigationItemUpdate();
+    update.setIconColor("");
+    update.setDescriptions(Map.of("fr", "Toutes les équipes"));
+    navigationLayoutService.updateNodeAndPagePermissions(2L, update, TEST_USER);
+    verify(descriptionService, times(2)).setDescriptions(eq("2"), translations.capture());
+    assertState("Home", "Our teams", translations.getValue().get(Locale.ENGLISH));
+    assertState("Accueil", "Toutes les équipes", translations.getValue().get(Locale.FRENCH));
+    verify(navigationService, times(2)).updateNode(eq(2L), states.capture());
+    assertNull(states.getValue().getIconColor());
+  }
+
+  @Test
+  public void iconColorAndDescriptionAreChecked() throws Exception {
+    storedNode(2L, new NodeState.Builder().label("Home").build());
+    for (String color : List.of("#12345", "#1234567", "red", "#GGG", "javascript:alert(1)")) {
+      NavigationUpdateModel model = new NavigationUpdateModel();
+      model.setLabels(Map.of("en", "Home"));
+      model.setIconColor(color);
+      IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                                                () -> navigationLayoutService.updateNode(2L, model, TEST_USER));
+      assertEquals(NavigationLayoutService.ICON_COLOR_NOT_ACCEPTED, e.getMessage(), color);
+    }
+    NavigationItemUpdate update = new NavigationItemUpdate();
+    update.setDescriptions(Map.of("en", "x".repeat(NavigationLayoutService.MAX_DESCRIPTION_LENGTH + 1)));
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                                              () -> navigationLayoutService.updateNodeAndPagePermissions(2L, update, TEST_USER));
+    assertEquals(NavigationLayoutService.DESCRIPTION_TOO_LONG, e.getMessage());
+    verify(navigationService, never()).updateNode(anyLong(), any());
+    verify(descriptionService, never()).setDescriptions(any(), any());
+
+    for (String color : List.of("#abc", "#ABCD", "#a1b2c3", "#A1B2C3D4")) {
+      NavigationUpdateModel model = new NavigationUpdateModel();
+      model.setLabels(Map.of("en", "Home"));
+      model.setIconColor(color);
+      navigationLayoutService.updateNode(2L, model, TEST_USER);
+    }
+    verify(navigationService, times(4)).updateNode(eq(2L), any());
+  }
+
+  private void assertState(String name, String description, State state) {
+    assertNotNull(state);
+    assertEquals(name, state.getName());
+    assertEquals(description, state.getDescription());
   }
 
   private NodeData storedNode(long id, NodeState state) {

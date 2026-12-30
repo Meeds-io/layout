@@ -36,4 +36,7 @@ public class NodeLabel {
 
   private String              defaultLanguage;
 
+  /** The stored description per language tag, empty when none is stored */
+  private Map<String, String> descriptions;
+
 }

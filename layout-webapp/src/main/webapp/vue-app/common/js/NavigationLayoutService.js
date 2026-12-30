@@ -29,7 +29,9 @@ export function createNode(parentNodeId,
   labels,
   pageRef,
   target,
-  isPasteMode) {
+  isPasteMode,
+  iconColor,
+  descriptions) {
   return fetch('/layout/rest/navigations', {
     credentials: 'include',
     method: 'POST',
@@ -50,6 +52,8 @@ export function createNode(parentNodeId,
       pageRef,
       target,
       labels,
+      iconColor,
+      descriptions,
     }),
   }).then((resp) => {
     if (resp?.ok) {
@@ -82,7 +86,9 @@ export function updateNode(nodeId,
   endScheduleDate,
   labels,
   target,
-  icon) {
+  icon,
+  iconColor,
+  descriptions) {
   return fetch(`/layout/rest/navigations/${nodeId}`, {
     credentials: 'include',
     method: 'PUT',
@@ -99,6 +105,8 @@ export function updateNode(nodeId,
       pageRef,
       target,
       labels,
+      iconColor,
+      descriptions,
     }),
   }).then((resp) => {
     if (!resp?.ok) {

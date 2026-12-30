@@ -57,4 +57,42 @@ public class NavigationCreateModel {
 
   private Map<String, String> labels;
 
+  /** The icon's color, a CSS hex color; null or blank for none */
+  private String              iconColor;
+
+  /** The page's description per language tag; null for none */
+  private Map<String, String> descriptions;
+
+  public NavigationCreateModel(Long parentNodeId, // NOSONAR
+                               Long previousNodeId,
+                               String nodeLabel,
+                               String nodeId,
+                               boolean visible,
+                               boolean scheduled,
+                               boolean draft,
+                               Long startScheduleDate,
+                               Long endScheduleDate,
+                               String pageRef,
+                               String target,
+                               boolean isPasteMode,
+                               String icon,
+                               Map<String, String> labels) {
+    this(parentNodeId,
+         previousNodeId,
+         nodeLabel,
+         nodeId,
+         visible,
+         scheduled,
+         draft,
+         startScheduleDate,
+         endScheduleDate,
+         pageRef,
+         target,
+         isPasteMode,
+         icon,
+         labels,
+         null,
+         null);
+  }
+
 }

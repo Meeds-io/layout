@@ -482,6 +482,8 @@ public class SiteTemplateDatabindPlugin implements DatabindPlugin {
 
       NavigationUpdateModel navigationUpdateModel = new NavigationUpdateModel();
       navigationUpdateModel.setNodeLabel(targetParentNode.getName());
+      // an empty map names the label as set and keeps the stored translations
+      navigationUpdateModel.setLabels(Collections.emptyMap());
       navigationUpdateModel.setPageRef(getPageKey(portalConfig.getSiteKey(), targetParentNode));
       navigationUpdateModel.setVisible(targetParentNode.getVisibility().equals(Visibility.DISPLAYED));
       navigationUpdateModel.setScheduled(false);

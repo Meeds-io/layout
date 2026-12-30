@@ -59,6 +59,38 @@
               </template>
             </v-text-field>
           </v-card-text>
+          <v-card-text class="d-flex pb-2">
+            <span class="font-weight-bold text-start text-truncate-2">
+              {{ $t('siteNavigation.label.description.title') }}
+            </span>
+          </v-card-text>
+          <v-card-text class="py-0">
+            <v-text-field
+              id="siteNavigationNodeDescription"
+              v-model="description"
+              class="pt-0"
+              type="text"
+              :rules="[descriptionRules.length]"
+              :counter="maxDescriptionLength"
+              :placeholder="$t('siteNavigation.label.description.placeholder')"
+              outlined
+              dense
+              @input="descriptionChanged = true">
+              <template #append>
+                <v-btn
+                  id="siteNavigationNodeDescriptionTranslate"
+                  class="mt-n2 pt-2px"
+                  :aria-label="$t('siteNavigation.label.description.translate')"
+                  icon
+                  @click="openDescriptionTranslationDrawer">
+                  <v-icon color="primary">fas fa-language</v-icon>
+                </v-btn>
+              </template>
+            </v-text-field>
+            <div class="text-subtitle">
+              {{ $t('siteNavigation.label.description.help') }}
+            </div>
+          </v-card-text>
           <v-card-text class="py-2">
             <div class="d-flex align-center justify-space-between">
               <div>
@@ -150,6 +182,14 @@
                 v-model="nodeIcon"
                 :site-id="siteId" />
             </div>
+            <color-picker
+              id="siteNavigationNodeIconColor"
+              v-model="nodeIconColor"
+              :label="$t('siteNavigation.label.iconColor')"
+              :aria-label="$t('siteNavigation.label.iconColor')"
+              class="ms-4 flex-shrink-0"
+              opaque
+              resettable />
           </v-card-text>
           <v-card-text class="d-flex flex-grow-1 pb-0">
             <span class="font-weight-bold pt-2">
@@ -214,6 +254,14 @@
       :default-language="defaultLanguage"
       :supported-languages="supportedLanguages"
       @input="updateNodeLabels" />
+    <translation-drawer
+      ref="descriptionTranslationDrawer"
+      v-model="descriptionsPerLanguage"
+      :default-language="defaultLanguage"
+      :supported-languages="supportedLanguages"
+      :rules="[descriptionRules.length]"
+      drawer-title="siteNavigation.label.description.translate"
+      @input="updateDescriptions" />
   </div>
 </template>
 <script>
@@ -245,6 +293,18 @@ export default {
       parentNavigationNodeUrl: '',
       editMode: false,
       nodeIcon: null,
+      nodeIconColor: null,
+      description: null,
+      descriptionChanged: false,
+      descriptionsPerLanguage: {},
+      initialLabels: {},
+      initialNodeLabel: null,
+      labelsTranslated: false,
+      initialDescriptions: {},
+      maxDescriptionLength: 200,
+      descriptionRules: {
+        length: value => !value || value.trim().length <= this.maxDescriptionLength || this.$t('siteNavigation.label.description.tooLong', {0: this.maxDescriptionLength}),
+      },
       selectedPage: null,
       pageToEdit: false,
       link: '',
@@ -277,6 +337,17 @@ export default {
     },
     disabled() {
       return !(this.isValidInputs && this.nodeId && this.nodeLabel) || this.isLinkElement && !this.link;
+    },
+    // what the save sends: the languages the user changed only, a removed one blank; null when none changed
+    descriptions() {
+      if (!this.descriptionChanged) {
+        return null;
+      }
+      const current = {
+        ...this.descriptionsPerLanguage,
+        [eXo.env.portal.language]: this.description?.trim?.() || '',
+      };
+      return this.changedTexts(this.initialDescriptions, current);
     },
     // the address saved: as typed when it starts with a scheme (http(s), mailto:, tel:... the server refuses the others) or is a path
     // of the site, else (www.meeds.io, www.meeds.io:8080/x) with the scheme of this page
@@ -323,6 +394,10 @@ export default {
       }
       if (this.editMode) {
         this.nodeLabel = parentNavigationNode.label;
+        this.initialNodeLabel = parentNavigationNode.label;
+        this.nodeIconColor = parentNavigationNode.iconColor || null;
+        // the user's own language only: the resolved description may be the default language's
+        this.description = this.descriptionsPerLanguage[eXo.env.portal.language] || null;
         this.nodeId = parentNavigationNode.name;
         this.nodeTarget = parentNavigationNode.target;
         if (this.navigationNode?.pageKey) {
@@ -376,7 +451,15 @@ export default {
       this.valuesPerLanguage = {};
       this.supportedLanguages = {};
       this.labels = null;
+      this.labelsTranslated = false;
+      this.initialNodeLabel = null;
       this.nodeIcon = null;
+      this.nodeIconColor = null;
+      this.description = null;
+      this.descriptionChanged = false;
+      this.descriptionsPerLanguage = {};
+      this.initialLabels = {};
+      this.initialDescriptions = {};
       this.$refs.siteNavigationAddNodeDrawer.close();
     },
     async saveNode(pageData) {
@@ -404,17 +487,8 @@ export default {
       }
       const nodeChildrenLength = this.navigationNode.children?.length;
       const previousNodeId = nodeChildrenLength ? this.navigationNode.children[nodeChildrenLength -1].id : null;
-      if (this.labels == null) {
-        this.labels = {
-          'en': this.nodeLabel,
-        };
-        if (this.defaultLanguage !== eXo.env.portal.language) {
-          this.labels[eXo.env.portal.language] = this.nodeLabel;
-        }
-      }
-      this.labels[eXo.env.portal.language] = this.nodeLabel;
       const nodeLabels = {
-        labels: this.labels
+        labels: this.labelsToSend(),
       };
       if (this.editMode) {
         const pageRef = pageData?.pageRef ||  (this.elementType !== 'Group' && this.navigationNode.pageKey ? this.navigationNode.pageKey?.ref || `${ this.navigationNode.pageKey.site.typeName}::${ this.navigationNode.pageKey.site.name}::${this.navigationNode.pageKey?.name}` : '');
@@ -490,7 +564,7 @@ export default {
       }
     },
     createNode(previousNodeId, pageData, startScheduleDate, endScheduleDate, nodeLabels) {
-      this.$navigationLayoutService.createNode(this.navigationNode.id, previousNodeId, this.nodeLabel, this.nodeId, this.nodeIcon, this.visible, this.isScheduled, startScheduleDate, endScheduleDate, nodeLabels?.labels, pageData?.pageRef, pageData?.pageRef && pageData?.nodeTarget || 'SAME_TAB')
+      this.$navigationLayoutService.createNode(this.navigationNode.id, previousNodeId, this.nodeLabel, this.nodeId, this.nodeIcon, this.visible, this.isScheduled, startScheduleDate, endScheduleDate, nodeLabels?.labels, pageData?.pageRef, pageData?.pageRef && pageData?.nodeTarget || 'SAME_TAB', false, this.nodeIconColor || null, this.descriptions)
         .then(createdNode => {
           this.openTargetPage(pageData, createdNode.id);
           this.$root.$emit('refresh-navigation-nodes');
@@ -501,7 +575,7 @@ export default {
         .finally(() => this.loading = false);
     },
     updateNode(pageData, pageRef, startScheduleDate, endScheduleDate, nodeLabels) {
-      this.$navigationLayoutService.updateNode(this.navigationNode.id, this.nodeLabel, pageRef, this.visible, this.isScheduled, startScheduleDate, endScheduleDate, nodeLabels?.labels, pageData?.nodeTarget || this.navigationNode.target, this.nodeIcon)
+      this.$navigationLayoutService.updateNode(this.navigationNode.id, this.nodeLabel, pageRef, this.visible, this.isScheduled, startScheduleDate, endScheduleDate, nodeLabels?.labels, pageData?.nodeTarget || this.navigationNode.target, this.nodeIcon, this.nodeIconColor || '', this.descriptions)
         .then(() => {
           this.$root.$emit('refresh-navigation-nodes');
           this.$root.$emit('close-add-element-drawer');
@@ -556,9 +630,55 @@ export default {
               'en': null,
             };
           }
+          this.descriptionsPerLanguage = this.editMode && data.descriptions || {};
+          this.initialLabels = {...(this.editMode && data.labels || {})};
+          this.initialDescriptions = {...this.descriptionsPerLanguage};
           this.defaultLanguage = data.defaultLanguage;
           this.supportedLanguages = data.supportedLanguages;
         });
+    },
+    // the names the save sends, computed from what the drawer loaded and what the user typed, never from an
+    // earlier save: in edit mode the languages the user changed only, a language removed in the translation
+    // drawer blank, and null when none changed, so the server keeps the stored names and a translation key
+    // (the loaded names include ones the server only fills in for display: sending them would store them)
+    labelsToSend() {
+      if (!this.editMode) {
+        return this.labelsTranslated ? {...this.labels, [eXo.env.portal.language]: this.nodeLabel} : {
+          'en': this.nodeLabel,
+          [eXo.env.portal.language]: this.nodeLabel,
+        };
+      }
+      const current = this.labelsTranslated ? {...this.labels} : {...this.initialLabels};
+      if (this.labelsTranslated || this.nodeLabel !== this.initialNodeLabel) {
+        current[eXo.env.portal.language] = this.nodeLabel;
+      }
+      return this.changedTexts(this.initialLabels, current);
+    },
+    // the texts of values that differ from initialValues, a language removed blank; null when none differs
+    changedTexts(initialValues, values) {
+      const changed = this.removedLanguages(initialValues, values);
+      Object.keys(values || {})
+        .filter(language => (values[language] || '') !== (initialValues?.[language] || ''))
+        .forEach(language => changed[language] = values[language] || '');
+      return Object.keys(changed).length ? changed : null;
+    },
+    // the server merges what it gets over what it stores: a language removed in a translation drawer is sent blank
+    removedLanguages(initialValues, values) {
+      return Object.fromEntries(Object.keys(initialValues || {})
+        .filter(language => !Object.hasOwn(values || {}, language))
+        .map(language => [language, '']));
+    },
+    openDescriptionTranslationDrawer() {
+      this.descriptionsPerLanguage = {
+        ...this.descriptionsPerLanguage,
+        [eXo.env.portal.language]: this.description || '',
+      };
+      this.$refs.descriptionTranslationDrawer.open();
+    },
+    updateDescriptions(translations) {
+      this.descriptionsPerLanguage = translations || {};
+      this.description = this.descriptionsPerLanguage[eXo.env.portal.language] || null;
+      this.descriptionChanged = true;
     },
     updateNodeLabels(translations) {
       this.valuesPerLanguage = translations;
@@ -566,6 +686,7 @@ export default {
         this.valuesPerLanguage[this.defaultLanguage] = this.nodeLabel;
       }
       this.labels = this.valuesPerLanguage;
+      this.labelsTranslated = true;
       this.nodeLabel = this.valuesPerLanguage[eXo.env.portal.language];
     },
     openTargetPage(pageData, nodeId) {

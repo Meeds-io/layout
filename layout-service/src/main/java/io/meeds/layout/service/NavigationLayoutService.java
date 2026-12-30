@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -106,6 +107,13 @@ public class NavigationLayoutService {
 
   public static final String             SCHEDULE_INCOMPLETE                 = "navigation.schedule.incomplete";
 
+  public static final String             ICON_COLOR_NOT_ACCEPTED             = "navigation.iconColor.notAccepted";
+
+  public static final String             DESCRIPTION_TOO_LONG                = "navigation.description.tooLong";
+
+  /** The size of the localized store's description column */
+  public static final int                MAX_DESCRIPTION_LENGTH              = 200;
+
   public static final String             PARENT_NODE_NOT_FOUND_MESSAGE       = "Parent node with id %s doesn't exist";
 
   public static final String             NODE_NOT_FOUND_MESSAGE              = "Node with id %s doesn't exist";
@@ -127,6 +135,9 @@ public class NavigationLayoutService {
   private ScheduledExecutorService       scheduledExecutor;
 
   private static final Pattern           NODE_NAME_PATTERN                   = Pattern.compile("^[a-zA-Z0-9_-]{1,200}$");
+
+  private static final Pattern           ICON_COLOR_PATTERN                  =
+                                                            Pattern.compile("^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$");
 
   @Autowired
   private NavigationService              navigationService;
@@ -187,8 +198,10 @@ public class NavigationLayoutService {
       throw new IllegalAccessException();
     }
 
+    checkDescriptions(nodeModel.getDescriptions());
     NodeState nodeState = buildNodeState(nodeModel.getNodeLabel(),
                                          nodeModel.getIcon(),
+                                         toIconColor(nodeModel.getIconColor()),
                                          pageChosenByCaller ? getViewablePageKey(nodeModel.getPageRef(), null, username) :
                                                             getPageKey(nodeModel.getPageRef()),
                                          nodeModel.getTarget(),
@@ -221,7 +234,7 @@ public class NavigationLayoutService {
    * What follows a node write: its labels, and the page it makes reachable
    */
   private void completeNode(NodeData nodeData, NavigationCreateModel nodeModel, NodeState nodeState, String username) {
-    saveNodeLabels(nodeData.getId(), nodeModel.getLabels());
+    saveNodeTranslations(nodeData.getId(), mergeTranslations(null, nodeModel.getLabels(), nodeModel.getDescriptions()));
 
     // A page becomes reachable — hence searchable — the moment a node starts
     // pointing at it, and this is the only navigation operation that does so
@@ -279,6 +292,8 @@ public class NavigationLayoutService {
     SiteKey siteKey = parentNodeData.getSiteKey();
     NodeContext<NodeContext<Object>> parent = findNodeById(navigationService.loadNode(siteKey), parentNodeData.getId());
     requireNodeName(parent, nodeModel.getNodeId());
+    checkDescriptions(nodeModel.getDescriptions());
+    String iconColor = toIconColor(nodeModel.getIconColor());
     if (nodeModel.isScheduled()) {
       requireSchedule(nodeModel.getStartScheduleDate(), nodeModel.getEndScheduleDate(), nodeModel.isVisible());
     }
@@ -296,6 +311,7 @@ public class NavigationLayoutService {
     try {
       NodeState nodeState = buildNodeState(nodeModel.getNodeLabel(),
                                            nodeModel.getIcon(),
+                                           iconColor,
                                            pageModel == null ? getViewablePageKey(nodeModel.getPageRef(), null, username) :
                                                              getPageKey(nodeModel.getPageRef()),
                                            nodeModel.getTarget(),
@@ -446,10 +462,16 @@ public class NavigationLayoutService {
       throw new IllegalAccessException();
     }
 
-    PageKey storedPageKey = nodeData.getState() == null ? null : nodeData.getState().getPageRef();
-    NodeState nodeState = buildNodeState(nodeModel.getNodeLabel(),
+    checkDescriptions(nodeModel.getDescriptions());
+    NodeState storedState = nodeData.getState() == null ? NodeState.INITIAL : nodeData.getState();
+    String iconColor = nodeModel.getIconColor() == null ? storedState.getIconColor() : toIconColor(nodeModel.getIconColor());
+    // Names left untouched keep the stored label, a bundle key included: the
+    // label sent is the one resolved for the user's language
+    String label = nodeModel.getLabels() == null ? storedState.getLabel() : nodeModel.getNodeLabel();
+    NodeState nodeState = buildNodeState(label,
                                          nodeModel.getIcon(),
-                                         getViewablePageKey(nodeModel.getPageRef(), storedPageKey, username),
+                                         iconColor,
+                                         getViewablePageKey(nodeModel.getPageRef(), storedState.getPageRef(), username),
                                          nodeModel.getTarget(),
                                          nodeModel.isVisible(),
                                          false,
@@ -457,7 +479,13 @@ public class NavigationLayoutService {
                                          nodeModel.getStartScheduleDate(),
                                          nodeModel.getEndScheduleDate(),
                                          false);
-    writeNodeState(nodeData, nodeState, nodeModel.getLabels(), username);
+    Map<Locale, State> translations = null;
+    if (nodeModel.getLabels() != null || nodeModel.getDescriptions() != null) {
+      translations = mergeTranslations(descriptionService.getDescriptions(nodeData.getId()),
+                                       nodeModel.getLabels(),
+                                       nodeModel.getDescriptions());
+    }
+    writeNodeState(nodeData, nodeState, translations, username);
   }
 
   /**
@@ -491,6 +519,7 @@ public class NavigationLayoutService {
     NodeState storedState = nodeData.getState() == null ? NodeState.INITIAL : nodeData.getState();
     Map<Locale, State> storedLabels = descriptionService.getDescriptions(nodeData.getId());
     PageKey pageKey = resolvePageKey(storedState, update, username);
+    checkDescriptions(update.getDescriptions());
     NodeSchedule schedule = update.getSchedule();
     if (schedule != null && !schedule.isCleared()) {
       requireSchedule(schedule.start(), schedule.end(), !Boolean.FALSE.equals(update.getVisible()));
@@ -521,7 +550,7 @@ public class NavigationLayoutService {
         }
       }
       nodeStepStarted = true;
-      writeNodeState(nodeData, mergeNodeState(storedState, update, pageKey), mergeLabels(storedLabels, update), username);
+      writeNodeState(nodeData, mergeNodeState(storedState, update, pageKey), mergeTranslations(storedLabels, update), username);
     } catch (Exception e) {
       if (nodeStepStarted) {
         restoreNodeLabels(nodeData.getId(), storedLabels);
@@ -545,10 +574,12 @@ public class NavigationLayoutService {
    * searchable: the newly referenced page, and the previously referenced one
    * when this node was its last.
    */
-  void writeNodeState(NodeData nodeData, NodeState nodeState, Map<String, String> labels, String username) {
+  void writeNodeState(NodeData nodeData, NodeState nodeState, Map<Locale, State> translations, String username) {
     long nodeId = Long.parseLong(nodeData.getId());
     PageKey previousPageKey = nodeData.getState() == null ? null : nodeData.getState().getPageRef();
-    saveNodeLabels(nodeData.getId(), labels);
+    if (translations != null) {
+      saveNodeTranslations(nodeData.getId(), translations);
+    }
     navigationService.updateNode(nodeId, nodeState);
 
     // A node's name — the only part of its URI it owns — can't be changed
@@ -805,7 +836,9 @@ public class NavigationLayoutService {
 
   private NodeLabel getNodeLabels(NodeData nodeData, long nodeId) {
     Map<Locale, State> nodeLabels = descriptionService.getDescriptions(String.valueOf(nodeId));
-    if (MapUtils.isEmpty(nodeLabels)) {
+    // a language may store a description and no name: names are synthesized
+    // when none is stored, the descriptions kept beside them
+    if (nodeLabels == null || nodeLabels.values().stream().allMatch(state -> state.getName() == null)) {
       Map<Locale, State> nodeLocalizedLabels = new HashMap<>();
       localeConfigService.getLocalConfigs().forEach(localeConfig -> {
         Locale locale = localeConfig.getLocale();
@@ -819,8 +852,12 @@ public class NavigationLayoutService {
             label = ExpressionUtil.getExpressionValue(nodeLabelResourceBundle, label);
           }
         }
-        nodeLocalizedLabels.put(locale, new State(label, null));
+        State stored = nodeLabels == null ? null : nodeLabels.get(locale);
+        nodeLocalizedLabels.put(locale, new State(label, stored == null ? null : stored.getDescription()));
       });
+      if (nodeLabels != null) {
+        nodeLabels.forEach((locale, state) -> nodeLocalizedLabels.putIfAbsent(locale, new State(null, state.getDescription())));
+      }
       return toNodeLabel(nodeLocalizedLabels);
     } else {
       return toNodeLabel(nodeLabels);
@@ -1054,6 +1091,7 @@ public class NavigationLayoutService {
 
   private NodeState buildNodeState(String label, // NOSONAR
                                    String icon,
+                                   String iconColor,
                                    PageKey pageKey,
                                    String target,
                                    boolean visible,
@@ -1068,8 +1106,9 @@ public class NavigationLayoutService {
         && endScheduleDate != null) {
       checkSchedule(startScheduleDate, endScheduleDate, pasteMode);
       return new NodeState(label,
-                             icon,
-                             startScheduleDate,
+                           icon,
+                           iconColor,
+                           startScheduleDate,
                              endScheduleDate,
                              Visibility.TEMPORAL,
                              pageKey,
@@ -1087,6 +1126,7 @@ public class NavigationLayoutService {
       }
       return new NodeState(label,
                            icon,
+                           iconColor,
                            -1,
                            -1,
                            visibility,
@@ -1240,6 +1280,9 @@ public class NavigationLayoutService {
     if (update.getIcon() != null) {
       builder.icon(update.getIcon());
     }
+    if (update.getIconColor() != null) {
+      builder.iconColor(toIconColor(update.getIconColor()));
+    }
     if (update.getTarget() != null) {
       builder.target(update.getTarget());
     }
@@ -1257,36 +1300,73 @@ public class NavigationLayoutService {
 
   /**
    * The stored translations with the given ones over them, then the label as
-   * the default language's, as the drawer writes it; null when the node
-   * stores none and gets none
+   * the default language's, as the drawer writes it
    */
-  private Map<String, String> mergeLabels(Map<Locale, State> storedLabels, NavigationItemUpdate update) {
-    Map<String, String> labels = new HashMap<>();
-    if (storedLabels != null) {
-      storedLabels.forEach((locale, state) -> labels.put(locale.toLanguageTag(), state.getName()));
-    }
-    if (update.getLabels() != null) {
-      update.getLabels().forEach((tag, text) -> {
-        if (text != null) {
-          labels.put(tag, text);
-        }
-      });
-    }
+  private Map<Locale, State> mergeTranslations(Map<Locale, State> storedLabels, NavigationItemUpdate update) {
+    Map<String, String> labels = update.getLabels() == null ? new HashMap<>() : new HashMap<>(update.getLabels());
     if (update.getLabel() != null) {
       labels.put(localeConfigService.getDefaultLocaleConfig().getLocale().toLanguageTag(), update.getLabel());
     }
-    return labels.isEmpty() ? null : labels;
+    return mergeTranslations(storedLabels, labels, update.getDescriptions());
   }
 
-  private void saveNodeLabels(String nodeId, Map<String, String> labels) {
-    if (labels != null) {
-      Map<Locale, State> nodeLabels = new HashMap<>();
-      labels.entrySet()
-            .forEach(label -> nodeLabels.put(Locale.forLanguageTag(label.getKey()), new State(label.getValue(), null)));
-      descriptionService.setDescriptions(nodeId, nodeLabels);
-    } else {
-      descriptionService.setDescriptions(nodeId, Collections.emptyMap());
+  /**
+   * The stored name and description of each language with the given ones
+   * over them: a null text leaves the stored one, a blank one removes it, and
+   * a language left with neither is dropped
+   */
+  private Map<Locale, State> mergeTranslations(Map<Locale, State> stored,
+                                               Map<String, String> labels,
+                                               Map<String, String> descriptions) {
+    Map<Locale, String[]> merged = new HashMap<>();
+    if (stored != null) {
+      stored.forEach((locale, state) -> merged.put(locale, new String[] { state.getName(), state.getDescription() }));
     }
+    mergeTexts(merged, labels, 0);
+    mergeTexts(merged, descriptions, 1);
+    Map<Locale, State> translations = new HashMap<>();
+    merged.forEach((locale, texts) -> {
+      if (texts[0] != null || texts[1] != null) {
+        translations.put(locale, new State(texts[0], texts[1]));
+      }
+    });
+    return translations;
+  }
+
+  private void mergeTexts(Map<Locale, String[]> merged, Map<String, String> texts, int index) {
+    if (texts != null) {
+      texts.forEach((tag, text) -> {
+        if (text != null) {
+          merged.computeIfAbsent(Locale.forLanguageTag(tag), locale -> new String[2])[index] = StringUtils.isBlank(text) ? null :
+                                                                                                                         text.trim();
+        }
+      });
+    }
+  }
+
+  private void saveNodeTranslations(String nodeId, Map<Locale, State> translations) {
+    descriptionService.setDescriptions(nodeId, translations == null ? Collections.emptyMap() : translations);
+  }
+
+  private void checkDescriptions(Map<String, String> descriptions) {
+    if (descriptions != null
+        && descriptions.values().stream().anyMatch(text -> text != null && text.trim().length() > MAX_DESCRIPTION_LENGTH)) {
+      throw new IllegalArgumentException(DESCRIPTION_TOO_LONG);
+    }
+  }
+
+  /**
+   * @return the color as stored, null for a blank one
+   * @throws IllegalArgumentException a color that is not a CSS hex color of
+   *                                    3, 4, 6 or 8 digits
+   */
+  private String toIconColor(String iconColor) {
+    if (StringUtils.isBlank(iconColor)) {
+      return null;
+    } else if (!ICON_COLOR_PATTERN.matcher(iconColor.trim()).matches()) {
+      throw new IllegalArgumentException(ICON_COLOR_NOT_ACCEPTED);
+    }
+    return iconColor.trim();
   }
 
   /**
@@ -1361,19 +1441,36 @@ public class NavigationLayoutService {
                                                                                                                              .map(LocaleConfig::getLocale)
                                                                                                                              .collect(Collectors.toMap(Locale::toLanguageTag,
                                                                                                                                                        Locale::getDisplayName));
-    Map<String, String> localized = new HashMap<>();
+    // in tag order: a default language that stores no name takes its base language's (ar for ar-OM), else the
+    // English one, else the first by tag
+    Map<String, String> localized = new TreeMap<>();
     NodeLabel nodeLabel = new NodeLabel();
     if (MapUtils.isNotEmpty(nodeLabels)) {
       for (Map.Entry<Locale, State> entry : nodeLabels.entrySet()) {
         Locale locale = entry.getKey();
         State state = entry.getValue();
-        localized.put(locale.toLanguageTag(), state.getName());
+        if (state.getName() != null) {
+          localized.put(locale.toLanguageTag(), state.getName());
+        }
       }
-      if (!nodeLabels.containsKey(defaultLocale) && !localized.isEmpty()) {
-        localized.put(defaultLocale.toLanguageTag(), localized.values().iterator().next());
+      if (!localized.containsKey(defaultLocale.toLanguageTag()) && !localized.isEmpty()) {
+        String baseName = localized.get(defaultLocale.getLanguage());
+        localized.put(defaultLocale.toLanguageTag(),
+                      baseName != null ? baseName :
+                                       localized.getOrDefault(Locale.ENGLISH.toLanguageTag(),
+                                                              localized.values().iterator().next()));
       }
-      nodeLabel.setLabels(localized);
+      nodeLabel.setLabels(localized.isEmpty() ? null : localized);
     }
+    Map<String, String> descriptions = new HashMap<>();
+    if (MapUtils.isNotEmpty(nodeLabels)) {
+      nodeLabels.forEach((locale, state) -> {
+        if (state.getDescription() != null) {
+          descriptions.put(locale.toLanguageTag(), state.getDescription());
+        }
+      });
+    }
+    nodeLabel.setDescriptions(descriptions);
     nodeLabel.setDefaultLanguage(defaultLanguage);
     nodeLabel.setSupportedLanguages(supportedLanguages);
     return nodeLabel;

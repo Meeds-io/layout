@@ -41,6 +41,20 @@ public class NavigationUpdateModel {
 
   private String              icon;
 
+  /**
+   * The page name per language tag, merged over the stored ones, a blank text
+   * removing that language's; null leaves the stored names and the node's
+   * label as they are, whatever nodeLabel says
+   */
   private Map<String, String> labels;
+
+  /** The icon's color, a CSS hex color; blank removes it, null keeps the stored one */
+  private String              iconColor;
+
+  /**
+   * The page's description per language tag, merged over the stored ones, a
+   * blank text removing that language's; null keeps the stored ones
+   */
+  private Map<String, String> descriptions;
 
 }
