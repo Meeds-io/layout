@@ -109,7 +109,7 @@ class SiteTemplateDatabindPluginTest {
   }
 
   private static final TopBarMenuCardImageFile CARD_IMAGE =
-                                                          new TopBarMenuCardImageFile("menu", "offers", "a.png", "image/png", "iVBORw==");
+                                                          new TopBarMenuCardImageFile("menu", "offers", "image/png", "iVBORw==");
 
   @Mock
   private Identity                   userIdentity;

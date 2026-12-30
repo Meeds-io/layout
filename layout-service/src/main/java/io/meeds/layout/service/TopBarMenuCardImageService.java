@@ -346,7 +346,6 @@ public class TopBarMenuCardImageService {
       if (file != null && file.getAsByte() != null) {
         return new TopBarMenuCardImageFile(card[1],
                                            card[2],
-                                           file.getFileInfo().getName(),
                                            file.getFileInfo().getMimetype(),
                                            Base64.encodeBase64String(file.getAsByte()));
       }
@@ -376,7 +375,7 @@ public class TopBarMenuCardImageService {
     try {
       file = DatabindUtils.getIllustrationFile(content);
       UploadResource resource = new UploadResource("TopBarMenuCardImage" + UUID.randomUUID());
-      resource.setFileName(StringUtils.defaultIfBlank(image.fileName(), file.getName()));
+      resource.setFileName("card-image." + StringUtils.substringAfter(image.mimeType(), "/"));
       resource.setMimeType(image.mimeType());
       resource.setStatus(UploadResource.UPLOADED_STATUS);
       resource.setStoreLocation(file.getPath());

@@ -23,9 +23,8 @@ package io.meeds.layout.model;
  *
  * @param menuName the menu's name in its site
  * @param pageName the first-level page whose submenu shows the card
- * @param fileName the image's file name
  * @param mimeType the image's type
  * @param content  the image, in Base64
  */
-public record TopBarMenuCardImageFile(String menuName, String pageName, String fileName, String mimeType, String content) {
+public record TopBarMenuCardImageFile(String menuName, String pageName, String mimeType, String content) {
 }

@@ -229,8 +229,11 @@ public class TopBarMenuCardImageStorageTest extends AbstractSpringTest { // NOSO
   @Test
   public void anArchiveCarriesTheImagesToTheSiteMadeFromIt() throws Exception {
     PortalConfig imported = createSite();
+    PortalConfig copy = createSite();
     cardImageService.saveImages(site.getId(), "menu", Map.of("solutions", upload(true), "offers", upload(true)), USER, () -> null);
-    String newest = addImage(site, "solutions");
+    addImage(site, "solutions");
+    cardImageService.copySiteImages(site.getId(), copy.getId());
+    restartTransaction();
 
     List<TopBarMenuCardImageFile> archive = List.of(JsonUtils.fromJsonString(JsonUtils.toJsonString(cardImageService.exportSiteImages(site.getId())),
                                                                              TopBarMenuCardImageFile[].class));
@@ -238,8 +241,10 @@ public class TopBarMenuCardImageStorageTest extends AbstractSpringTest { // NOSO
     cardImageService.importSiteImages(imported.getId(), archive, 1l);
     restartTransaction();
 
-    assertEquals(List.of(newest), names(imported, "solutions"));
-    assertEquals(names(site, "offers"), names(imported, "offers"));
+    // a copy holds the newest image of each card
+    assertEquals(Set.copyOf(cardImageService.exportSiteImages(copy.getId())), Set.copyOf(archive));
+    assertEquals(1, files(imported, "solutions").size());
+    assertEquals(1, files(imported, "offers").size());
     assertEquals(Set.copyOf(archive), Set.copyOf(cardImageService.exportSiteImages(imported.getId())));
   }
 
@@ -249,21 +254,21 @@ public class TopBarMenuCardImageStorageTest extends AbstractSpringTest { // NOSO
     String tooLarge = Base64.encodeBase64String(new byte[(int) TopBarMenuCardImageService.MAX_IMAGE_SIZE + 1]);
     List<TopBarMenuCardImageFile> archive = new ArrayList<>();
     archive.add(null);
-    archive.add(new TopBarMenuCardImageFile("menu", "svg", "a.svg", "image/svg+xml", png));
-    archive.add(new TopBarMenuCardImageFile("menu", "noType", "a.png", null, png));
-    archive.add(new TopBarMenuCardImageFile("menu", "large", "a.png", "image/png", tooLarge));
-    archive.add(new TopBarMenuCardImageFile("menu", "empty", "a.png", "image/png", " "));
-    archive.add(new TopBarMenuCardImageFile("menu", "a/b", "a.png", "image/png", png));
-    archive.add(new TopBarMenuCardImageFile("menu", " ", "a.png", "image/png", png));
-    archive.add(new TopBarMenuCardImageFile("menu:x", "offers", "a.png", "image/png", png));
-    archive.add(new TopBarMenuCardImageFile("menu", "solutions", "first.png", "image/png", png));
-    archive.add(new TopBarMenuCardImageFile("menu", "solutions", "second.png", "image/png", png));
+    archive.add(new TopBarMenuCardImageFile("menu", "svg", "image/svg+xml", png));
+    archive.add(new TopBarMenuCardImageFile("menu", "noType", null, png));
+    archive.add(new TopBarMenuCardImageFile("menu", "large", "image/png", tooLarge));
+    archive.add(new TopBarMenuCardImageFile("menu", "empty", "image/png", " "));
+    archive.add(new TopBarMenuCardImageFile("menu", "a/b", "image/png", png));
+    archive.add(new TopBarMenuCardImageFile("menu", " ", "image/png", png));
+    archive.add(new TopBarMenuCardImageFile("menu:x", "offers", "image/png", png));
+    archive.add(new TopBarMenuCardImageFile("menu", "solutions", "image/png", png));
+    archive.add(new TopBarMenuCardImageFile("menu", "solutions", "image/jpeg", png));
 
     cardImageService.importSiteImages(site.getId(), archive, 1l);
     cardImageService.importSiteImages(site.getId(), null, 1l);
     restartTransaction();
 
-    assertEquals(List.of(new TopBarMenuCardImageFile("menu", "solutions", "first.png", "image/png", png)),
+    assertEquals(List.of(new TopBarMenuCardImageFile("menu", "solutions", "image/png", png)),
                  cardImageService.exportSiteImages(site.getId()));
   }
 
