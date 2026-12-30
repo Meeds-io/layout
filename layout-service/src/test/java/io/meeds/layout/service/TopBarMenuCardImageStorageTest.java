@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.ArrayUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +71,8 @@ import org.exoplatform.upload.UploadService;
 import io.meeds.kernel.test.AbstractSpringTest;
 import io.meeds.layout.constant.TopBarMenuPreferences;
 import io.meeds.layout.model.PortletInstancePreference;
+import io.meeds.layout.model.TopBarMenuCardImageFile;
+import io.meeds.layout.util.JsonUtils;
 import io.meeds.spring.AvailableIntegration;
 
 /**
@@ -221,6 +224,52 @@ public class TopBarMenuCardImageStorageTest extends AbstractSpringTest { // NOSO
     cardImageService.publishImages(draft.getId(), site.getId(), Set.of("menu"));
     restartTransaction();
     assertEquals(List.of(newest), names(site, "solutions"));
+  }
+
+  @Test
+  public void anArchiveCarriesTheImagesToTheSiteMadeFromIt() throws Exception {
+    PortalConfig imported = createSite();
+    PortalConfig copy = createSite();
+    cardImageService.saveImages(site.getId(), "menu", Map.of("solutions", upload(true), "offers", upload(true)), USER, () -> null);
+    addImage(site, "solutions");
+    cardImageService.copySiteImages(site.getId(), copy.getId());
+    restartTransaction();
+
+    List<TopBarMenuCardImageFile> archive = List.of(JsonUtils.fromJsonString(JsonUtils.toJsonString(cardImageService.exportSiteImages(site.getId())),
+                                                                             TopBarMenuCardImageFile[].class));
+    assertEquals(2, archive.size());
+    cardImageService.importSiteImages(imported.getId(), archive, 1l);
+    restartTransaction();
+
+    // a copy holds the newest image of each card
+    assertEquals(Set.copyOf(cardImageService.exportSiteImages(copy.getId())), Set.copyOf(archive));
+    assertEquals(1, files(imported, "solutions").size());
+    assertEquals(1, files(imported, "offers").size());
+    assertEquals(Set.copyOf(archive), Set.copyOf(cardImageService.exportSiteImages(imported.getId())));
+  }
+
+  @Test
+  public void anArchiveLeavesOutTheImagesTheDrawerWouldRefuse() throws Exception {
+    String png = Base64.encodeBase64String(PNG);
+    String tooLarge = Base64.encodeBase64String(new byte[(int) TopBarMenuCardImageService.MAX_IMAGE_SIZE + 1]);
+    List<TopBarMenuCardImageFile> archive = new ArrayList<>();
+    archive.add(null);
+    archive.add(new TopBarMenuCardImageFile("menu", "svg", "image/svg+xml", png));
+    archive.add(new TopBarMenuCardImageFile("menu", "noType", null, png));
+    archive.add(new TopBarMenuCardImageFile("menu", "large", "image/png", tooLarge));
+    archive.add(new TopBarMenuCardImageFile("menu", "empty", "image/png", " "));
+    archive.add(new TopBarMenuCardImageFile("menu", "a/b", "image/png", png));
+    archive.add(new TopBarMenuCardImageFile("menu", " ", "image/png", png));
+    archive.add(new TopBarMenuCardImageFile("menu:x", "offers", "image/png", png));
+    archive.add(new TopBarMenuCardImageFile("menu", "solutions", "image/png", png));
+    archive.add(new TopBarMenuCardImageFile("menu", "solutions", "image/jpeg", png));
+
+    cardImageService.importSiteImages(site.getId(), archive, 1l);
+    cardImageService.importSiteImages(site.getId(), null, 1l);
+    restartTransaction();
+
+    assertEquals(List.of(new TopBarMenuCardImageFile("menu", "solutions", "image/png", png)),
+                 cardImageService.exportSiteImages(site.getId()));
   }
 
   /**

@@ -40,12 +40,15 @@ import java.util.zip.ZipOutputStream;
 
 import io.meeds.layout.model.LayoutModel;
 import io.meeds.layout.model.SiteTemplate;
+import io.meeds.layout.model.SiteTemplateDatabind;
+import io.meeds.layout.model.TopBarMenuCardImageFile;
 import io.meeds.layout.plugin.translation.SiteTemplateTranslationPlugin;
 import io.meeds.layout.service.NavigationLayoutService;
 import io.meeds.layout.service.PageExtensionDataService;
 import io.meeds.layout.service.PageLayoutService;
 import io.meeds.layout.service.PortletInstanceService;
 import io.meeds.layout.service.SiteTemplateService;
+import io.meeds.layout.service.TopBarMenuCardImageService;
 import io.meeds.layout.util.JsonUtils;
 import org.exoplatform.portal.mop.Utils;
 import org.apache.commons.lang3.StringUtils;
@@ -105,11 +108,17 @@ class SiteTemplateDatabindPluginTest {
     IMPORTED_LINKS.put("page", new ImportedLink("PAGE", null, null));
   }
 
+  private static final TopBarMenuCardImageFile CARD_IMAGE =
+                                                          new TopBarMenuCardImageFile("menu", "offers", "image/png", "iVBORw==");
+
   @Mock
   private Identity                   userIdentity;
 
   @MockitoBean
   private PageExtensionDataService pageExtensionDataService;
+
+  @MockitoBean
+  private TopBarMenuCardImageService topBarMenuCardImageService;
 
   @MockitoBean
   private SiteTemplateService        siteTemplateService;
@@ -182,6 +191,76 @@ class SiteTemplateDatabindPluginTest {
 
     verify(siteTemplateService, times(1)).getSiteTemplate(1L, Locale.getDefault());
 
+  }
+
+  @Test
+  @SneakyThrows
+  void serializeCarriesTheImagesOfTheMenuCards() {
+    SiteTemplate siteTemplate = mock(SiteTemplate.class);
+    PortalConfig portalConfig = mock(PortalConfig.class);
+    when(siteTemplate.getLayout()).thenReturn("layout");
+    when(portalConfig.getId()).thenReturn(7l);
+    when(portalConfig.getPortalLayout()).thenReturn(mock(SiteLayout.class));
+    when(siteTemplateService.getSiteTemplate(anyLong(), any(Locale.class))).thenReturn(siteTemplate);
+    when(layoutService.getPortalConfig(any(SiteKey.class))).thenReturn(portalConfig);
+    when(topBarMenuCardImageService.exportSiteImages(7l)).thenReturn(List.of(CARD_IMAGE));
+
+    ByteArrayOutputStream archive = new ByteArrayOutputStream();
+    try (ZipOutputStream zipOutputStream = new ZipOutputStream(archive)) {
+      siteTemplateDatabindPlugin.serialize("1", zipOutputStream, "root");
+    }
+
+    String config = null;
+    try (ZipInputStream zipInputStream = new ZipInputStream(new ByteArrayInputStream(archive.toByteArray()))) {
+      ZipEntry entry;
+      while ((entry = zipInputStream.getNextEntry()) != null) {
+        if (entry.getName().endsWith(SiteTemplateDatabindPlugin.CONFIG_JSON)) {
+          config = new String(zipInputStream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+      }
+    }
+    assertEquals(List.of(CARD_IMAGE), JsonUtils.fromJsonString(config, SiteTemplateDatabind.class).getMenuCardImages());
+  }
+
+  @Test
+  @SneakyThrows
+  void deserializeGivesTheMenuCardImagesToTheSiteItCreatesOnly() {
+    org.exoplatform.social.core.identity.model.Identity superUserIdentity =
+                                                                          mock(org.exoplatform.social.core.identity.model.Identity.class);
+    lenient().when(superUserIdentity.getId()).thenReturn("29");
+    lenient().when(userAcl.getSuperUser()).thenReturn("root");
+    lenient().when(identityManager.getOrCreateUserIdentity("root")).thenReturn(superUserIdentity);
+    File zipFile = File.createTempFile("test", ".zip");
+    try (FileOutputStream fos = new FileOutputStream(zipFile); ZipOutputStream zos = new ZipOutputStream(fos)) {
+      addJsonToZip(zos,
+                   "site1/config.json",
+                   "{\"names\":{\"en\":\"Demo\"},\"menuCardImages\":" + JsonUtils.toJsonString(List.of(CARD_IMAGE))
+                       + ",\"siteDefinition\":{\"name\":\"name1\",\"type\":\"PORTAL\",\"layout\":"
+                       + JsonUtils.toJsonString(new LayoutModel()) + "}}");
+    }
+    PortalConfig portalConfig = mock(PortalConfig.class);
+    lenient().when(portalConfig.getId()).thenReturn(7l);
+    when(portalConfig.getSiteKey()).thenReturn(SiteKey.portal("name1"));
+    when(navigationService.loadNode(any(SiteKey.class))).thenReturn(mock(NodeContext.class));
+    when(siteTemplateService.createSiteTemplate(any(SiteTemplate.class),
+                                                any(SiteKey.class),
+                                                anyString(),
+                                                anyBoolean())).thenReturn(new SiteTemplate());
+
+    // A stored site keeps its layout, and the images of the cards it holds
+    when(layoutService.getPortalConfig(anyString(), anyString())).thenReturn(portalConfig);
+    siteTemplateDatabindPlugin.deserialize(zipFile, null, "admin").join();
+    verify(topBarMenuCardImageService, never()).importSiteImages(anyLong(), any(), anyLong());
+
+    clearInvocations(siteTemplateService);
+    when(layoutService.getPortalConfig(anyString(), anyString())).thenReturn(null, portalConfig);
+    siteTemplateDatabindPlugin.deserialize(zipFile, null, "admin").join();
+    // Before the template is made from the site: its images are copied with it
+    InOrder inOrder = inOrder(layoutService, topBarMenuCardImageService, siteTemplateService);
+    inOrder.verify(layoutService).create(any(PortalConfig.class));
+    inOrder.verify(topBarMenuCardImageService).importSiteImages(eq(7l), eq(List.of(CARD_IMAGE)), anyLong());
+    inOrder.verify(siteTemplateService)
+           .createSiteTemplate(any(SiteTemplate.class), eq(SiteKey.portal("name1")), anyString(), anyBoolean());
   }
 
   @Test
