@@ -157,6 +157,7 @@ import io.meeds.layout.service.SiteLayoutAssembler;
 import io.meeds.layout.service.SiteLayoutService;
 import io.meeds.layout.service.SiteTemplateService;
 import io.meeds.layout.util.EntityMapper;
+import io.meeds.layout.util.LayoutPermissionValidator;
 
 import lombok.SneakyThrows;
 
@@ -2321,6 +2322,50 @@ public class LayoutMcpToolTest {
     verify(layoutImageService).isConsumable("marys", USER);
     verify(siteLayoutService, never()).updateSiteAndPermissions(any(), any(), any(), any());
     verify(uploadService, never()).removeUploadResource(any());
+  }
+
+  @Test
+  public void createSiteAnswersARefusedEditPermissionAsAValueNotAccepted() throws Exception {
+    when(aclService.canAddSite(USER)).thenReturn(true);
+    templates(template(7L, "basic", false));
+    permissions();
+    upload("u1");
+    when(siteLayoutService.createSite(any(), eq(USER))).thenThrow(new IllegalArgumentException(LayoutPermissionValidator.INVALID_EDIT_PERMISSION));
+
+    assertEquals(LayoutMcpTool.EDIT_PERMISSION_NOT_ACCEPTED,
+                 refusal(() -> tool.createSite("marketing", "Marketing", null, "basic", "u1", null, "*:/platform/users", null, null)));
+
+    assertEquals(List.of(), warnings());
+    verify(uploadService).removeUploadResource("u1");
+  }
+
+  @Test
+  public void updateSiteAnswersARefusedEditPermissionAsAValueNotAccepted() throws Exception {
+    editableSite();
+    permissions();
+    upload("u1");
+    doThrow(new IllegalArgumentException(LayoutPermissionValidator.INVALID_EDIT_PERMISSION)).when(siteLayoutService)
+                                                                                           .updateSiteAndPermissions(eq(SITE_KEY), any(), any(), eq(USER));
+
+    assertEquals(LayoutMcpTool.EDIT_PERMISSION_NOT_ACCEPTED,
+                 refusal(() -> tool.updateSite(SITE_ID, null, null, null, "*:/platform/users", null, null, "u1", null)));
+
+    assertEquals(List.of(), warnings());
+    verify(uploadService).removeUploadResource("u1");
+  }
+
+  @Test
+  public void updatePageAnswersARefusedEditPermissionAsAValueNotAccepted() throws Exception {
+    permissions();
+    editableNode(NODE_ID, "team", PAGE_KEY, Visibility.DISPLAYED);
+    page(PAGE_KEY, "PAGE", null);
+    when(aclService.canEditPage(PAGE_KEY, USER)).thenReturn(true);
+    when(navigationLayoutService.updateNodeAndPagePermissions(eq(NODE_ID), any(), eq(USER))).thenThrow(new IllegalArgumentException(LayoutPermissionValidator.INVALID_EDIT_PERMISSION));
+
+    assertEquals(LayoutMcpTool.EDIT_PERMISSION_NOT_ACCEPTED,
+                 refusal(() -> tool.updatePage(NODE_ID, null, null, null, null, null, null, null, null, null, null, null, null, "*:/platform/users")));
+
+    assertEquals(List.of(), warnings());
   }
 
   /**

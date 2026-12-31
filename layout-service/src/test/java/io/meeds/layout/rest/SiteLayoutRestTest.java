@@ -355,6 +355,28 @@ public class SiteLayoutRestTest {
 
   @Test
   @SneakyThrows
+  void createSiteWhenTheEditPermissionIsRefused() {
+    doThrow(IllegalArgumentException.class).when(siteLayoutService)
+                                           .createSite(any(), eq(SIMPLE_USER));
+    ResultActions response = mockMvc.perform(post(REST_PATH).content("{}")
+                                                            .contentType(MediaType.APPLICATION_JSON)
+                                                            .with(testSimpleUser()));
+    response.andExpect(status().isBadRequest());
+  }
+
+  @Test
+  @SneakyThrows
+  void updateSitePermissionsWhenTheEditPermissionIsRefused() {
+    doThrow(IllegalArgumentException.class).when(siteLayoutService)
+                                           .updateSitePermissions(any(), eq(SIMPLE_USER));
+    ResultActions response = mockMvc.perform(patch(REST_PATH + "/permissions").content("{}")
+                                                                              .contentType(MediaType.APPLICATION_JSON)
+                                                                              .with(testSimpleUser()));
+    response.andExpect(status().isBadRequest());
+  }
+
+  @Test
+  @SneakyThrows
   void createSiteWhenAnotherIllegalStateIsThrown() {
     doThrow(IllegalStateException.class).when(siteLayoutService)
                                         .createSite(any(), eq(SIMPLE_USER));

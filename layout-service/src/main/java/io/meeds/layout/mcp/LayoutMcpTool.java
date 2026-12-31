@@ -112,6 +112,7 @@ import io.meeds.layout.service.PageTemplateService;
 import io.meeds.layout.service.SiteLayoutService;
 import io.meeds.layout.service.SiteTemplateService;
 import io.meeds.layout.service.SiteLayoutAssembler;
+import io.meeds.layout.util.LayoutPermissionValidator;
 import io.meeds.mcp.server.plugin.McpToolPlugin;
 import io.meeds.mcp.server.tool.util.UploadToolUtils;
 
@@ -513,6 +514,8 @@ public class LayoutMcpTool implements McpToolPlugin {
       releaseUpload(uploadId);
       if (e instanceof ObjectNotFoundException) {
         throw new IllegalArgumentException(TEMPLATE_NOT_ACCEPTED);
+      } else if (StringUtils.equals(e.getMessage(), LayoutPermissionValidator.INVALID_EDIT_PERMISSION)) {
+        throw new IllegalArgumentException(EDIT_PERMISSION_NOT_ACCEPTED);
       }
       LOG.warn("Site {} could not be created by {}", siteName, username, e);
       throw new IllegalStateException(SITE_NOT_SAVED);
@@ -581,6 +584,8 @@ public class LayoutMcpTool implements McpToolPlugin {
       releaseUpload(uploadId);
       if (StringUtils.equals(e.getMessage(), SiteLayoutService.DISPLAYED_NOT_ACCEPTED)) {
         throw new IllegalArgumentException(SiteLayoutService.DISPLAYED_NOT_ACCEPTED);
+      } else if (StringUtils.equals(e.getMessage(), LayoutPermissionValidator.INVALID_EDIT_PERMISSION)) {
+        throw new IllegalArgumentException(EDIT_PERMISSION_NOT_ACCEPTED);
       }
       LOG.warn("Site {} could not be updated by {}", siteKey, username, e);
       throw new IllegalStateException(SITE_NOT_SAVED);
@@ -1800,14 +1805,16 @@ public class LayoutMcpTool implements McpToolPlugin {
 
   /**
    * A navigation write refused by the service answers a fixed text: the name
-   * rule and the schedule rules their option's, every other failure the given
-   * one, its cause logged
+   * rule, the schedule rules and the edit permission rule their option's, every
+   * other failure the given one, its cause logged
    */
   private RuntimeException translateNavigationFailure(RuntimeException e, String username, String refusal) {
     String message = e.getMessage();
     if (e instanceof IllegalArgumentException) {
       if (StringUtils.equals(message, NavigationLayoutService.NODE_NAME_NOT_ACCEPTED)) {
         return new IllegalArgumentException(URL_NAME_NOT_ACCEPTED);
+      } else if (StringUtils.equals(message, LayoutPermissionValidator.INVALID_EDIT_PERMISSION)) {
+        return new IllegalArgumentException(EDIT_PERMISSION_NOT_ACCEPTED);
       } else if (StringUtils.equalsAny(message,
                                        NavigationLayoutService.SCHEDULE_END_BEFORE_START,
                                        NavigationLayoutService.SCHEDULE_START_PAST,
