@@ -25,12 +25,11 @@ import java.util.regex.Pattern;
 import io.meeds.layout.constant.ThemeOptions;
 
 /**
- * The vocabulary of the page fields of the branding, as the Page drawer
- * writes them: a width from 100 to 3000 pixels or the full width, a hex
- * colour, one gradient function, and keywords for the background options.
- * Every page field is
- * written into the style of every page's body, and the branding service
- * validates none of them against a grammar of its own.
+ * The vocabulary of the page settings of a theme, as the Page drawer writes
+ * them: a width from 100 to 3000 pixels or the full width, a hex colour, none
+ * or one gradient function for the background image, and keywords for the
+ * background options. Every page setting is written into the stylesheet of
+ * every page: it is checked here before the theme service checks it again.
  */
 public final class BrandingPageStyleValidator {
 
@@ -54,7 +53,7 @@ public final class BrandingPageStyleValidator {
   }
 
   /**
-   * @param  field one of the page fields of {@link ThemeOptions#PAGE_FIELDS}
+   * @param  field one of the page settings of {@link ThemeOptions#PAGE_OPTIONS}
    * @param  value the value to write
    * @return       true when the value is in the drawer's vocabulary for the
    *               field
@@ -66,7 +65,7 @@ public final class BrandingPageStyleValidator {
     return switch (field) {
       case ThemeOptions.PAGE_WIDTH -> isAcceptedWidth(value);
       case ThemeOptions.PAGE_BACKGROUND_COLOR -> COLOR_PATTERN.matcher(value).matches();
-      case ThemeOptions.PAGE_BACKGROUND_EFFECT -> isAcceptedEffect(value);
+      case ThemeOptions.PAGE_BACKGROUND_IMAGE -> isAcceptedEffect(value);
       case ThemeOptions.PAGE_BACKGROUND_SIZE,
            ThemeOptions.PAGE_BACKGROUND_REPEAT,
            ThemeOptions.PAGE_BACKGROUND_POSITION,
