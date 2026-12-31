@@ -18,6 +18,13 @@
  */
 package io.meeds.layout.service;
 
+import static io.meeds.layout.util.ContainerTemplateFixtures.CONTAINER;
+import static io.meeds.layout.util.ContainerTemplateFixtures.OTHER_TEMPLATE;
+import static io.meeds.layout.util.ContainerTemplateFixtures.PAGE_LAYOUT;
+import static io.meeds.layout.util.ContainerTemplateFixtures.SITE_LAYOUT;
+import static io.meeds.layout.util.ContainerTemplateFixtures.STORED;
+import static io.meeds.layout.util.ContainerTemplateFixtures.templated;
+import static io.meeds.layout.util.ContainerTemplateFixtures.templates;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -966,6 +973,109 @@ public class SiteLayoutServiceTest {
   }
 
   @Test
+  @SneakyThrows
+  public void updateSiteLayoutDraftKeepsTheStoredTemplateOfAHeldContainer() {
+    PortalConfig storedSite = storedSite();
+    SiteLayout storedLayout = siteLayout("100", templated("101", STORED, templated("102", "Banner")), new PageBody("105"));
+    storedLayout.setTemplate(SITE_LAYOUT);
+    storedSite.setPortalLayout(storedLayout);
+    SiteLayout submittedLayout = siteLayout("100",
+                                            templated("101",
+                                                      OTHER_TEMPLATE,
+                                                      templated("102", OTHER_TEMPLATE),
+                                                      templated(null, OTHER_TEMPLATE, templated(null, OTHER_TEMPLATE)),
+                                                      templated(null, "SidebarCell"),
+                                                      // The id of the stored page body is no container's
+                                                      templated("105", OTHER_TEMPLATE)));
+    submittedLayout.setTemplate(OTHER_TEMPLATE);
+
+    siteLayoutService.updateSiteLayout(SITE_KEY, submittedSite(submittedLayout), false, TEST_USER);
+
+    assertEquals(List.of(SITE_LAYOUT, STORED, "Banner", CONTAINER, CONTAINER, "SidebarCell", CONTAINER),
+                 templates(List.of(storedSite.getPortalLayout())));
+  }
+
+  /**
+   * The storage reset of the publication clears the storage ids the stored
+   * templates are found by
+   */
+  @Test
+  @SneakyThrows
+  public void updateSiteLayoutPublicationKeepsTheStoredTemplates() {
+    PortalConfig storedSite = storedSite();
+    storedSite.getPortalLayout().setTemplate(SITE_LAYOUT);
+    SiteLayout draftLayout = siteLayout("300", templated("301", STORED));
+    draftLayout.setTemplate("GridContainer");
+    draftSite(TEST_USER, true, draftLayout);
+    SiteLayout submittedLayout = siteLayout("300",
+                                            templated("301", OTHER_TEMPLATE),
+                                            templated(null, OTHER_TEMPLATE),
+                                            templated("101", OTHER_TEMPLATE));
+    submittedLayout.setTemplate(OTHER_TEMPLATE);
+
+    publish(submittedSite(submittedLayout));
+
+    // The live site's container 101 is stored with no template
+    assertEquals(Arrays.asList("GridContainer", STORED, CONTAINER, null),
+                 templates(List.of(storedSite.getPortalLayout())));
+  }
+
+  /**
+   * A site whose root is stored with the container template: a draft save, then
+   * its publication, of the layout the editor arranges it into
+   */
+  @Test
+  @SneakyThrows
+  public void updateSiteLayoutGivesTheRootTheSiteLayoutItIsSentWith() {
+    PortalConfig storedSite = storedSite();
+    storedSite.getPortalLayout().setTemplate(CONTAINER);
+    SiteLayout draftLayout = siteLayout("300", window("400"));
+    draftLayout.setTemplate(CONTAINER);
+    PortalConfig draftSite = draftSite(TEST_USER, true, draftLayout);
+    when(aclService.canEditSite(draftSite.getSiteKey(), TEST_USER)).thenReturn(true);
+    List<String> arranged = templates(List.of(arrangedLayout(null)));
+
+    siteLayoutService.updateSiteLayout(draftSite.getSiteKey(),
+                                       submittedSite(arrangedLayout("300", window("400"))),
+                                       false,
+                                       TEST_USER);
+
+    assertEquals(arranged, templates(List.of(draftSite.getPortalLayout())));
+
+    publish(submittedSite(arrangedLayout("300", window("400"))));
+
+    assertEquals(arranged, templates(List.of(storedSite.getPortalLayout())));
+  }
+
+  @Test
+  @SneakyThrows
+  public void updateSiteLayoutKeepsTheStoredTemplateOfARootSentWithAnotherTemplate() {
+    PortalConfig storedSite = storedSite();
+    storedSite.getPortalLayout().setTemplate(CONTAINER);
+    SiteLayout submittedLayout = siteLayout("100");
+    submittedLayout.setTemplate(PAGE_LAYOUT);
+
+    siteLayoutService.updateSiteLayout(SITE_KEY, submittedSite(submittedLayout), false, TEST_USER);
+
+    assertEquals(List.of(CONTAINER), templates(List.of(storedSite.getPortalLayout())));
+  }
+
+  @Test
+  @SneakyThrows
+  public void updateSiteLayoutKeepsTheStoredTemplateOfAContainerSentWithTheSiteLayout() {
+    PortalConfig storedSite = storedSite();
+    SiteLayout storedLayout = siteLayout("100", templated("101", STORED));
+    storedLayout.setTemplate(CONTAINER);
+    storedSite.setPortalLayout(storedLayout);
+    SiteLayout submittedLayout = siteLayout("100", templated("101", SITE_LAYOUT));
+    submittedLayout.setTemplate(SITE_LAYOUT);
+
+    siteLayoutService.updateSiteLayout(SITE_KEY, submittedSite(submittedLayout), false, TEST_USER);
+
+    assertEquals(List.of(SITE_LAYOUT, STORED), templates(List.of(storedSite.getPortalLayout())));
+  }
+
+  @Test
   public void updateSiteLayoutDraftRefusesWindowNotHeldBySite() {
     assertSiteDraftRefused(siteLayout("100",
                                       container("101", container("102", window("200"), window("99"))),
@@ -1423,6 +1533,32 @@ public class SiteLayoutServiceTest {
     PortalConfig submittedSite = mock(PortalConfig.class);
     when(submittedSite.getPortalLayout()).thenReturn(submittedLayout);
     return submittedSite;
+  }
+
+  /**
+   * @return the layout the site layout editor sends when it arranges a site into
+   *         sidebars, banners and a middle holding the page body, the given
+   *         applications in its left sidebar: each container is new but the root
+   */
+  private static SiteLayout arrangedLayout(String rootStorageId, ModelObject... applications) {
+    SiteLayout layout = siteLayout(rootStorageId,
+                                   templated(null, "Sidebar", templated(null, "SidebarCell", applications)),
+                                   templated(null,
+                                             "SiteMiddleBody",
+                                             templated(null,
+                                                       "Banner",
+                                                       templated(null, "BannerCell"),
+                                                       templated(null, "BannerCell"),
+                                                       templated(null, "BannerCell")),
+                                             templated(null,
+                                                       "SiteMiddleCenterBody",
+                                                       templated(null, "Sidebar", templated(null, "SidebarCell")),
+                                                       new PageBody(),
+                                                       templated(null, "Sidebar", templated(null, "SidebarCell"))),
+                                             templated(null, "Banner", templated(null, "BannerCell"))),
+                                   templated(null, "Sidebar", templated(null, "SidebarCell")));
+    layout.setTemplate(SITE_LAYOUT);
+    return layout;
   }
 
   private static SiteLayout siteLayout(String storageId, ModelObject... children) {

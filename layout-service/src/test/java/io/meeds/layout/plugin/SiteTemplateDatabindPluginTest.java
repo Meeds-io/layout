@@ -256,7 +256,7 @@ class SiteTemplateDatabindPluginTest {
     verify(layoutService).create(createdSite.capture());
     ArchiveLayoutFixtures.assertNoStoredElement(createdSite.getValue().getPortalLayout());
     ArgumentCaptor<Page> publishedPage = ArgumentCaptor.forClass(Page.class);
-    verify(pageLayoutService).updatePageLayout(anyString(), publishedPage.capture(), eq(true), eq("admin"));
+    verify(pageLayoutService).importPageLayout(anyString(), publishedPage.capture(), eq("admin"));
     ArchiveLayoutFixtures.assertNoStoredElement(publishedPage.getValue());
     ArchiveLayoutFixtures.assertAcceptedByPublication(publishedPage.getValue());
     verify(layoutService, never()).load(any(ApplicationState.class));

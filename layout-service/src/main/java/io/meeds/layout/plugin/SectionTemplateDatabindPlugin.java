@@ -35,6 +35,7 @@ import io.meeds.layout.model.*;
 import io.meeds.layout.plugin.attachment.SectionTemplateAttachmentPlugin;
 import io.meeds.layout.plugin.translation.SectionTemplateTranslationPlugin;
 import io.meeds.layout.service.*;
+import io.meeds.layout.util.ContainerTemplateUtils;
 import io.meeds.layout.util.EntityMapper;
 import lombok.Synchronized;
 import org.apache.commons.codec.binary.Base64;
@@ -377,6 +378,7 @@ public class SectionTemplateDatabindPlugin implements DatabindPlugin {
     parentContainer.setTemplate(EntityMapper.PAGE_LAYOUT_TEMPLATE);
     parentContainer.setChildren(new ArrayList<>());
     parentContainer.getChildren().add(EntityMapper.toModelObject(layoutModel));
+    ContainerTemplateUtils.setSavedTemplates(Collections.emptyList(), parentContainer.getChildren());
     Page systemPage = layoutService.getPage(SECTION_TEMPLATE_EDITOR_SYSTEM_PAGE_KEY);
     if (systemPage == null) {
       systemPage = new Page();
