@@ -19,6 +19,7 @@
 package io.meeds.layout.mcp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -56,6 +57,7 @@ import io.meeds.layout.model.SiteContainerDescription;
 import io.meeds.layout.model.TopbarApplicationOption;
 import io.meeds.layout.model.TopbarDisplayOptions;
 import io.meeds.mcp.server.model.SimpleToolDefinition;
+import io.meeds.mcp.server.model.ToolDefinitionUpgrade;
 import io.meeds.mcp.server.util.McpToolUtils;
 
 /**
@@ -93,11 +95,20 @@ public class LayoutMcpToolDefinitionsTest {
                                                                                "move_layout_application",
                                                                                "remove_layout_application");
 
-  private static final Set<String>         APPROVAL_TOOLS            = Set.of("update_theme",
+  private static final Set<String>         DESTRUCTIVE_TOOLS         = Set.of("update_theme",
                                                                                "update_navigation_display",
                                                                                "delete_site",
                                                                                "publish_layout",
                                                                                "delete_page");
+
+  private static final Set<String>         CONFIRMED_WRITE_TOOLS     = Set.of("create_site",
+                                                                               "update_site",
+                                                                               "create_page",
+                                                                               "update_page");
+
+  private static final String              CONFIRMATION_TEXT         =
+                                                             ": in the platform's assistant the user confirms it before it applies; "
+                                                                 + "an external client asks for confirmation only if its own settings do";
 
   private static final String              CREATE_PAGE_SAMPLE        = """
       {"site_id": 3, "parent_node_id": 11, "label": "Our team", "labels": {"fr": "Notre équipe"}, "url_name": "our-team",
@@ -245,11 +256,31 @@ public class LayoutMcpToolDefinitionsTest {
   public void everyToolIsAnnotatedByItsNature() {
     definitions().values().forEach(definition -> {
       boolean write = WRITE_TOOLS.contains(definition.getName());
-      boolean approval = APPROVAL_TOOLS.contains(definition.getName());
+      boolean destructive = DESTRUCTIVE_TOOLS.contains(definition.getName());
+      boolean approval = destructive || CONFIRMED_WRITE_TOOLS.contains(definition.getName());
       assertNotNull(definition.getAnnotations(), definition.getName());
       assertEquals(!write, definition.getAnnotations().readOnlyHint(), definition.getName());
-      assertEquals(approval, definition.getAnnotations().destructiveHint(), definition.getName());
+      assertEquals(destructive, definition.getAnnotations().destructiveHint(), definition.getName());
       assertEquals(approval, definition.isRequireApproval(), definition.getName());
+    });
+  }
+
+  @Test
+  public void everyToolWhoseTextChangedListsTheTextsItReplaces() {
+    List<ToolDefinitionUpgrade> upgrades = McpToolUtils.parseToolDefinitionUpgrades(getClass().getClassLoader()
+                                                                                                 .getResource("ai-tool-definition-upgrades.json"));
+    assertEquals(CONFIRMED_WRITE_TOOLS,
+                 upgrades.stream().map(ToolDefinitionUpgrade::name).collect(Collectors.toSet()));
+    upgrades.forEach(upgrade -> {
+      SimpleToolDefinition shipped = definitions().get(upgrade.name());
+      assertTrue(shipped.getDescription().contains(CONFIRMATION_TEXT), upgrade.name());
+      String previousDescription = shipped.getDescription().replace(CONFIRMATION_TEXT, "");
+      assertTrue(upgrade.replacedDefinitions()
+                        .contains(McpToolUtils.definitionDigest(previousDescription, shipped.getInputSchema())),
+                 upgrade.name());
+      assertFalse(upgrade.replacedDefinitions()
+                         .contains(McpToolUtils.definitionDigest(shipped.getDescription(), shipped.getInputSchema())),
+                  upgrade.name());
     });
   }
 
