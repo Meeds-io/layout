@@ -1,0 +1,32 @@
+{
+  "tools": [
+    {
+      "name": "create_site",
+      "replaced_definitions": [
+        "37955137dd6e189c63d9ab6f66cfcf1fd7c801dd7c70a156dcd83ce6cd13a22c",
+        "392ae840d531e8888b7c96de50607ca407faf12eb643529120a3e38d5d967388"
+      ]
+    },
+    {
+      "name": "update_site",
+      "replaced_definitions": [
+        "7dbfd2f5b23ccbb6d755b8700484a08f907d789625dc4bb22878ab51bd03d63e"
+      ]
+    },
+    {
+      "name": "create_page",
+      "replaced_definitions": [
+        "8c20fa8134984f96b7241939738a3711c2a343820abde87ab07bfd658cf01366",
+        "6a0ea40e8cb8d28c8ab87911a0a1754c356fd514e9d4afb18987545d14141c94",
+        "01f528da8d517c46440e7b18855b832dd9e29641e47b5c22b78acef2b82b18d7"
+      ]
+    },
+    {
+      "name": "update_page",
+      "replaced_definitions": [
+        "1c85e13e405b28b83f39419347b6a2c2d80329e916f6a68063b496af77a03520",
+        "7df40661d8f1bff9f665347acf1d9f7083f4fad5a310f6833600cdeda60c67f8"
+      ]
+    }
+  ]
+}

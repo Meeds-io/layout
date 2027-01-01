@@ -24,6 +24,43 @@
     xsi:schemaLocation="http://www.exoplaform.org/xml/ns/kernel_1_2.xsd http://www.exoplaform.org/xml/ns/kernel_1_2.xsd"
     xmlns="http://www.exoplaform.org/xml/ns/kernel_1_2.xsd">
 
+  <!-- The MCP server keeps the tool definitions it saved over the shipped ones: without this
+       plugin, the approval these tools require reaches only a fresh install. -->
+  <external-component-plugins>
+    <target-component>org.exoplatform.commons.upgrade.UpgradeProductService</target-component>
+    <component-plugin profiles="mcp-server">
+      <name>LayoutToolApprovalUpgradePlugin</name>
+      <set-method>addUpgradePlugin</set-method>
+      <type>io.meeds.layout.plugin.upgrade.ToolApprovalUpgradePlugin</type>
+      <description>Requires the user's approval for the assistant's site and navigation write tools on existing instances</description>
+      <init-params>
+        <value-param>
+          <name>product.group.id</name>
+          <value>org.exoplatform.social</value>
+        </value-param>
+        <value-param>
+          <name>plugin.upgrade.execute.once</name>
+          <value>true</value>
+        </value-param>
+        <value-param>
+          <name>plugin.execution.order</name>
+          <value>161</value>
+        </value-param>
+        <value-param>
+          <name>plugin.upgrade.async.execution</name>
+          <value>true</value>
+        </value-param>
+        <values-param>
+          <name>tool.names</name>
+          <value>create_site</value>
+          <value>update_site</value>
+          <value>create_page</value>
+          <value>update_page</value>
+        </values-param>
+      </init-params>
+    </component-plugin>
+  </external-component-plugins>
+
   <import>war:/conf/layout/dynamic-container-configuration.xml</import>
 
 </configuration>
