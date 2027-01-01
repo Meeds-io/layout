@@ -40,6 +40,7 @@ import org.exoplatform.social.core.space.spi.SpaceService;
 import io.meeds.layout.service.LayoutAclService;
 import io.meeds.layout.service.SiteLayoutService;
 import io.meeds.mcp.server.plugin.McpToolCallPrecheck;
+import io.meeds.mcp.server.util.McpToolRights;
 
 /**
  * Refuses a change of a site, of its menu or of a layout before its user is
@@ -56,14 +57,6 @@ public class LayoutRightsPrecheck implements McpToolCallPrecheck {
 
   /** The bean's name, unique across the add-ons' prechecks. */
   public static final String       BEAN_NAME       = "layoutRightsPrecheck";
-
-  static final String              NOT_FOUND       =
-                                             "Not executed: nothing with that id exists, or the user can't see it. Tell them that you can't find it, or that they can't see it. Don't say which.";
-
-  static final String              NOT_ALLOWED     =
-                                               "Not executed, and nothing was asked: the user has no right to %s. %s can. Tell them both, and don't call it again for that.";
-
-  static final String              ADMINISTRATOR   = "An administrator";
 
   private static final String      CREATE_SITE     = "create_site";
 
@@ -143,14 +136,14 @@ public class LayoutRightsPrecheck implements McpToolCallPrecheck {
   public void check(String toolName, Map<String, Object> arguments, String username) {
     if (CREATE_SITE.equals(toolName)) {
       if (!aclService.canAddSite(username)) {
-        throw refusal("create a site", ADMINISTRATOR);
+        throw McpToolRights.notAllowed("create a site", McpToolRights.ADMINISTRATOR);
       }
     } else if (MENU_ITEM_TOOLS.contains(toolName)) {
-      checkMenuItem(number(arguments, "nodeId"), username);
+      checkMenuItem(McpToolRights.id(arguments, "nodeId"), username);
     } else if (PUBLISH_LAYOUT.equals(toolName) && arguments.get("pageRef") != null) {
       checkPage(String.valueOf(arguments.get("pageRef")), username);
     } else {
-      checkSite(number(arguments, "siteId"), username, CREATE_PAGE.equals(toolName));
+      checkSite(McpToolRights.id(arguments, "siteId"), username, CREATE_PAGE.equals(toolName));
     }
   }
 
@@ -167,10 +160,10 @@ public class LayoutRightsPrecheck implements McpToolCallPrecheck {
     try {
       site = siteLayoutService.getSite(siteId, username);
     } catch (ObjectNotFoundException | IllegalAccessException e) {
-      throw new IllegalArgumentException(NOT_FOUND, e);
+      throw McpToolRights.notFound();
     }
     if (site == null || StringUtils.equalsIgnoreCase(site.getType(), PortalConfig.DRAFT)) {
-      throw new IllegalArgumentException(NOT_FOUND);
+      throw McpToolRights.notFound();
     }
     boolean allowed = menu ? aclService.canEditNavigation(site.getSiteKey(), username)
                            : aclService.canEditSite(site.getSiteKey(), username);
@@ -189,7 +182,7 @@ public class LayoutRightsPrecheck implements McpToolCallPrecheck {
     }
     NodeData node = navigationService.getNodeById(nodeId);
     if (node == null) {
-      throw new IllegalArgumentException(NOT_FOUND);
+      throw McpToolRights.notFound();
     }
     SiteKey siteKey = node.getSiteKey();
     if (aclService.canEditNavigation(siteKey, username)) {
@@ -197,7 +190,7 @@ public class LayoutRightsPrecheck implements McpToolCallPrecheck {
     }
     PortalConfig site = aclService.canViewSite(siteKey, username) ? layoutService.getPortalConfig(siteKey) : null;
     if (site == null) {
-      throw new IllegalArgumentException(NOT_FOUND);
+      throw McpToolRights.notFound();
     }
     throw siteRefusal(site, true, username);
   }
@@ -216,12 +209,12 @@ public class LayoutRightsPrecheck implements McpToolCallPrecheck {
     }
     Page page = pageKey == null ? null : layoutService.getPage(pageKey);
     if (page == null) {
-      throw new IllegalArgumentException(NOT_FOUND);
+      throw McpToolRights.notFound();
     } else if (!aclService.canEditPage(pageKey, username)) {
       if (!aclService.canViewPage(pageKey, username)) {
-        throw new IllegalArgumentException(NOT_FOUND);
+        throw McpToolRights.notFound();
       }
-      throw refusal("publish the layout of the page '%s'".formatted(StringUtils.defaultIfBlank(page.getTitle(), page.getName())),
+      throw McpToolRights.notAllowed("publish the layout of the page '%s'".formatted(StringUtils.defaultIfBlank(page.getTitle(), page.getName())),
                     whoCan(page.getEditPermission(), username));
     }
   }
@@ -236,7 +229,7 @@ public class LayoutRightsPrecheck implements McpToolCallPrecheck {
     Space space = PortalConfig.GROUP_TYPE.equalsIgnoreCase(site.getType()) ? spaceService.getSpaceByGroupId(site.getName()) : null;
     String named = space == null ? "site '%s'".formatted(StringUtils.defaultIfBlank(site.getLabel(), site.getName()))
                                  : "space '%s'".formatted(space.getDisplayName());
-    return refusal((menu ? "change the menu of the " : "change or delete the ") + named, whoCan(site.getEditPermission(), username));
+    return McpToolRights.notAllowed((menu ? "change the menu of the " : "change or delete the ") + named, whoCan(site.getEditPermission(), username));
   }
 
   /**
@@ -257,29 +250,7 @@ public class LayoutRightsPrecheck implements McpToolCallPrecheck {
         return "A manager of the space '%s', or an administrator,".formatted(space.getDisplayName());
       }
     }
-    return ADMINISTRATOR;
-  }
-
-  private static IllegalArgumentException refusal(String action, String who) {
-    return new IllegalArgumentException(NOT_ALLOWED.formatted(action, who));
-  }
-
-  /**
-   * @param arguments the call arguments
-   * @param name the argument's name
-   * @return its value, null when it is absent or no number: the tool then tells
-   *         what it needs
-   */
-  private static Long number(Map<String, Object> arguments, String name) {
-    Object value = arguments.get(name);
-    if (value instanceof Number number) {
-      return number.longValue();
-    }
-    try {
-      return value == null ? null : Long.valueOf(String.valueOf(value).trim());
-    } catch (NumberFormatException e) {
-      return null;
-    }
+    return McpToolRights.ADMINISTRATOR;
   }
 
 }

@@ -52,6 +52,7 @@ import org.exoplatform.social.core.space.spi.SpaceService;
 
 import io.meeds.layout.service.LayoutAclService;
 import io.meeds.layout.service.SiteLayoutService;
+import io.meeds.mcp.server.util.McpToolRights;
 
 /**
  * A change of a site, a menu or a layout its user has no right to make is
@@ -136,7 +137,7 @@ class LayoutRightsPrecheckTest {
   /** Creating a site names an administrator. */
   @Test
   void creatingASiteNamesAnAdministrator() {
-    assertEquals(LayoutRightsPrecheck.NOT_ALLOWED.formatted("create a site", "An administrator"),
+    assertEquals(notAllowed("create a site", "An administrator"),
                  refusal("create_site", Map.of("name", "a")));
   }
 
@@ -153,7 +154,7 @@ class LayoutRightsPrecheckTest {
   @ValueSource(strings = { "create_page", "update_page", "delete_page" })
   void theMenuOfASpaceNamesItsManagers(String tool) {
     lenient().when(aclService.canViewSite(SITE_KEY, USER)).thenReturn(true);
-    String expected = LayoutRightsPrecheck.NOT_ALLOWED.formatted("change the menu of the space 'Sales'",
+    String expected = notAllowed("change the menu of the space 'Sales'",
                                                                  "A manager of the space 'Sales', or an administrator,");
     assertEquals(expected, refusal(tool, Map.of("siteId", 5, "nodeId", 7)));
 
@@ -173,7 +174,7 @@ class LayoutRightsPrecheckTest {
     when(layoutService.getPortalConfig(SITE_KEY)).thenReturn(site);
     when(aclService.canViewSite(SITE_KEY, USER)).thenReturn(true);
     when(spaceService.canViewSpace(any(), anyString())).thenReturn(false);
-    assertEquals(LayoutRightsPrecheck.NOT_ALLOWED.formatted("change the menu of the site 'Sales online'", "An administrator"),
+    assertEquals(notAllowed("change the menu of the site 'Sales online'", "An administrator"),
                  refusal("update_page", Map.of("nodeId", 7)));
   }
 
@@ -182,13 +183,13 @@ class LayoutRightsPrecheckTest {
   void whatCannotBeSeenAnswersAsWhatDoesNotExist() throws Exception {
     when(siteLayoutService.getSite(6L, USER)).thenThrow(new ObjectNotFoundException("no"));
     when(siteLayoutService.getSite(5L, USER)).thenThrow(new IllegalAccessException("hidden"));
-    assertEquals(LayoutRightsPrecheck.NOT_FOUND, refusal("update_site", Map.of("siteId", 6)));
-    assertEquals(LayoutRightsPrecheck.NOT_FOUND, refusal("update_site", Map.of("siteId", 5)));
-    assertEquals(LayoutRightsPrecheck.NOT_FOUND, refusal("delete_page", Map.of("nodeId", 8)));
-    assertEquals(LayoutRightsPrecheck.NOT_FOUND, refusal("delete_page", Map.of("nodeId", 7)));
-    assertEquals(LayoutRightsPrecheck.NOT_FOUND, refusal("publish_layout", Map.of("pageRef", PAGE_REF)));
+    assertEquals(McpToolRights.NOT_FOUND, refusal("update_site", Map.of("siteId", 6)));
+    assertEquals(McpToolRights.NOT_FOUND, refusal("update_site", Map.of("siteId", 5)));
+    assertEquals(McpToolRights.NOT_FOUND, refusal("delete_page", Map.of("nodeId", 8)));
+    assertEquals(McpToolRights.NOT_FOUND, refusal("delete_page", Map.of("nodeId", 7)));
+    assertEquals(McpToolRights.NOT_FOUND, refusal("publish_layout", Map.of("pageRef", PAGE_REF)));
     Page page = page();
-    assertEquals(LayoutRightsPrecheck.NOT_FOUND, refusal("publish_layout", Map.of("pageRef", PAGE_REF)));
+    assertEquals(McpToolRights.NOT_FOUND, refusal("publish_layout", Map.of("pageRef", PAGE_REF)));
     assertEquals("Home", page.getTitle());
   }
 
@@ -196,7 +197,7 @@ class LayoutRightsPrecheckTest {
   @Test
   void aDraftSiteIsNotFound() throws Exception {
     when(siteLayoutService.getSite(9L, USER)).thenReturn(new PortalConfig(PortalConfig.DRAFT, "draft"));
-    assertEquals(LayoutRightsPrecheck.NOT_FOUND, refusal("update_site", Map.of("siteId", 9)));
+    assertEquals(McpToolRights.NOT_FOUND, refusal("update_site", Map.of("siteId", 9)));
   }
 
   /** A page's layout has the right of the page, not of its site. */
@@ -225,6 +226,10 @@ class LayoutRightsPrecheckTest {
     page.setEditPermission("manager:" + GROUP);
     when(layoutService.getPage(any(PageKey.class))).thenReturn(page);
     return page;
+  }
+
+  private static String notAllowed(String action, String whoCan) {
+    return McpToolRights.notAllowed(action, whoCan).getMessage();
   }
 
   private String refusal(String tool, Map<String, Object> arguments) {
