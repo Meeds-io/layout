@@ -211,7 +211,8 @@ public class LayoutRightsPrecheck implements McpToolCallPrecheck {
     if (page == null) {
       throw McpToolRights.notFound();
     } else if (!aclService.canEditPage(pageKey, username)) {
-      if (!aclService.canViewPage(pageKey, username)) {
+      // a title is told only to who reads it with the tools: a page is seen in its site
+      if (!aclService.canViewPage(pageKey, username) || !aclService.canViewSite(pageKey.getSite(), username)) {
         throw McpToolRights.notFound();
       }
       throw McpToolRights.notAllowed("publish the layout of the page '%s'".formatted(StringUtils.defaultIfBlank(page.getTitle(), page.getName())),

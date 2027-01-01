@@ -204,10 +204,20 @@ class LayoutRightsPrecheckTest {
   @Test
   void publishingAPageReadsTheRightOnThePage() {
     page();
+    when(aclService.canViewSite(any(), anyString())).thenReturn(true);
     when(aclService.canViewPage(any(), anyString())).thenReturn(true);
     assertTrue(refusal("publish_layout", Map.of("pageRef", PAGE_REF)).contains("publish the layout of the page 'Home'"));
     when(aclService.canEditPage(any(PageKey.class), anyString())).thenReturn(true);
     assertDoesNotThrow(() -> precheck.check("publish_layout", Map.of("pageRef", PAGE_REF), USER));
+  }
+
+  /** A page open to everyone in a site the user can't see has its title told to nobody. Mutant: the site not read. */
+  @Test
+  void aPageOfAHiddenSiteIsNotNamed() {
+    page();
+    when(aclService.canViewPage(any(), anyString())).thenReturn(true);
+    when(aclService.canViewSite(any(), anyString())).thenReturn(false);
+    assertEquals(McpToolRights.NOT_FOUND, refusal("publish_layout", Map.of("pageRef", PAGE_REF)));
   }
 
   /** What is missing or unreadable is for the tool to tell, not a question of rights. */
