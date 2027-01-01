@@ -24,8 +24,6 @@
     xsi:schemaLocation="http://www.exoplaform.org/xml/ns/kernel_1_2.xsd http://www.exoplaform.org/xml/ns/kernel_1_2.xsd"
     xmlns="http://www.exoplaform.org/xml/ns/kernel_1_2.xsd">
 
-  <import>war:/conf/layout/dynamic-container-configuration.xml</import>
-
   <!-- The MCP server keeps the tool definitions it saved over the shipped ones: without this
        plugin, the approval these tools require reaches only a fresh install. -->
   <external-component-plugins>
@@ -62,5 +60,7 @@
       </init-params>
     </component-plugin>
   </external-component-plugins>
+
+  <import>war:/conf/layout/dynamic-container-configuration.xml</import>
 
 </configuration>
